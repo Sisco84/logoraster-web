@@ -1,0 +1,166 @@
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  let me = null;
+  let activeTeacherExercise = null;
+
+  function csrf() {
+    const item = document.cookie.split('; ').find(x => x.startsWith('lr_csrf='));
+    return item ? decodeURIComponent(item.slice('lr_csrf='.length)) : '';
+  }
+  async function req(url, options = {}) {
+    const method = (options.method || 'GET').toUpperCase();
+    const headers = new Headers(options.headers || {});
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrf()) headers.set('X-CSRF-Token', csrf());
+    const response = await fetch(url, { ...options, headers });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail || `Error HTTP ${response.status}`);
+    return data;
+  }
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function authError(message) { $('authError').textContent = message; $('authError').hidden = false; }
+  function setAuthTab(tab) {
+    const login = tab === 'login';
+    $('setupForm').hidden = true; $('authTabs').hidden = false;
+    $('showLogin').classList.toggle('active', login);
+    $('showRegister').classList.toggle('active', !login);
+    $('loginForm').hidden = !login; $('registerForm').hidden = login;
+    $('authTitle').textContent = login ? 'Accede a LogoRaster' : 'Crea tu cuenta';
+    $('authCopy').textContent = login ? 'Entra con tu cuenta de profesor o alumno para acceder a tus proyectos y clases.' : 'Las cuentas de alumno se vinculan a una clase. Las cuentas de profesor requieren invitación.';
+    $('authError').hidden = true;
+    if($('registerRole'))updateRegisterRole();
+  }
+  function setSignedIn(user) {
+    me = user;
+    $('authGate').hidden = true; $('appShell').hidden = false;
+    $('accountName').textContent = `${user.name} · ${user.role === 'teacher' ? 'PROFESOR' : 'ALUMNO'}`;
+    $('accountName').title = user.email;
+    $('dashboardRole').textContent = user.is_admin ? 'ADMINISTRADOR' : user.role === 'teacher' ? 'PROFESOR' : 'ALUMNO';
+    $('dashboardWelcome').textContent = `${user.name} · ${user.email}`;
+    $('createClassForm').hidden = user.role !== 'teacher';
+    $('adminSection').hidden = !user.is_admin;
+    $('joinClassForm').hidden = user.role !== 'student';
+    $('classSectionTitle').textContent = user.role === 'teacher' ? 'Mis clases' : 'Mis clases';
+    $('exerciseSectionTitle').textContent = user.role === 'teacher' ? 'Actividades creadas' : 'Actividades asignadas';
+    $('dashboardOverlay').hidden = true;
+    $('authGate').hidden = true;
+    loadDashboard().catch(err => dashboardMessage(err.message));
+  }
+  function dashboardMessage(message) { $('dashboardFeedback').textContent = message; }
+  async function loadDashboard() {
+    if (!me) return;
+    const [projects, classes, exercises] = await Promise.all([
+      req('/api/projects'), req('/api/classrooms'), req('/api/exercises')
+    ]);
+    renderProjects(projects.projects || []);
+    renderClassrooms(classes.classrooms || []);
+    renderExercises(exercises.exercises || []);
+    $('projectCount').textContent = (projects.projects || []).length;
+    $('classCount').textContent = (classes.classrooms || []).length;
+    $('exerciseCount').textContent = (exercises.exercises || []).length;
+    $('dashboardFeedback').textContent = '';
+  }
+  function renderProjects(rows) {
+    const host = $('projectList');
+    if (!rows.length) { host.innerHTML = '<p class="muted">Aún no has guardado proyectos. Desde NC Studio utiliza «Guardar proyecto».</p>'; return; }
+    host.innerHTML = rows.map(p => `<div class="dash-item"><div class="dash-item-main"><strong>${escapeHtml(p.title)}</strong><small>${escapeHtml(p.mode.toUpperCase())} · ${escapeHtml(p.filename)} · ${new Date(p.updated_at).toLocaleString('es-ES')}</small></div><div class="dash-item-actions"><button class="btn primary small" data-project-open="${escapeHtml(p.id)}">Abrir</button><button class="btn secondary small" data-project-delete="${escapeHtml(p.id)}">Borrar</button></div></div>`).join('');
+    host.querySelectorAll('[data-project-open]').forEach(btn => btn.addEventListener('click', async () => {
+      try { const p = await req(`/api/projects/${btn.dataset.projectOpen}`); window.LogoRasterApp?.loadNc(p.content, p.filename); $('dashboardOverlay').hidden = true; }
+      catch (e) { dashboardMessage(e.message); }
+    }));
+    host.querySelectorAll('[data-project-delete]').forEach(btn => btn.addEventListener('click', async () => {
+      if (!confirm('¿Borrar este proyecto guardado?')) return;
+      try { await req(`/api/projects/${btn.dataset.projectDelete}`, { method: 'DELETE' }); await loadDashboard(); }
+      catch (e) { dashboardMessage(e.message); }
+    }));
+  }
+  function renderClassrooms(rows) {
+    const host = $('classroomList');
+    if (!rows.length) { host.innerHTML = `<p class="muted">${me.role === 'teacher' ? 'Crea una clase para compartir actividades.' : 'Introduce el código facilitado por tu profesor para unirte a una clase.'}</p>`; return; }
+    host.innerHTML = rows.map(c => `<div class="dash-item"><div class="dash-item-main"><strong>${escapeHtml(c.name)}</strong><small>${me.role === 'teacher' ? `Código para alumnos: <span class="class-code">${escapeHtml(c.join_code)}</span> · ${c.member_count} alumnos` : `${c.member_count} compañeros`}</small></div><div class="dash-item-actions">${me.role === 'teacher' ? `<button class="btn secondary small" data-create-exercise="${escapeHtml(c.id)}">Nueva actividad</button><button class="btn secondary small" data-members="${escapeHtml(c.id)}">Ver alumnos</button><button class="btn secondary small" data-rotate-code="${escapeHtml(c.id)}">Nuevo código</button>` : ''}</div></div>${me.role === 'teacher' ? `<form class="dash-exercise-form" data-exercise-form="${escapeHtml(c.id)}" hidden><input name="title" placeholder="Título de la actividad" required minlength="2" maxlength="160"><input name="due_date" placeholder="Fecha límite (opcional)"><textarea name="instructions" placeholder="Instrucciones para el alumnado"></textarea><textarea name="starter_nc" placeholder="Programa NC inicial (opcional)"></textarea><button class="btn primary small" type="submit">Publicar actividad</button></form><div class="dash-list members-list" data-members-list="${escapeHtml(c.id)}" hidden></div>` : ''}`).join('');
+    host.querySelectorAll('[data-create-exercise]').forEach(btn => btn.addEventListener('click', () => {
+      const form = host.querySelector(`[data-exercise-form="${btn.dataset.createExercise}"]`); form.hidden = !form.hidden;
+    }));
+    host.querySelectorAll('[data-members]').forEach(btn => btn.addEventListener('click', async () => {
+      const target=host.querySelector(`[data-members-list="${btn.dataset.members}"]`);
+      if(target.dataset.loaded==='1'){target.hidden=!target.hidden;return;}
+      try{const result=await req(`/api/classrooms/${btn.dataset.members}/members`);target.innerHTML=result.members.length?result.members.map(m=>`<div class="dash-item"><div class="dash-item-main"><strong>${escapeHtml(m.name)}</strong><small>${escapeHtml(m.email)}</small></div></div>`).join(''):'<p class="muted">Aún no hay alumnos en esta clase.</p>';target.dataset.loaded='1';target.hidden=false;}catch(e){dashboardMessage(e.message);}
+    }));
+    host.querySelectorAll('[data-rotate-code]').forEach(btn => btn.addEventListener('click', async () => {
+      if(!confirm('El código anterior dejará de permitir nuevas incorporaciones. Los alumnos que ya pertenecen a la clase seguirán dentro. ¿Continuar?'))return;
+      try{const result=await req(`/api/classrooms/${btn.dataset.rotateCode}/rotate-code`,{method:'POST'});await loadDashboard();dashboardMessage(`Nuevo código para compartir: ${result.join_code}`);}catch(e){dashboardMessage(e.message);}
+    }));
+    host.querySelectorAll('[data-exercise-form]').forEach(form => form.addEventListener('submit', async e => {
+      e.preventDefault(); const f = new FormData(form);
+      try { await req(`/api/classrooms/${form.dataset.exerciseForm}/exercises`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({title:f.get('title'), due_date:f.get('due_date') || null, instructions:f.get('instructions'), starter_nc:f.get('starter_nc')}) }); await loadDashboard(); dashboardMessage('Actividad publicada.'); }
+      catch (err) { dashboardMessage(err.message); }
+    }));
+  }
+  function renderExercises(rows) {
+    const host = $('exerciseList');
+    if (!rows.length) { host.innerHTML = '<p class="muted">No hay actividades disponibles todavía.</p>'; return; }
+    host.innerHTML = rows.map(e => `<div class="dash-item"><div class="dash-item-main"><strong>${escapeHtml(e.title)}</strong><small>${escapeHtml(e.classroom_name)}${e.due_date ? ' · Fecha límite: ' + escapeHtml(e.due_date) : ''}${me.role === 'student' && e.submitted ? ' · ENTREGADA' : ''}</small><small>${escapeHtml(e.instructions || 'Sin instrucciones adicionales.')}</small>${me.role==='student' && e.feedback ? `<small class="class-code">Devolución: ${escapeHtml(e.feedback)}${e.score !== null ? ` · Nota ${e.score}/100` : ''}</small>` : ''}</div><div class="dash-item-actions">${me.role === 'student' ? `<button class="btn primary small" data-exercise-open="${escapeHtml(e.id)}">${e.starter_nc ? 'Abrir ejercicio' : 'Preparar entrega'}</button><button class="btn secondary small" data-exercise-submit="${escapeHtml(e.id)}">Entregar NC actual</button>` : `<button class="btn secondary small" data-submissions="${escapeHtml(e.id)}">Ver entregas</button>`}</div></div>${me.role === 'teacher' ? `<div class="dash-list" data-submission-list="${escapeHtml(e.id)}"></div>` : ''}`).join('');
+    host.querySelectorAll('[data-exercise-open]').forEach(btn => btn.addEventListener('click', () => {
+      const e = rows.find(x => x.id === btn.dataset.exerciseOpen);
+      window.LogoRasterApp?.loadNc(e?.starter_nc || '', `${(e?.title || 'ejercicio').replace(/[^\w.-]+/g,'_')}.nc`);
+      $('dashboardOverlay').hidden = true;
+    }));
+    host.querySelectorAll('[data-exercise-submit]').forEach(btn => btn.addEventListener('click', async () => {
+      const text = window.LogoRasterApp?.getCurrentNc() || '';
+      if (!text.trim()) { dashboardMessage('Abre o escribe un programa en NC Studio antes de entregar.'); return; }
+      try { await req(`/api/exercises/${btn.dataset.exerciseSubmit}/submit`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({nc_text:text}) }); dashboardMessage('Entrega enviada correctamente.'); await loadDashboard(); }
+      catch (e) { dashboardMessage(e.message); }
+    }));
+    host.querySelectorAll('[data-submissions]').forEach(btn => btn.addEventListener('click', async () => {
+      const target = host.querySelector(`[data-submission-list="${btn.dataset.submissions}"]`);
+      if (target.dataset.loaded === '1') { target.hidden = !target.hidden; return; }
+      try {
+        const result = await req(`/api/exercises/${btn.dataset.submissions}/submissions`);
+        target.innerHTML = result.submissions.length ? result.submissions.map(s => `<div class="dash-item submission-item"><div class="dash-item-main"><strong>${escapeHtml(s.student.name)} · ${escapeHtml(s.student.email)}</strong><small>${new Date(s.submitted_at).toLocaleString('es-ES')}</small><pre class="submission-code">${escapeHtml(s.nc_text.slice(0,100000))}</pre><form class="dash-feedback-form" data-feedback="${escapeHtml(s.id)}"><textarea name="feedback" placeholder="Devolución para el alumno">${escapeHtml(s.feedback)}</textarea><input name="score" type="number" min="0" max="100" placeholder="Nota" value="${s.score ?? ''}"><button class="btn primary small">Guardar</button></form></div></div>`).join('') : '<p class="muted">Todavía no hay entregas.</p>';
+        target.dataset.loaded = '1';
+        target.querySelectorAll('[data-feedback]').forEach(form => form.addEventListener('submit', async ev => { ev.preventDefault(); const f=new FormData(form); try { await req(`/api/submissions/${form.dataset.feedback}/feedback`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({feedback:f.get('feedback'),score:f.get('score') === '' ? null : Number(f.get('score'))})}); dashboardMessage('Devolución guardada.'); } catch(err){dashboardMessage(err.message);} }));
+      } catch (e) { dashboardMessage(e.message); }
+    }));
+  }
+  async function showTeacherInvite() {
+    try { const result = await req('/api/admin/teacher-invites', { method:'POST' }); dashboardMessage(`Invitación para nuevo profesor (caduca ${new Date(result.expires_at).toLocaleDateString('es-ES')}): ${result.code}. Cópiala ahora; solo se mostrará una vez.`); }
+    catch(e) { dashboardMessage(e.message); }
+  }
+  function installDashboardControls() {
+    $('dashboardOpen').addEventListener('click', () => { $('dashboardOverlay').hidden = false; loadDashboard().catch(e=>dashboardMessage(e.message)); });
+    $('dashboardClose').addEventListener('click', () => $('dashboardOverlay').hidden = true);
+    $('dashboardOverlay').addEventListener('click', e => { if(e.target === $('dashboardOverlay')) $('dashboardOverlay').hidden = true; });
+    $('signOutBtn').addEventListener('click', async () => { try { await req('/api/auth/logout',{method:'POST'}); location.reload(); } catch(e) { dashboardMessage(e.message); } });
+    $('saveProjectTop').addEventListener('click', async () => {
+      const content = window.LogoRasterApp?.getCurrentNc() || '';
+      if (!content.trim()) { dashboardMessage('Primero genera o abre un programa NC.'); $('dashboardOverlay').hidden = false; return; }
+      const suggested = (window.LogoRasterApp?.getCurrentFilename() || 'programa.nc').replace(/\.nc$/i,'');
+      const title = prompt('Nombre del proyecto:', suggested);
+      if (!title) return;
+      try { await req('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,mode:window.LogoRasterApp?.getCurrentMode()||'nc',filename:window.LogoRasterApp?.getCurrentFilename()||'programa.nc',content})}); dashboardMessage('Proyecto guardado en tu cuenta.'); await loadDashboard(); }
+      catch(e) { dashboardMessage(e.message); $('dashboardOverlay').hidden = false; }
+    });
+    $('createClassForm').addEventListener('submit', async e => { e.preventDefault(); try { const result=await req('/api/classrooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('className').value})}); $('className').value=''; await loadDashboard(); dashboardMessage(`Clase creada. Comparte este código con tus alumnos: ${result.classroom.join_code}`); } catch(err){dashboardMessage(err.message);} });
+    $('createTeacherInvite').addEventListener('click',showTeacherInvite);
+    $('changePasswordForm').addEventListener('submit',async e=>{e.preventDefault();if($('newPassword').value!==$('newPasswordConfirm').value){dashboardMessage('Las nuevas contraseñas no coinciden.');return;}try{await req('/api/auth/change-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current_password:$('currentPassword').value,new_password:$('newPassword').value})});$('currentPassword').value='';$('newPassword').value='';$('newPasswordConfirm').value='';dashboardMessage('Contraseña cambiada. Las demás sesiones han sido cerradas.');}catch(err){dashboardMessage(err.message);}});
+    $('joinClassForm').addEventListener('submit', async e => { e.preventDefault(); try { const result=await req('/api/classrooms/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:$('joinClassCode').value})}); $('joinClassCode').value=''; await loadDashboard(); dashboardMessage(`Te has unido a ${result.classroom.name}.`); } catch(err){dashboardMessage(err.message);} });
+    document.querySelectorAll('[data-open-mode]').forEach(btn => btn.addEventListener('click',()=>{window.LogoRasterApp?.setMode(btn.dataset.openMode);$('dashboardOverlay').hidden=true;}));
+  }
+  function updateRegisterRole(){const teacher=$('registerRole').value==='teacher';$('registerClassCodeWrap').hidden=teacher;$('registerTeacherCodeWrap').hidden=!teacher;$('registerSubmit').textContent=teacher?'Crear cuenta de profesor':'Crear cuenta de alumno';}
+  function installAuthControls() {
+    $('showLogin').addEventListener('click',()=>setAuthTab('login'));
+    $('showRegister').addEventListener('click',()=>setAuthTab('register'));
+    $('registerRole').addEventListener('change',updateRegisterRole);
+    $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('authError').hidden=true;$('loginSubmit').disabled=true;try{const result=await req('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:$('loginEmail').value,password:$('loginPassword').value})});setSignedIn(result.user);}catch(err){authError(err.message);}finally{$('loginSubmit').disabled=false;}});
+    $('setupForm').addEventListener('submit',async e=>{e.preventDefault();$('authError').hidden=true;$('setupSubmit').disabled=true;try{const result=await req('/api/auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('setupName').value,email:$('setupEmail').value,password:$('setupPassword').value})});setSignedIn(result.user);}catch(err){authError(err.message);}finally{$('setupSubmit').disabled=false;}});
+    $('registerForm').addEventListener('submit',async e=>{e.preventDefault();$('authError').hidden=true;if($('registerPassword').value!==$('registerPasswordConfirm').value){authError('Las contraseñas no coinciden.');return;}$('registerSubmit').disabled=true;try{const result=await req('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('registerName').value,email:$('registerEmail').value,password:$('registerPassword').value,class_code:$('registerClassCode').value||null,teacher_code:$('registerTeacherCode').value||null,role:$('registerRole').value})});setSignedIn(result.user);}catch(err){authError(err.message);}finally{$('registerSubmit').disabled=false;}});
+  }
+  async function start() {
+    installAuthControls(); installDashboardControls();
+    try { const result=await req('/api/auth/me'); setSignedIn(result.user); }
+    catch { $('appShell').hidden=true; $('authGate').hidden=false; try { const status=await req('/api/auth/setup-status'); if(status.needed){$('authTabs').hidden=true;$('loginForm').hidden=true;$('registerForm').hidden=true;$('setupForm').hidden=false;$('authTitle').textContent='Configura LogoRaster';$('authCopy').textContent='Crea la cuenta principal del centro para comenzar.';} else setAuthTab('login'); } catch { setAuthTab('login'); } }
+  }
+  window.LogoRasterAccount = { start, get user(){return me;}, refresh:loadDashboard };
+})();

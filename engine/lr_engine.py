@@ -1,0 +1,1230 @@
+#!/usr/bin/env python3
+"""
+LogoRaster V8 · motor CAM (V-Carve raster adaptativo + utilidades de proyecto).
+
+Sin dependencias de interfaz: lo usan la GUI (LogoRaster_V8.py) y la consola.
+
+Cambios respecto a V7.1 RC2
+  * Las transiciones somero -> profundo bajan en vertical en el centro de la celda
+    en lugar de una rampa que recorría todo el tramo (el surco ya sigue el mapa).
+  * Todos los comentarios del NC se saneanan (sin paréntesis anidados, solo ASCII):
+    GRBL 1.1 no admite comentarios anidados.
+  * La consola ya no pregunta nada: usa valores por defecto.
+
+Uso por consola:
+    python LogoRaster_V8.py logo.png salida.nc --depth 0.8 --angle 120
+"""
+
+import argparse
+from dataclasses import dataclass
+import json
+import datetime
+import math
+import os
+import sys
+import tempfile
+import unicodedata
+import zipfile
+from pathlib import Path
+
+try:
+    import numpy as np
+    from PIL import Image, ImageOps
+except ImportError as _exc:
+    sys.stderr.write(
+        "\nFALTAN BIBLIOTECAS DE PYTHON: %s\n"
+        "Instálalas con:  py -3 -m pip install -r requirements.txt\n" % _exc)
+    raise SystemExit(1)
+
+from geometry_v5 import (build_distance_field, build_vbit_depth_map, build_vbit_width_map,
+                         detect_closed_negative_spaces, render_birch, fabricability_report)
+from zdepth_v6 import (load_heightmap, zdepth_grid, shaded_relief, generate_zdepth_gcode,
+                       compensate_toolpath_heightmap, simulate_tool_sweep, validate_gcode_file)
+
+VERSION = "8.6.0"
+FIRST_APPROACH_FEED = 300.0  # mm/min: aproximación inicial XY y descenso a Z Travel
+
+
+def sanitize_comment(text):
+    """Texto de comentario seguro para GRBL: ASCII, sin paréntesis ni punto y coma."""
+    text = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode("ascii")
+    for bad, good in (("(", "["), (")", "]"), (";", ","), ("\r", " "), ("\t", " ")):
+        text = text.replace(bad, good)
+    return text
+
+
+def finalize_gcode(nc_path):
+    """Reescribe los comentarios (...) del NC en una sola pasada segura."""
+    p = Path(nc_path)
+    out = []
+    for raw in p.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = raw.rstrip()
+        if line.startswith("(") and line.endswith(")"):
+            line = "(" + sanitize_comment(line[1:-1]) + ")"
+        else:
+            line = unicodedata.normalize("NFKD", line).encode("ascii", "ignore").decode("ascii")
+        out.append(line)
+    p.write_text("\n".join(out) + "\n", encoding="ascii", newline="\n")
+
+
+class Emitter:
+    """Emite G-code y estima tiempo teórico de trayectoria, sin aceleraciones."""
+
+    def __init__(self, rapid, start=(0.0, 0.0, 50.0)):
+        self.lines = []
+        self.pos = list(start)
+        self.minutes = 0.0
+        self.rapid = float(rapid)
+        self.feed = None
+        self.cut_distance = 0.0
+        self.rapid_distance_axis = 0.0
+        self.plunge_distance = 0.0
+        self.rapid_moves = 0
+        self.cut_moves = 0
+
+    @staticmethod
+    def _axes(x=None, y=None, z=None):
+        out = ""
+        if x is not None:
+            out += f" X{x:.3f}"
+        if y is not None:
+            out += f" Y{y:.3f}"
+        if z is not None:
+            out += f" Z{z:.3f}"
+        return out
+
+    def raw(self, text):
+        self.lines.append(text)
+
+    def _target(self, x, y, z):
+        return (
+            self.pos[0] if x is None else float(x),
+            self.pos[1] if y is None else float(y),
+            self.pos[2] if z is None else float(z),
+        )
+
+    def g0(self, x=None, y=None, z=None):
+        target = self._target(x, y, z)
+        dx, dy, dz = (abs(target[i] - self.pos[i]) for i in range(3))
+        # Modelo de rápidos con ejes coordinados: tiempo según el eje dominante.
+        # Es aproximado; la máquina puede tener velocidades por eje distintas.
+        axis_distance = max(dx, dy, dz)
+        self.minutes += axis_distance / self.rapid
+        self.rapid_distance_axis += axis_distance
+        self.rapid_moves += 1
+        self.lines.append("G0" + self._axes(x, y, z))
+        self.pos = list(target)
+
+    def g1(self, f, x=None, y=None, z=None):
+        target = self._target(x, y, z)
+        distance = math.dist(self.pos, target)
+        self.minutes += distance / float(f)
+        self.cut_distance += distance
+        if z is not None and x is None and y is None:
+            self.plunge_distance += abs(target[2] - self.pos[2])
+        self.cut_moves += 1
+        line = "G1" + self._axes(x, y, z)
+        if f != self.feed:
+            line += f" F{f:g}"
+            self.feed = f
+        self.lines.append(line)
+        self.pos = list(target)
+
+
+def fmt_time(minutes):
+    total = max(0, int(round(minutes * 60)))
+    return f"{total // 3600}h {(total % 3600) // 60:02d}min {total % 60:02d}s"
+
+
+def depth_map_to_grayscale(depth_map, depth_max):
+    """Blanco = 0 mm; negro = profundidad máxima, con escala lineal."""
+    depth = np.asarray(depth_map, dtype=np.float32)
+    maximum = max(float(depth_max), 1e-9)
+    ratio = np.clip(depth / maximum, 0.0, 1.0)
+    return np.round(255.0 * (1.0 - ratio)).astype(np.uint8)
+
+
+@dataclass(frozen=True)
+class WorkFrame:
+    """Marco de trabajo único: rectángulo físico, rejilla de celdas y origen XY.
+
+    Lo comparten la previsualización, el motor, el bruto y las cabeceras del NC para que
+    nunca haya desfases entre ellos. ``fx``/``fy`` son la posición del origen medida
+    desde la esquina inferior izquierda (0, 0.5 o 1): Xmin = -fx*W, Ymin = -fy*H.
+    """
+    width: float
+    height: float
+    nx: int
+    ny: int
+    fx: float = 0.5
+    fy: float = 0.5
+
+    @property
+    def xmin(self): return 0.0 - self.fx * self.width
+    @property
+    def xmax(self): return self.xmin + self.width
+    @property
+    def ymin(self): return 0.0 - self.fy * self.height
+    @property
+    def ymax(self): return self.ymin + self.height
+    @property
+    def step_x(self): return self.width / self.nx
+    @property
+    def step_y(self): return self.height / self.ny
+    @property
+    def step(self): return 0.5 * (self.step_x + self.step_y)
+    @property
+    def center(self): return (self.xmin + self.width / 2.0, self.ymin + self.height / 2.0)
+
+    def col_x(self, col): return self.xmin + (col + 0.5) * self.step_x
+    def row_y(self, row): return self.ymax - (row + 0.5) * self.step_y
+    def cell_of(self, x, y):
+        return int((self.ymax - y) / self.step_y), int((x - self.xmin) / self.step_x)
+
+
+ORIGIN_NAMES = {
+    (0.0, 1.0): "esquina superior izquierda", (0.5, 1.0): "centro superior", (1.0, 1.0): "esquina superior derecha",
+    (0.0, 0.5): "centro izquierdo", (0.5, 0.5): "centro", (1.0, 0.5): "centro derecho",
+    (0.0, 0.0): "esquina inferior izquierda", (0.5, 0.0): "centro inferior", (1.0, 0.0): "esquina inferior derecha",
+}
+
+
+def make_frame(width, height, step, origin=(0.5, 0.5)):
+    width, height, step = float(width), float(height), float(step)
+    if not all(math.isfinite(v) and v > 0 for v in (width, height, step)):
+        raise ValueError("Anchura, altura y paso deben ser positivos y finitos.")
+    fx, fy = float(origin[0]), float(origin[1])
+    if fx not in (0.0, 0.5, 1.0) or fy not in (0.0, 0.5, 1.0):
+        raise ValueError("El origen debe ser uno de los nueve puntos (0, 0.5 o 1 en cada eje).")
+    return WorkFrame(width, height, max(1, int(round(width / step))), max(1, int(round(height / step))), fx, fy)
+
+
+def load_gray(input_file):
+    """Imagen en escala de grises: orientación EXIF, alfa sobre blanco."""
+    im = Image.open(input_file)
+    im = ImageOps.exif_transpose(im)
+    if im.mode in ("RGBA", "LA") or "transparency" in im.info:
+        rgba = im.convert("RGBA")
+        bg = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+        im = Image.alpha_composite(bg, rgba).convert("RGB")
+    else:
+        im = im.convert("RGB")
+    return ImageOps.grayscale(im)
+
+
+def _check_threshold(threshold):
+    threshold = int(threshold)
+    if not 0 <= threshold <= 255:
+        raise ValueError("El umbral debe estar entre 0 y 255.")
+    return threshold
+
+
+def _cropped(im, threshold, invert, crop):
+    if not crop:
+        return im
+    source_mask = np.asarray(im, dtype=np.uint8) < threshold
+    if invert:
+        source_mask = ~source_mask
+    ys, xs = np.nonzero(source_mask)
+    if xs.size:
+        return im.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+    return im
+
+
+def image_aspect(input_file, threshold=128, invert=False, crop=True, gray=None):
+    """(ancho, alto) en píxeles de la imagen efectiva tras EXIF y recorte.
+
+    ``gray`` admite la imagen ya cargada con load_gray (para recalcular al mover el umbral).
+    """
+    threshold = _check_threshold(threshold)
+    im = gray if gray is not None else load_gray(input_file)
+    return _cropped(im, threshold, bool(invert), bool(crop)).size
+
+
+def heightmap_aspect(gray, invert=False, crop_black=False, black_threshold=0):
+    """(ancho, alto) efectivo para Z-Depth (recorta márgenes negros si se pide)."""
+    if not crop_black:
+        return gray.size
+    raw = np.asarray(gray, dtype=np.uint8)
+    values = (255 - raw) if invert else raw
+    ys, xs = np.nonzero(values > int(black_threshold))
+    if xs.size:
+        return (int(xs.max()) - int(xs.min()) + 1, int(ys.max()) - int(ys.min()) + 1)
+    return gray.size
+
+
+def prepare_mask(input_file, nx, ny, threshold=128, invert=False, keep_ratio=True, crop=True):
+    """Máscara binaria (ny, nx) y su vista previa. True = mecanizar (negro).
+
+    El relleno de las bandas vacías nunca se mecaniza, tampoco con la imagen invertida.
+    """
+    threshold = _check_threshold(threshold)
+    nx, ny = int(nx), int(ny)
+    im = _cropped(load_gray(input_file), threshold, bool(invert), bool(crop))
+    mask = np.zeros((ny, nx), dtype=bool)
+    if keep_ratio:
+        w, h = im.size
+        scale = min(nx / w, ny / h)
+        new_w, new_h = min(nx, max(1, round(w * scale))), min(ny, max(1, round(h * scale)))
+        sub = np.asarray(im.resize((new_w, new_h), Image.Resampling.BOX), dtype=np.uint8) < threshold
+        if invert:
+            sub = ~sub
+        ox, oy = (nx - new_w) // 2, (ny - new_h) // 2
+        mask[oy:oy + new_h, ox:ox + new_w] = sub
+    else:
+        sub = np.asarray(im.resize((nx, ny), Image.Resampling.BOX), dtype=np.uint8) < threshold
+        mask = ~sub if invert else sub
+    preview = Image.fromarray(np.where(mask, 0, 255).astype(np.uint8), mode="L")
+    return preview, mask
+
+
+def prepare_image(input_file, n, threshold=128, invert=False, keep_ratio=True, crop=False):
+    """Compatibilidad: lienzo cuadrado n×n (ver prepare_mask)."""
+    return prepare_mask(input_file, n, n, threshold, invert, keep_ratio, crop)
+
+
+def compensate_vbit_mask(mask, radius_mm, step_mm):
+    """Conservative erosion using the chamfer clearance transform.
+
+    The cutter radius is expanded by 0.72 pixel to account for the raster cell
+    footprint and endpoint discretization. This avoids the former quadratic
+    kernel-stamping cost on high-resolution images.
+    """
+    radius_px = float(radius_mm) / float(step_mm)
+    if radius_px <= 0:
+        radius_px = 0.0
+    clearance = conservative_clearance_map(mask)
+    safe = np.asarray(mask,dtype=bool) & (clearance >= radius_px + 0.72)
+    return safe
+
+
+def raster_tool_footprint(path_mask, step_mm, tool_angle, depths_by_run=None, fixed_depth=None):
+    """Approximate swept footprint of the V-bit around raster tool paths.
+
+    Returns a boolean mask of all cells touched by the cutter. Rasterized as
+    circular XY footprints per path run, using the local programmed depth.
+    """
+    path_mask = np.asarray(path_mask, dtype=bool)
+    footprint = np.zeros_like(path_mask)
+    tan_half = math.tan(math.radians(float(tool_angle) / 2.0))
+    def stamp(row, a, b, depth):
+        radius_px = max(0.0, float(depth) * tan_half / float(step_mm))
+        r = int(math.ceil(radius_px))
+        for dy in range(-r, r+1):
+            y = row + dy
+            if y < 0 or y >= path_mask.shape[0]:
+                continue
+            remaining = radius_px*radius_px - dy*dy
+            if remaining < 0:
+                continue
+            dx = int(math.floor(math.sqrt(remaining) + 1e-9))
+            x0, x1 = max(0, a-dx), min(path_mask.shape[1], b+dx+1)
+            if x0 < x1:
+                footprint[y, x0:x1] = True
+
+    vertical_widths = None
+    if depths_by_run is None and fixed_depth is None:
+        fixed_depth = 0.0
+    if depths_by_run is None and fixed_depth is not None:
+        for row in np.flatnonzero(path_mask.any(axis=1)):
+            for a, b in runs_from_row(np.flatnonzero(path_mask[row])):
+                stamp(int(row), a, b, fixed_depth)
+    else:
+        # Match the adaptive generator's width-based depth approximation.
+        vertical_widths = np.zeros(path_mask.shape, dtype=np.float32)
+        for col in range(path_mask.shape[1]):
+            active = np.flatnonzero(path_mask[:, col])
+            if active.size:
+                cuts = np.where(np.diff(active) > 1)[0] + 1
+                for run in np.split(active, cuts):
+                    if run.size:
+                        vertical_widths[run, col] = run.size * step_mm
+        for row in np.flatnonzero(path_mask.any(axis=1)):
+            for a, b in runs_from_row(np.flatnonzero(path_mask[row])):
+                w_h = max(step_mm, (b-a+1)*step_mm)
+                w_v = float(vertical_widths[row, a:b+1].min())
+                depth = min(float(depths_by_run), max(0.03, min(w_h, w_v)/(2*tan_half)))
+                stamp(int(row), a, b, depth)
+    return footprint
+
+def adaptive_run_depth_map(path_mask, step_mm, depth_max, tool_angle):
+    """Return per-path-cell depth map using the current adaptive width heuristic."""
+    path_mask = np.asarray(path_mask, dtype=bool)
+    depth_map = np.zeros(path_mask.shape, dtype=np.float32)
+    tan_half = math.tan(math.radians(float(tool_angle) / 2.0))
+    vertical_thickness = np.zeros(path_mask.shape, dtype=np.float32)
+    for col in range(path_mask.shape[1]):
+        active = np.flatnonzero(path_mask[:, col])
+        if active.size:
+            cuts = np.where(np.diff(active) > 1)[0] + 1
+            for run in np.split(active, cuts):
+                if run.size:
+                    vertical_thickness[run, col] = run.size * step_mm
+    for row in np.flatnonzero(path_mask.any(axis=1)):
+        for a, b in runs_from_row(np.flatnonzero(path_mask[row])):
+            wh = max(step_mm, (b-a+1)*step_mm)
+            wv = float(vertical_thickness[row, a:b+1].min())
+            d = min(float(depth_max), max(0.03, min(wh, wv)/(2*tan_half)))
+            depth_map[row, a:b+1] = d
+    return depth_map
+
+
+def conservative_clearance_map(target_mask):
+    """Lower-bound distance from target pixel centres to outside, in pixels.
+
+    Dependency-free, vectorized two-pass chamfer transform. Diagonal weight
+    1.30 is intentionally below sqrt(2); border pixels are treated as outside.
+    """
+    target = np.asarray(target_mask, dtype=bool)
+    h, w = target.shape
+    dist = np.where(target, np.float32(1e6), np.float32(0.0))
+    if h == 0 or w == 0:
+        return dist
+    dist[0, :] = 0.0; dist[-1, :] = 0.0
+    dist[:, 0] = 0.0; dist[:, -1] = 0.0
+    diag = np.float32(1.30)
+    idx = np.arange(w, dtype=np.float32)
+    # Forward rows: top/diagonals, then left-to-right and right-to-left spread.
+    for y in range(1, h):
+        row = dist[y]
+        prev = dist[y-1]
+        row[:] = np.minimum(row, prev + 1.0)
+        row[1:] = np.minimum(row[1:], prev[:-1] + diag)
+        row[:-1] = np.minimum(row[:-1], prev[1:] + diag)
+        row[:] = np.minimum(row, np.minimum.accumulate(row - idx) + idx)
+        row[:] = np.minimum(row, np.minimum.accumulate((row[::-1] + idx[::-1]))[::-1] - idx)
+    # Backward rows: bottom/diagonals, then right-to-left and left-to-right.
+    for y in range(h-2, -1, -1):
+        row = dist[y]
+        nxt = dist[y+1]
+        row[:] = np.minimum(row, nxt + 1.0)
+        row[:-1] = np.minimum(row[:-1], nxt[1:] + diag)
+        row[1:] = np.minimum(row[1:], nxt[:-1] + diag)
+        row[:] = np.minimum(row, np.minimum.accumulate((row[::-1] + idx[::-1]))[::-1] - idx)
+        row[:] = np.minimum(row, np.minimum.accumulate(row - idx) + idx)
+    return np.where(target, dist, 0.0).astype(np.float32)
+
+
+def constrain_path_depth_to_target(path_mask, target_mask, step_mm, depth_max, tool_angle,
+                                   tip_diameter=0.0, tool_diameter=None, tool_cut_length=None):
+    """Distance Field depth, conservatively clamped to target-mask clearance.
+    V5 removes row-run/vertical-thickness heuristics from adaptive geometry.
+    """
+    path = np.asarray(path_mask, dtype=bool)
+    target = np.asarray(target_mask, dtype=bool)
+    tan_half = math.tan(math.radians(float(tool_angle) / 2.0))
+    # V5 replaces the row-run heuristic with the Euclidean Distance Field.
+    base = build_vbit_depth_map(path, step_mm, tool_angle, depth_max,
+                                tip_diameter=tip_diameter, tool_diameter=tool_diameter,
+                                tool_cut_length=tool_cut_length)
+    if tan_half <= 0:
+        return np.zeros_like(base)
+    clearance = conservative_clearance_map(target)
+    safe_mm = np.maximum(0.0, clearance - 0.72) * float(step_mm)
+    safe_depth = np.maximum(0.0, (safe_mm - float(tip_diameter)/2.0) / tan_half)
+    if tool_diameter is not None:
+        max_tool_depth = max(0.0, (float(tool_diameter)/2.0-float(tip_diameter)/2.0)/tan_half)
+        safe_depth = np.minimum(safe_depth, max_tool_depth)
+    if tool_cut_length is not None:
+        cut_length = float(tool_cut_length)
+        if not math.isfinite(cut_length) or cut_length <= 0:
+            raise ValueError("La longitud de corte V debe ser positiva y finita.")
+        safe_depth = np.minimum(safe_depth, cut_length)
+    # Keep a local Z map instead of forcing an entire raster row to the
+    # shallowest endpoint. The G-code follows these depths cell-by-cell.
+    base[path] = np.minimum(base[path], safe_depth[path])
+    base[path & (base < 0.05)] = 0.0  # survives 0.05 mm downward G-code quantization
+    return base
+
+
+def swept_depth_map(path_mask, step_mm, tool_angle, path_depth_map=None, fixed_depth=None):
+    """Approximate swept depth from the actual local-Z raster path.
+
+    Adaptive paths are stamped cell-by-cell and between adjacent cells at the
+    shallower interpolated depth; unlike the old run-wide maximum, this avoids
+    falsely showing a deep cutter envelope along an entire line.
+    """
+    path_mask = np.asarray(path_mask, dtype=bool)
+    out = np.zeros(path_mask.shape, dtype=np.float32)
+    tan_half = math.tan(math.radians(float(tool_angle) / 2.0))
+    if tan_half <= 0:
+        return out
+    if path_depth_map is None:
+        path_depth_map = np.where(path_mask, float(fixed_depth or 0.0), 0.0)
+    h, w = path_mask.shape
+
+    def stamp(row, a, b, depth):
+        if depth <= 0:
+            return
+        a, b = min(a,b), max(a,b)
+        radius_px = max(0.0, float(depth) * tan_half / float(step_mm))
+        r = int(math.ceil(radius_px))
+        for dy in range(-r, r+1):
+            yy = row + dy
+            if yy < 0 or yy >= h:
+                continue
+            remain = radius_px*radius_px - dy*dy
+            if remain < 0:
+                continue
+            dx = int(math.floor(math.sqrt(remain) + 1e-9))
+            x0, x1 = max(0, a-dx), min(w, b+dx+1)
+            if x0 < x1:
+                out[yy, x0:x1] = np.maximum(out[yy, x0:x1], float(depth))
+
+    # Quantize downward to 0.05 mm and group equal-depth cells. This keeps the
+    # preview responsive while never rounding a safe depth upward.
+    quantum = 0.05
+    for row in np.flatnonzero(path_mask.any(axis=1)):
+        for a,b in runs_from_row(np.flatnonzero(path_mask[row])):
+            cols = np.arange(a,b+1)
+            depths = np.floor(np.asarray(path_depth_map[row,cols],dtype=np.float32)/quantum)*quantum
+            depths = np.maximum(0.0,depths)
+            cuts = np.where(np.abs(np.diff(depths)) > 1e-6)[0] + 1
+            starts = np.r_[0,cuts]; ends = np.r_[cuts,len(cols)]
+            previous_end = None; previous_depth = None
+            for st,en in zip(starts,ends):
+                group_depth = float(depths[st])
+                if group_depth <= 0:
+                    previous_end = None; previous_depth = None
+                    continue
+                first,last = int(cols[st]),int(cols[en-1])
+                if previous_end is not None:
+                    transition_depth=min(previous_depth,group_depth)
+                    stamp(int(row),int(previous_end),first,transition_depth)
+                stamp(int(row),first,last,group_depth)
+                previous_end,previous_depth=last,group_depth
+    return out
+
+
+def disappearing_negative_spaces(target_mask, tool_depth_map, step_mm, tool_angle):
+    """Highlight enclosed/inter-stroke white gaps expected to close from cutter reach."""
+    target=np.asarray(target_mask,dtype=bool)
+    depth=np.asarray(tool_depth_map,dtype=np.float32)
+    red=np.zeros(target.shape,dtype=bool)
+    tan_half=math.tan(math.radians(float(tool_angle)/2.0))
+    if tan_half<=0:return red
+    # Horizontal negative spaces bounded by black image features.
+    for row in range(target.shape[0]):
+        black=np.flatnonzero(target[row])
+        if black.size<2:continue
+        for left,right in zip(black[:-1],black[1:]):
+            if right-left<=1:continue
+            gap=np.arange(left+1,right)
+            if np.any(target[row,gap]):continue
+            d1=float(depth[row,left]); d2=float(depth[row,right])
+            reach=(d1+d2)*tan_half/step_mm
+            if (right-left-1) <= reach+0.5:
+                red[row,gap]=True
+    # Vertical gaps, catches narrow spaces missed by horizontal runs.
+    for col in range(target.shape[1]):
+        black=np.flatnonzero(target[:,col])
+        if black.size<2:continue
+        for top,bottom in zip(black[:-1],black[1:]):
+            if bottom-top<=1:continue
+            gap=np.arange(top+1,bottom)
+            if np.any(target[gap,col]):continue
+            d1=float(depth[top,col]); d2=float(depth[bottom,col])
+            reach=(d1+d2)*tan_half/step_mm
+            if (bottom-top-1) <= reach+0.5:
+                red[gap,col]=True
+    return red
+
+def runs_from_row(active):
+    """Devuelve intervalos contiguos de píxeles negros (índices inclusivos)."""
+    if active.size == 0:
+        return []
+    cuts = np.where(np.diff(active) > 1)[0] + 1
+    return [(int(run[0]), int(run[-1])) for run in np.split(active, cuts)]
+
+
+def order_runs_nearest(runs, x_current_mm, half, step, reverse_bias=False, cell_centers=False):
+    """Order disjoint row-runs by nearest endpoint using a spatial index.
+
+    This avoids the previous all-pairs O(n²) scan on stippled logos with many
+    small islands. Every island is still a separate run, so no cutting segment
+    can bridge an empty gap.
+    """
+    if not runs:
+        return []
+    from scipy.spatial import cKDTree
+    endpoints = []
+    for index, (a, b) in enumerate(runs):
+        left = -half + (a + (0.5 if cell_centers else 0.0))*step
+        right = -half + (b + (0.5 if cell_centers else 1.0))*step
+        endpoints.append((left, index, False))
+        endpoints.append((right, index, True))
+    coords = np.asarray([[item[0], 0.0] for item in endpoints], dtype=np.float64)
+    tree = cKDTree(coords)
+    visited = [False] * len(runs)
+    ordered = []
+    current = float(x_current_mm)
+    remaining = len(runs)
+    k = min(8, len(endpoints))
+    while remaining:
+        found = None
+        query_k = k
+        while found is None:
+            distances, indices = tree.query([current, 0.0], k=query_k)
+            pairs = sorted(zip(np.atleast_1d(distances).tolist(), np.atleast_1d(indices).tolist()))
+            available = [item for item in pairs if not visited[endpoints[int(item[1])][1]]]
+            if available:
+                best_distance = available[0][0]
+                tied = [item for item in available if abs(item[0]-best_distance) <= 1e-10]
+                # Preserve the raster row's natural direction only as a tie-break.
+                found = min(tied, key=lambda item: (
+                    endpoints[int(item[1])][2] != bool(reverse_bias),
+                    endpoints[int(item[1])][0], endpoints[int(item[1])][1]))
+            elif query_k >= len(endpoints):
+                break
+            else:
+                query_k = min(len(endpoints), query_k*2)
+        if found is None:
+            break
+        _distance, endpoint_index = found
+        x_start, run_index, reverse = endpoints[int(endpoint_index)]
+        a, b = runs[run_index]
+        ordered.append((a, b, bool(reverse)))
+        visited[run_index] = True
+        remaining -= 1
+        current = (-half + (a + (0.5 if cell_centers else 0.0))*step if reverse
+                   else -half + (b + (0.5 if cell_centers else 1.0))*step)
+        k = min(8, len(endpoints))
+    return ordered
+
+
+
+
+def vbit_geometry(angle_deg, depth_mm, tool_dia_mm=0.0, tip_dia_mm=0.0,
+                  tool_cut_length=None):
+    """Return the common truncated-V profile dimensions used by CAM and simulation."""
+    from vbit_tool_model import vbit_profile
+    angle = float(angle_deg); depth = float(depth_mm)
+    dia = float(tool_dia_mm or 0.0); tip_dia = float(tip_dia_mm or 0.0)
+    if not (math.isfinite(angle) and 0 < angle < 180):
+        raise ValueError("El ángulo debe estar entre 0 y 180 grados.")
+    if not (math.isfinite(depth) and depth > 0):
+        raise ValueError("La profundidad debe ser positiva.")
+    if not math.isfinite(dia) or dia < 0:
+        raise ValueError("El diámetro máximo de corte debe ser finito y no negativo.")
+    if not math.isfinite(tip_dia) or tip_dia < 0 or (dia > 0 and tip_dia >= dia):
+        raise ValueError("El diámetro de punta debe ser menor que el diámetro de corte.")
+    tan_half = math.tan(math.radians(angle / 2.0))
+    effective_cut_length = depth if tool_cut_length is None else float(tool_cut_length)
+    if not math.isfinite(effective_cut_length) or effective_cut_length <= 0:
+        raise ValueError("La longitud de corte V debe ser positiva y finita.")
+    if dia > 0:
+        profile = vbit_profile({"tool_type":"V-bit", "diameter":dia, "angle":angle,
+            "tip_diameter":tip_dia, "cut_length":effective_cut_length})
+        effective_depth = min(depth, float(profile["cone_height"]))
+    else:
+        effective_depth = min(depth, effective_cut_length)
+    theoretical_width = tip_dia + 2.0 * depth * tan_half
+    effective_width = tip_dia + 2.0 * effective_depth * tan_half
+    max_depth = ((dia / 2.0 - tip_dia / 2.0) / tan_half) if dia > 0 else None
+    max_usable_depth = min(effective_cut_length, max_depth) if max_depth is not None else effective_cut_length
+    return {
+        "tan_half": tan_half,
+        "radius": effective_width / 2.0,
+        "width": theoretical_width,
+        "effective_width": effective_width,
+        "tool_dia": dia if dia > 0 else None,
+        "tip_dia": tip_dia,
+        "max_depth": max_depth,
+        "max_usable_depth": max_usable_depth,
+        "cut_length_limit": effective_cut_length,
+        "effective_depth": effective_depth,
+        "fits": (theoretical_width <= dia + 1e-9) if dia > 0 else None,
+    }
+
+
+
+def _quantised_depths(safe_depth, quantum=0.05):
+    return np.floor(np.maximum(safe_depth, 0.0) / quantum + 1e-9) * quantum
+
+
+class _RasterEmitter:
+    """Emite una pasada V-Carve (celdas con profundidad local) y gestiona subidas/bajadas."""
+
+    def __init__(self, g, frame, q, feed_cut, feed_plunge, z_travel):
+        self.g, self.f, self.q = g, frame, q
+        self.feed_cut, self.feed_plunge, self.z_travel = feed_cut, feed_plunge, z_travel
+        self.down = False
+        self.first_done = False
+        self.chains = 0
+
+    def run(self, row, cols, linked=False, link_depth=0.0):
+        g, f, q = self.g, self.f, self.q
+        depths = [float(q[row, c]) for c in cols]
+        y = f.row_y(row)
+        x_from = f.col_x(cols[0])
+        if not linked:
+            self.chains += 1
+            if self.down:
+                g.g0(z=self.z_travel)
+                self.down = False
+            if not self.first_done:
+                # Primera aproximación controlada: XY lento a Z Safe y descenso lento a Z Travel.
+                g.g1(FIRST_APPROACH_FEED, x=x_from, y=y)
+                g.feed = None
+                g.g1(FIRST_APPROACH_FEED, z=self.z_travel)
+                self.first_done = True
+            else:
+                g.g0(x=x_from, y=y)
+            g.g1(self.feed_plunge, z=-depths[0])
+            self.down = True
+        elif depths[0] > link_depth + 1e-9:
+            g.g1(self.feed_plunge, z=-depths[0])
+        start = 0
+        while start < len(cols):
+            end = start
+            while end + 1 < len(cols) and abs(depths[end + 1] - depths[start]) < 1e-9:
+                end += 1
+            depth = depths[start]
+            if start > 0:
+                transition = min(depths[start - 1], depth)
+                g.g1(self.feed_cut, x=f.col_x(cols[start]), z=-transition)
+                if depth > transition + 1e-9:
+                    g.g1(self.feed_plunge, z=-depth)   # descenso vertical en el centro de la celda
+            if end > start:
+                g.g1(self.feed_cut, x=f.col_x(cols[end]), z=-depth)
+            start = end + 1
+        return depths[-1]
+
+    def link_row(self, e_col, row_from, row_to, depth_from):
+        """Paso en Y sin levantar la herramienta, a la menor de las dos profundidades seguras."""
+        depth = min(depth_from, float(self.q[row_to, e_col]))
+        self.g.g1(self.feed_cut, y=self.f.row_y(row_to), z=-depth)
+        return depth
+
+
+def _runs_of(idx):
+    cuts = np.where(np.diff(idx) > 1)[0] + 1
+    return [(int(r[0]), int(r[-1])) for r in np.split(idx, cuts)]
+
+
+def _emit_islands(em, active, frame, start_xy):
+    """Planificador por islas: cada isla se mecaniza completa (en zigzag, enlazando filas
+    contiguas sin levantar) y solo entre islas se sube a Z de desplazamiento y se salta con G0."""
+    from scipy import ndimage as ndi
+    from scipy.spatial import cKDTree
+    labels, count = ndi.label(active, structure=np.ones((3, 3), dtype=int))
+    comps = []
+    for k, sl in enumerate(ndi.find_objects(labels), 1):
+        sub = labels[sl] == k
+        rows = {}
+        for i in range(sub.shape[0]):
+            idx = np.flatnonzero(sub[i])
+            if idx.size:
+                rows[sl[0].start + i] = [[a + sl[1].start, b + sl[1].start] for a, b in _runs_of(idx)]
+        comps.append(rows)
+    if not comps:
+        return
+    cand = []
+    for ci, rows in enumerate(comps):
+        top = min(rows)
+        a, b = rows[top][0]
+        cand.append((frame.col_x(a), frame.row_y(top), ci, a, b, top))
+        cand.append((frame.col_x(b), frame.row_y(top), ci, b, a, top))
+    pts = np.array([[c[0], c[1]] for c in cand])
+    tree = cKDTree(pts)
+    done = [False] * len(comps)
+    pos = (float(start_xy[0]), float(start_xy[1]))
+    left = len(comps)
+    while left:
+        k = min(8, len(cand))
+        pick = None
+        while pick is None:
+            dist, ind = tree.query(pos, k=k)
+            for j in np.atleast_1d(ind):
+                if not done[cand[int(j)][2]]:
+                    pick = cand[int(j)]
+                    break
+            if pick is None:
+                if k >= len(cand):
+                    break
+                k = min(len(cand), k * 2)
+        if pick is None:
+            break
+        _x, _y, ci, entry_col, far_col, top = pick
+        done[ci] = True
+        left -= 1
+        pos = _cut_component(em, comps[ci], frame, entry_col, far_col, top)
+
+
+def _cut_component(em, rows, frame, entry_col, far_col, top):
+    first = rows[top].pop(0)
+    d = 1 if entry_col == first[0] else -1
+    if first[0] == first[1]:
+        d = 1
+    row, run = top, first
+    chain_new, link_depth = True, 0.0
+    while True:
+        a, b = run
+        cols = list(range(a, b + 1)) if d == 1 else list(range(b, a - 1, -1))
+        last_depth = em.run(row, cols, linked=not chain_new, link_depth=link_depth)
+        e = cols[-1]
+        nxt = None
+        for rr in (row + 1, row - 1):
+            for ru in rows.get(rr, ()):
+                if ru[0] <= e <= ru[1]:
+                    nxt = (rr, ru)
+                    break
+            if nxt:
+                break
+        if nxt:
+            rr, ru = nxt
+            if d == 1:
+                new_run, rest = [ru[0], e], ([e + 1, ru[1]] if e < ru[1] else None)
+            else:
+                new_run, rest = [e, ru[1]], ([ru[0], e - 1] if e > ru[0] else None)
+            lst = rows[rr]
+            at = lst.index(ru)
+            if rest is None:
+                lst.pop(at)
+            else:
+                lst[at] = rest
+            link_depth = em.link_row(e, row, rr, last_depth)
+            d = -d
+            row, run, chain_new = rr, new_run, False
+            continue
+        # sin enlace directo: siguiente tramo pendiente de la misma isla más cercano
+        cx, cy = frame.col_x(e), frame.row_y(row)
+        best = None
+        for rr, lst in rows.items():
+            y = frame.row_y(rr)
+            for ru in lst:
+                for end_col, other in ((ru[0], ru[1]), (ru[1], ru[0])):
+                    dist = (frame.col_x(end_col) - cx) ** 2 + (y - cy) ** 2
+                    if best is None or dist < best[0]:
+                        best = (dist, rr, ru, end_col)
+        if best is None:
+            return (cx, cy)
+        _dist, rr, ru, end_col = best
+        rows[rr].remove(ru)
+        d = 1 if end_col == ru[0] else -1
+        if ru[0] == ru[1]:
+            d = 1
+        row, run, chain_new = rr, ru, True
+
+
+def _emit_rows(em, active, frame, current_x=None):
+    """Planificador V8.4 (barrido por filas con islas por fila). Se conserva para comparar."""
+    runs_by_row = {}
+    for r in range(active.shape[0]):
+        idx = np.flatnonzero(active[r])
+        if idx.size:
+            runs_by_row[r] = runs_from_row(idx)
+    half = -frame.xmin
+    for row, runs in runs_by_row.items():
+        ordered = order_runs_nearest(runs, 0.0 if current_x is None else current_x, half, frame.step_x,
+                                     reverse_bias=(row % 2 != 0), cell_centers=True)
+        for c_start, c_end, reverse in ordered:
+            cols = list(range(c_end, c_start - 1, -1)) if reverse else list(range(c_start, c_end + 1))
+            em.run(row, cols)
+            current_x = frame.col_x(cols[-1])
+
+
+def build_raster_program(mask, safe_depth, *, size_mm=None, step=None, depth_mm=None, adaptive=True,
+                         feed_cut, feed_plunge, rapid, z_safe, z_travel, spindle,
+                         frame=None, planner="islands"):
+    """Genera el programa V-Carve raster adaptativo. Lo usan el G-code y la estimación en vivo.
+
+    planner = "islands" (V8.6, por defecto) | "rows" (V8.4). Devuelve (Emitter, nº de pasadas con
+    herramienta abajo). ``size_mm``/``step`` se conservan por compatibilidad (marco centrado).
+    """
+    ny, nx = mask.shape
+    if frame is None:
+        if size_mm is None or step is None:
+            raise ValueError("Falta el marco de trabajo (frame) o size_mm + step.")
+        frame = WorkFrame(float(size_mm), float(step) * ny, nx, ny)
+    q = _quantised_depths(safe_depth)
+    active = np.asarray(mask, dtype=bool) & (q >= 0.03)
+
+    g = Emitter(rapid, (0.0, 0.0, z_safe))
+    for word in ("G21", "G90", "G17", "G94", "G54"):
+        g.raw(word)
+    g.g0(z=z_safe)
+    g.g0(x=0.0, y=0.0)
+    g.raw(f"S{int(spindle)} M3")
+    em = _RasterEmitter(g, frame, q, feed_cut, feed_plunge, z_travel)
+    if planner == "rows":
+        _emit_rows(em, active, frame)
+    elif planner == "islands":
+        _emit_islands(em, active, frame, (0.0, 0.0))
+    else:
+        raise ValueError("Planificador desconocido: " + str(planner))
+    g.g0(z=z_safe)
+    g.raw("M5")
+    g.raw("M30")
+    g.chains = em.chains
+    return g, em.chains
+
+
+def png_to_gcode(
+    input_file, output_file, size_mm=250.0, depth_mm=1.0,
+    step_mm=0.6, auto_step=False, scallop_mm=0.1, tool_angle=120.0,
+    feed_cut=3000.0, feed_plunge=800.0, rapid=5000.0,
+    z_safe=10.0, z_travel=1.0, spindle=10000,
+    threshold=128, keep_ratio=True, invert=False, crop=True,
+    compensate_vbit=True, adaptive_vcarve=True, max_pixels=2500000,
+    tool_diameter=None, tool_tip_diameter=0.0, tool_cut_length=12.0,
+    *, size_x_mm=None, size_y_mm=None, origin=(0.5, 0.5), planner="islands",
+):
+    # V-carve adaptativo is mandatory in V5; retain the argument only for API compatibility.
+    adaptive_vcarve = True
+    # Validaciones explícitas
+    values_positive = {
+        "Tamaño": size_mm, "Profundidad": depth_mm, "Paso": step_mm,
+        "Avance de corte": feed_cut, "Avance de bajada": feed_plunge,
+        "Rápido": rapid, "Z seguridad": z_safe, "Z desplazamiento": z_travel,
+        "Cresta": scallop_mm,
+    }
+    for name, value in values_positive.items():
+        if not math.isfinite(float(value)) or float(value) <= 0:
+            raise ValueError(f"{name} debe ser un valor positivo.")
+    if not 0 < tool_angle < 180:
+        raise ValueError("El ángulo de la herramienta debe estar entre 0 y 180 grados.")
+    if not 0 <= int(threshold) <= 255:
+        raise ValueError("El umbral debe estar entre 0 y 255.")
+    if int(spindle) <= 0 or int(spindle) > 30000:
+        raise ValueError("RPM debe estar entre 1 y 30000.")
+    if not math.isfinite(float(tool_tip_diameter)) or float(tool_tip_diameter) < 0:
+        raise ValueError("El diámetro de punta debe ser un valor finito no negativo.")
+    if not math.isfinite(float(tool_cut_length)) or float(tool_cut_length) <= 0:
+        raise ValueError("La longitud de corte de la fresa V debe ser positiva y finita.")
+    if tool_diameter is not None:
+        tool_diameter = float(tool_diameter)
+        if not math.isfinite(tool_diameter) or tool_diameter <= float(tool_tip_diameter):
+            raise ValueError("El diámetro máximo de corte debe ser mayor que el diámetro de punta.")
+    if z_travel < 0:
+        raise ValueError("Z de desplazamiento debe ser 0 o positivo (por encima de la superficie).")
+    if z_safe <= z_travel:
+        raise ValueError("Z de seguridad debe ser mayor que Z de desplazamiento.")
+    # La profundidad de corte (Z negativa) no se compara con la altura Z segura.
+    # Los límites reales de recorrido se comprueban sobre el G-code final.
+
+    tan_half = math.tan(math.radians(tool_angle / 2.0))
+    # The actual V-bit envelope is bounded by the requested depth, usable
+    # cutting length and maximum cutter diameter. Reuse this exact limit for
+    # compensation, path depth, preview and NC comments.
+    max_depth_by_diameter = ((float(tool_diameter)/2.0-float(tool_tip_diameter)/2.0)/tan_half) if tool_diameter else depth_mm
+    effective_max_depth = min(float(depth_mm), float(tool_cut_length), max_depth_by_diameter)
+    if auto_step:
+        step_mm = 2.0 * scallop_mm * tan_half
+    # Dimensiones: sin size_x/size_y se mantiene el comportamiento clásico (lienzo cuadrado size_mm).
+    width = float(size_x_mm if size_x_mm is not None else size_mm)
+    if size_y_mm is not None:
+        height = float(size_y_mm)
+    elif size_x_mm is not None and keep_ratio:
+        iw, ih = image_aspect(input_file, threshold, invert, crop)
+        height = width * ih / iw
+    else:
+        height = width
+    frame = make_frame(width, height, step_mm, origin)
+    nx, ny = frame.nx, frame.ny
+    step = frame.step
+    if nx * ny > max_pixels:
+        raise ValueError(
+            f"Resolución {nx}x{ny} ({nx*ny:,} celdas) excesiva. "
+            f"Aumenta el paso o el límite de resolución."
+        )
+    im, mask = prepare_mask(input_file, nx, ny, threshold, invert, keep_ratio, crop)
+    original_black_pixels = int(mask.sum())
+    target_mask = mask.copy()
+    vbit_width = float(tool_tip_diameter) + 2.0 * effective_max_depth * tan_half
+    compensation_radius = vbit_width / 2.0
+    if not adaptive_vcarve:
+        # Safety compensation is mandatory: the cone footprint must remain
+        # inside the intended target even if a legacy CLI/config flag is false.
+        mask = compensate_vbit_mask(mask, compensation_radius, step)
+    black_pixels = int(mask.sum())
+    if black_pixels == 0:
+        raise ValueError(
+            "La compensación de la fresa V ha eliminado todo el dibujo. "
+            "Reduce profundidad/ángulo, aumenta el tamaño del logo o desactiva la compensación."
+        )
+    black_percent = 100.0 * black_pixels / mask.size
+
+    safe_adaptive_depth = None
+    if adaptive_vcarve:
+        safe_adaptive_depth = constrain_path_depth_to_target(target_mask, target_mask, step, depth_mm,
+            tool_angle, tool_tip_diameter, tool_diameter, tool_cut_length)
+        # Cells that cannot safely accommodate even the minimum cut are omitted.
+        mask = target_mask & (safe_adaptive_depth >= 0.05)
+        if not mask.any():
+            raise ValueError("No hay zonas que admitan una profundidad de corte segura. Ajusta el tamaño, el ángulo o la profundidad.")
+
+    g, n_runs = build_raster_program(
+        mask, safe_adaptive_depth, depth_mm=depth_mm, frame=frame, planner=planner,
+        adaptive=adaptive_vcarve, feed_cut=feed_cut, feed_plunge=feed_plunge,
+        rapid=rapid, z_safe=z_safe, z_travel=z_travel, spindle=spindle,
+    )
+
+
+    width_est = float(tool_tip_diameter) + 2.0 * effective_max_depth * tan_half
+    diameter_text = f"{tool_diameter:g}" if tool_diameter is not None else "sin especificar"
+    header = [
+        f"(LogoRaster V{VERSION} - raster para punta en V)",
+        f"(Archivo: {os.path.basename(input_file)} | Generado: {datetime.datetime.now():%Y-%m-%d %H:%M})",
+        f"(Area: {frame.width:g}x{frame.height:g} mm, centro X{frame.center[0]:g} Y{frame.center[1]:g}, Z0 superficie)",
+        f"(Origen: {ORIGIN_NAMES[(frame.fx, frame.fy)]} | X {frame.xmin:g} a {frame.xmax:g} | Y {frame.ymin:g} a {frame.ymax:g})",
+        f"(Herramienta V {tool_angle:g} grados | punta {float(tool_tip_diameter):g} mm | diametro max {diameter_text} mm | longitud de corte {float(tool_cut_length):g} mm | profundidad solicitada {depth_mm:g} mm | profundidad maxima geometrica {effective_max_depth:.3f} mm)",
+        "(Operacion: ACABADO raster)",
+        ("(V-carve adaptativo: profundidad limitada por la distancia al borde del dibujo)" if adaptive_vcarve
+         else f"(Profundidad fija con compensacion de radio nominal {compensation_radius:.3f} mm)"),
+        "(Z adaptativa local, cuantizada hacia abajo a 0.05 mm para seguridad)",
+        f"(Paso: {step:.4f} mm {'AUTO' if auto_step else 'manual'} | umbral {threshold} | invertido {invert} | recorte automatico)",
+        f"(Avance corte F{feed_cut:g} | bajada F{feed_plunge:g} | G0 rapido {rapid:g} mm/min)",
+        f"(Primera aproximacion XY y descenso Z Safe->Z Travel a F{FIRST_APPROACH_FEED:g} mm/min)",
+        f"(Husillo S{int(spindle)} | Z seguridad {z_safe:g} | Z desplazamiento {z_travel:g})",
+        f"(Pixels negros: {black_pixels:,}/{mask.size:,} ({black_percent:.1f}%) | planificador {planner} | pasadas: {n_runs})",
+        f"(Distancia corte aprox: {g.cut_distance:.1f} mm | rapido eje dominante: {g.rapid_distance_axis:.1f} mm)",
+        f"(Tiempo teorico: {fmt_time(g.minutes)}; sin aceleraciones ni retardos)",
+        f"(Estimacion practica orientativa: {fmt_time(g.minutes * 1.20)} a {fmt_time(g.minutes * 1.40)})",
+        "(Verificar alturas, fijaciones, origen y sentido antes de mecanizar.)",
+    ]
+    with open(output_file, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(header + g.lines) + "\n")
+    finalize_gcode(output_file)
+
+    tool_depth_for_alerts = build_vbit_depth_map(target_mask, step, tool_angle, depth_mm,
+        tool_tip_diameter, tool_diameter, tool_cut_length)
+    width_for_alerts = build_vbit_width_map(tool_depth_for_alerts, tool_angle,
+        tool_tip_diameter, tool_diameter)
+    lost_for_alerts = detect_closed_negative_spaces(target_mask, tool_depth_for_alerts, step,
+        tool_angle, tool_tip_diameter, tool_diameter)
+    fabrication = fabricability_report(target_mask, tool_depth_for_alerts, width_for_alerts, step, lost_for_alerts)
+    coords = np.nonzero(target_mask)
+    if coords[0].size:
+        edge_margin_mm = min(int(coords[1].min()) * frame.step_x, (nx - 1 - int(coords[1].max())) * frame.step_x,
+                             int(coords[0].min()) * frame.step_y, (ny - 1 - int(coords[0].max())) * frame.step_y)
+    else:
+        edge_margin_mm = 0.0
+    geometry_alerts = []
+    if effective_max_depth < depth_mm - 1e-6:
+        geometry_alerts.append(f"La geometría real de la fresa limita la profundidad a {effective_max_depth:.2f} mm (solicitada: {depth_mm:.2f} mm), por longitud útil o diámetro máximo.")
+    if lost_for_alerts.any():
+        geometry_alerts.append("Espacios interiores que podrían cerrarse")
+    if edge_margin_mm <= step * 1.01:
+        geometry_alerts.append("Elementos próximos al borde del área de trabajo")
+    if fabrication["min_detail"] > 0 and fabrication["min_detail"] < max(0.3, step):
+        geometry_alerts.append("Detalles pequeños que conviene revisar")
+
+    result = {
+        "output": str(output_file),
+        "step": step,
+        "resolution": max(nx, ny),
+        "frame": frame,
+        "planner": planner,
+        "rapid_moves": g.rapid_moves,
+        "chains": n_runs,
+        "pixels": mask.size,
+        "black_pixels": black_pixels,
+        "original_black_pixels": original_black_pixels,
+        "compensate_vbit": not adaptive_vcarve,
+        "adaptive_vcarve": adaptive_vcarve,
+        "compensation_radius_mm": compensation_radius,
+        "black_percent": black_percent,
+        "runs": n_runs,
+        "lines": len(g.lines),
+        "cut_distance": g.cut_distance,
+        "rapid_axis_distance": g.rapid_distance_axis,
+        "time_minutes": g.minutes,
+        "time_text": fmt_time(g.minutes),
+        "time_practical_low": fmt_time(g.minutes * 1.20),
+        "time_practical_high": fmt_time(g.minutes * 1.40),
+        "width_est": width_est,
+        "effective_max_depth": effective_max_depth,
+        "max_path_depth": (float(np.floor(float(np.max(safe_adaptive_depth[mask])) / 0.05 + 1e-9) * 0.05)
+                           if adaptive_vcarve and safe_adaptive_depth is not None and mask.any()
+                           else float(depth_mm)),
+        "tool_diameter": tool_diameter,
+        "tool_tip_diameter": float(tool_tip_diameter),
+        "preview": im,
+        "mask": mask,
+        "model_width_mm": (int(np.nonzero(target_mask)[1].max()) - int(np.nonzero(target_mask)[1].min()) + 1) * frame.step_x if target_mask.any() else 0.0,
+        "model_height_mm": (int(np.nonzero(target_mask)[0].max()) - int(np.nonzero(target_mask)[0].min()) + 1) * frame.step_y if target_mask.any() else 0.0,
+        "geometry_alerts": geometry_alerts,
+    }
+    return result
+
+
+def cli_main(argv):
+    p = argparse.ArgumentParser(description=f"LogoRaster V{VERSION}: imagen -> G-code CNC")
+    p.add_argument("input_image")
+    p.add_argument("output_nc")
+    p.add_argument("--size", type=float, default=250)
+    p.add_argument("--angle", type=float, default=None)
+    p.add_argument("--depth", type=float, default=None)
+    p.add_argument("--step", type=float, default=None)
+    p.add_argument("--auto-step", action="store_true")
+    p.add_argument("--scallop", type=float, default=0.1)
+    p.add_argument("--feed-cut", type=float, default=None)
+    p.add_argument("--feed-plunge", type=float, default=800)
+    p.add_argument("--tool-diameter", type=float, default=None,
+                   help="Diámetro máximo de corte de la fresa V (mm)")
+    p.add_argument("--tool-tip-diameter", type=float, default=0.0,
+                   help="Diámetro de punta truncada de la fresa V (mm)")
+    p.add_argument("--tool-cut-length", type=float, default=12.0,
+                   help="Longitud útil de corte de la fresa V (mm)")
+    p.add_argument("--tool-total-length", type=float, default=None,
+                   help="Longitud total desde la punta hasta el extremo superior (mm)")
+    p.add_argument("--tool-shank-diameter", type=float, default=None,
+                   help="Diámetro del mango (mm); necesario para dibujar el mango completo")
+    p.add_argument("--threshold", type=int, default=128)
+    p.add_argument("--keep-ratio", action=argparse.BooleanOptionalAction, default=True)
+    p.add_argument("--invert", action="store_true")
+    p.add_argument("--crop", action="store_true", help=argparse.SUPPRESS)  # compatibilidad
+    p.add_argument("--compensate-vbit", action=argparse.BooleanOptionalAction, default=True,
+                   help="Opción heredada; la compensación de seguridad siempre se aplica")
+    p.add_argument("--rapid", type=float, default=5000)
+    p.add_argument("--zsafe", type=float, default=10)
+    p.add_argument("--ztravel", type=float, default=1)
+    p.add_argument("--spindle", type=int, default=10000)
+    a = p.parse_args(argv)
+
+    angle = a.angle if a.angle is not None else 120.0
+    depth = a.depth if a.depth is not None else 1.0
+    step = a.step
+    auto = a.auto_step
+    if step is None and not auto:
+        step = 0.6
+    feed = a.feed_cut if a.feed_cut is not None else 3000.0
+    result = png_to_gcode(
+        a.input_image, a.output_nc, a.size, depth, step or 0.6, auto, a.scallop,
+        angle, feed, a.feed_plunge, a.rapid, a.zsafe, a.ztravel, a.spindle,
+        a.threshold, a.keep_ratio, a.invert, a.crop, a.compensate_vbit, True,
+        tool_diameter=a.tool_diameter, tool_tip_diameter=a.tool_tip_diameter,
+        tool_cut_length=a.tool_cut_length,
+    )
+    embed_logoraster_metadata(a.output_nc, {
+        "tool_type": "V-bit", "diameter": a.tool_diameter,
+        "angle": angle, "tip_diameter": a.tool_tip_diameter,
+        "cut_length": a.tool_cut_length, "total_length": a.tool_total_length,
+        "shank_diameter": a.tool_shank_diameter, "strategy": "V-CARVE-CLI",
+    })
+    print(f"G-code generado: {result['output']}")
+    print(f"Resolución: {result['resolution']}x{result['resolution']} | paso: {result['step']:.4f} mm")
+    print(f"Pasadas/runs: {result['runs']} | bloques: {result['lines']}")
+    print(f"Tiempo estimado: {result['time_text']}")
+
+
+def write_lgr_project(path, image_path, project_data, gcode_path=None):
+    """Write a self-contained LGR v2 ZIP project with embedded source image."""
+    path = Path(path)
+    image_path = Path(image_path)
+    if not image_path.is_file():
+        raise FileNotFoundError(f"No se encuentra la imagen original: {image_path}")
+    asset_name = f"assets/source{image_path.suffix.lower() or '.png'}"
+    manifest = dict(project_data)
+    manifest.update({"format": "LogoRasterProject", "schema_version": 2,
+                     "version": VERSION, "image_asset": asset_name,
+                     "original_filename": image_path.name})
+    manifest.pop("image", None)
+    include_gcode=bool(gcode_path and Path(gcode_path).is_file())
+    if include_gcode:
+        manifest["gcode_asset"]="toolpaths/last_export.nc"
+    else:
+        manifest.pop("gcode_asset",None)
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=7) as zf:
+        zf.write(image_path, asset_name)
+        if include_gcode:
+            zf.write(gcode_path, "toolpaths/last_export.nc")
+        zf.writestr("manifest.json", json.dumps(manifest, indent=2, ensure_ascii=False))
+    return path
+
+
+def read_lgr_project(path, extraction_root=None):
+    """Read modern LGR bundles or legacy JSON-disguised-as-LGR projects."""
+    path = Path(path)
+    if zipfile.is_zipfile(path):
+        root = Path(extraction_root or tempfile.mkdtemp(prefix="LogoRaster_LGR_"))
+        root.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(path, "r") as zf:
+            names = set(zf.namelist())
+            if "manifest.json" not in names:
+                raise ValueError("El contenedor LGR no contiene manifest.json.")
+            data = json.loads(zf.read("manifest.json").decode("utf-8"))
+            asset = data.get("image_asset")
+            if not asset or asset not in names or not asset.startswith("assets/"):
+                raise ValueError("El proyecto no contiene la imagen original integrada.")
+            destination = root / Path(asset).name
+            destination.write_bytes(zf.read(asset))
+            gcode_asset=data.get("gcode_asset")
+            if gcode_asset:
+                if gcode_asset not in names or not gcode_asset.startswith("toolpaths/"):
+                    raise ValueError("El G-code incluido en el proyecto no tiene una ruta válida.")
+                gcode_destination=root / "last_export.nc"
+                gcode_destination.write_bytes(zf.read(gcode_asset))
+                data["extracted_gcode_path"]=str(gcode_destination)
+        return data, str(destination), str(root)
+    # Compatibility with V6.0/V6.1: .lgr or .json containing plain JSON.
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("format") != "LogoRasterProject":
+        raise ValueError("El archivo no es un proyecto LogoRaster válido.")
+    image_ref=data.get("image")
+    if image_ref and not Path(image_ref).is_absolute():
+        image_ref=str((path.parent / image_ref).resolve())
+    return data, image_ref, None
+
+
+
+def embed_logoraster_metadata(nc_path, metadata):
+    """Insert safe semicolon comments that GRBL ignores and LogoRaster can read."""
+    keys = {
+        "TOOL_TYPE": metadata.get("tool_type", "VBIT"),
+        "TOOL_DIAMETER": metadata.get("diameter", ""),
+        "TOOL_ANGLE": metadata.get("angle", ""),
+        "TOOL_TIP_DIAMETER": metadata.get("tip_diameter", ""),
+        "TOOL_CUT_LENGTH": metadata.get("cut_length", ""),
+        "TOOL_TOTAL_LENGTH": metadata.get("total_length", metadata.get("tool_length", "")),
+        "TOOL_SHANK_DIAMETER": metadata.get("shank_diameter", ""),
+        "STOCK_X": metadata.get("stock_x", ""),
+        "STOCK_Y": metadata.get("stock_y", ""),
+        "STOCK_CENTER_X": metadata.get("stock_center_x", 0.0),
+        "STOCK_CENTER_Y": metadata.get("stock_center_y", 0.0),
+        "STOCK_THICKNESS": metadata.get("stock_thickness", ""),
+        "STOCK_SOURCE": "DGWZ" if metadata.get("stock_x") and metadata.get("stock_y") and metadata.get("stock_thickness") else "",
+        "STRATEGY": metadata.get("strategy", "UNKNOWN"),
+        "LR_VERSION": VERSION,
+    }
+    tool_code = {"V-bit":"VBIT", "VBIT":"VBIT", "V-BIT":"VBIT", "V":"VBIT",
+                 "FRESA EN V":"VBIT", "FRESA TIPO V":"VBIT"}
+    for key, value in tuple(keys.items()):
+        if value is None:
+            keys[key] = ""
+    raw_tool_type = str(keys["TOOL_TYPE"]).strip().upper()
+    if raw_tool_type not in tool_code:
+        raise ValueError("LogoRaster V8.4 solo genera NC para herramienta tipo V.")
+    keys["TOOL_TYPE"] = tool_code[raw_tool_type]
+    comments = [f"(LR_META:{key}={value})" for key, value in keys.items()]
+    p = Path(nc_path)
+    content = p.read_text(encoding="utf-8", errors="replace")
+    lines = content.splitlines()
+    insert_at = 0
+    # Keep leading project comments, then insert the metadata block before machine commands.
+    while insert_at < len(lines) and lines[insert_at].lstrip().startswith("("):
+        insert_at += 1
+    insertion = ["(LOGORASTER METADATA BEGIN)", *comments, "(LOGORASTER METADATA END)"]
+    try:
+        sx = float(metadata.get("stock_x"))
+        sy = float(metadata.get("stock_y"))
+        cx = float(metadata.get("stock_center_x", 0.0))
+        cy = float(metadata.get("stock_center_y", 0.0))
+        depth = float(metadata.get("stock_depth"))
+        if all(math.isfinite(v) for v in (sx, sy, cx, cy, depth)) and sx > 0 and sy > 0 and depth >= 0:
+            xmin, xmax = cx - sx / 2.0, cx + sx / 2.0
+            ymin, ymax = cy - sy / 2.0, cy + sy / 2.0
+            zmin, zmax = -(depth + 10.0), 0.0
+            # G21 is deliberately repeated immediately before the commented
+            # DGWZ line. If its parentheses are removed for Fagor 8060/8065,
+            # the six limits are therefore interpreted in millimetres.
+            insertion.extend([
+                "G21",
+                f"(#DGWZ RECT [{xmin:.3f},{xmax:.3f},{ymin:.3f},{ymax:.3f},{zmin:.3f},{zmax:.3f}])",
+            ])
+    except (TypeError, ValueError):
+        pass
+    lines[insert_at:insert_at] = insertion
+    p.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    finalize_gcode(p)

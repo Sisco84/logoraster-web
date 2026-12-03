@@ -1,0 +1,645 @@
+"""LogoRaster V6.5 Z-Depth CAM engine.
+
+Height-map preparation, cutter-envelope compensation, raster path planning,
+stock-removal simulation and GRBL-oriented G-code validation.
+All geometry is expressed in millimetres; image rows run from +Y to -Y.
+"""
+from __future__ import annotations
+
+import datetime
+import math
+import os
+import re
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageOps, ImageEnhance
+
+try:
+    from scipy import ndimage
+    from scipy.spatial import cKDTree
+except Exception:  # nearest-neighbour fallback remains available
+    cKDTree = None
+    ndimage = None
+
+
+def load_heightmap(path, resolution, keep_ratio=True, invert=False, gamma=1.0,
+                   contrast=1.0, brightness=0.0, max_depth=5.0, white_offset=1.0,
+                   crop_black=False, black_threshold=0, shape=None):
+    """Return grayscale preview, depth amount and Z map.
+
+    Black maps to -max_depth and white to +white_offset. Optional black-margin
+    cropping trims only the outer bounding box of pixels brighter than threshold.
+    """
+    vals = [resolution, gamma, contrast, max_depth, white_offset, brightness, black_threshold]
+    if any(not math.isfinite(float(v)) for v in vals):
+        raise ValueError("Los parámetros Z-Depth deben ser valores finitos.")
+    if resolution < 8 or resolution > 2500:
+        raise ValueError("Resolución Z-Depth entre 8 y 2500 píxeles por lado.")
+    if gamma <= 0 or contrast <= 0 or max_depth <= 0 or white_offset < 0:
+        raise ValueError("Gamma, contraste y profundidad deben ser positivos; offset no puede ser negativo.")
+    if not 0 <= int(black_threshold) <= 254:
+        raise ValueError("El umbral de recorte negro debe estar entre 0 y 254.")
+
+    im = Image.open(path)
+    im = ImageOps.exif_transpose(im)
+    if im.mode in ("RGBA", "LA") or "transparency" in im.info:
+        rgba = im.convert("RGBA")
+        blank = 0 if invert else 255
+        bg = Image.new("RGBA", rgba.size, (blank, blank, blank, 255))
+        im = Image.alpha_composite(bg, rgba).convert("RGB")
+    im = im.convert("L")
+
+    if crop_black:
+        raw = np.asarray(im, dtype=np.uint8)
+        # Crop dark margins in the effective image domain. With inversion,
+        # original bright pixels become the dark margins that must be trimmed.
+        crop_values = (255 - raw) if invert else raw
+        ys, xs = np.nonzero(crop_values > int(black_threshold))
+        if xs.size:
+            # Trim dark outer margins; do not erase internal black relief details.
+            im = im.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+
+    im = ImageEnhance.Contrast(im).enhance(float(contrast))
+    im = ImageEnhance.Brightness(im).enhance(max(0.0, 1.0 + float(brightness) / 100.0))
+    ny_t, nx_t = (int(shape[0]), int(shape[1])) if shape is not None else (int(resolution), int(resolution))
+    if keep_ratio:
+        w, h = im.size
+        s = min(nx_t / w, ny_t / h)
+        size = (min(nx_t, max(1, round(w * s))), min(ny_t, max(1, round(h * s))))
+        im = im.resize(size, Image.Resampling.LANCZOS)
+        # Padding is always the non-cut / white height after optional inversion.
+        canvas = Image.new("L", (nx_t, ny_t), 0 if invert else 255)
+        canvas.paste(im, ((nx_t - size[0]) // 2, (ny_t - size[1]) // 2))
+        im = canvas
+    else:
+        im = im.resize((nx_t, ny_t), Image.Resampling.LANCZOS)
+
+    gray = np.asarray(im, dtype=np.float32) / 255.0
+    if invert:
+        gray = 1.0 - gray
+    gray = np.clip(gray, 0.0, 1.0)
+    normalized = np.power(gray, float(gamma))
+    depth = (1.0 - normalized) * float(max_depth)
+    z = float(white_offset) - ((float(white_offset) + float(max_depth)) / float(max_depth)) * depth
+    # Preview the effective map (after inversion and image adjustments), so the
+    # image shown to the operator matches the generated Z surface.
+    preview = Image.fromarray(np.uint8(np.clip(np.round(normalized * 255.0), 0, 255)), mode="L")
+    return preview, depth.astype(np.float32), z.astype(np.float32)
+
+
+def _tool_kernel(step_x, step_y, tool_type, tool_diameter, tool_angle=90.0,
+                 tool_tip_diameter=0.0, cut_length=20.0):
+    """Create radial cutter profile samples as (dy, dx, surface_raise_mm)."""
+    diameter = float(tool_diameter)
+    if diameter <= 0 or not math.isfinite(diameter):
+        raise ValueError("El diámetro de herramienta debe ser mayor que cero.")
+    if step_x <= 0 or step_y <= 0:
+        raise ValueError("El paso físico del mapa debe ser positivo.")
+    kind = str(tool_type).lower()
+    rmax = diameter / 2.0
+    tip_r = max(0.0, float(tool_tip_diameter) / 2.0)
+    if kind in ("v-bit", "vbit", "v", "fresa v"):
+        from vbit_tool_model import vbit_profile
+        profile = vbit_profile({"tool_type":"V-bit", "diameter":diameter,
+            "angle":tool_angle, "tip_diameter":tool_tip_diameter, "cut_length":cut_length})
+        angle = float(profile["angle"])
+        tangent = float(profile["tan_half"])
+        tip_r = float(profile["tip_radius"])
+        rmax = float(profile["cone_top_radius"])
+    elif kind in ("ball", "ballnose", "esférica", "esferica"):
+        kind = "ball"
+    elif kind in ("flat", "plana", "endmill"):
+        kind = "flat"
+    else:
+        raise ValueError(f"Tipo de herramienta desconocido: {tool_type}")
+
+    rx = max(1, int(math.ceil(rmax / step_x)))
+    ry = max(1, int(math.ceil(rmax / step_y)))
+    kernel = []
+    for dy in range(-ry, ry + 1):
+        for dx in range(-rx, rx + 1):
+            r = math.hypot(dx * step_x, dy * step_y)
+            if r > rmax + 1e-9:
+                continue
+            if kind == "flat":
+                rise = 0.0
+            elif kind == "ball":
+                R = diameter / 2.0
+                rise = R - math.sqrt(max(0.0, R * R - r * r))
+            else:  # truncated V cutter
+                rise = max(0.0, r - tip_r) / math.tan(math.radians(float(tool_angle) / 2.0))
+            kernel.append((dy, dx, float(rise)))
+    return kernel, rmax
+
+
+def compensate_toolpath_heightmap(z_map, step_x, step_y, tool_type="flat",
+                                  tool_diameter=3.175, tool_angle=90.0,
+                                  tool_tip_diameter=0.0, cut_length=20.0,
+                                  minimum_cut=0.03):
+    """Compute cutter-centre Z using a conservative inverse cutter envelope.
+
+    Positive/white map samples are treated as uncut stock at Z0. The centre
+    height is the maximum of (desired surface - cutter profile) over the cutter
+    footprint. This prevents a cutter from gouging neighbouring higher stock.
+    """
+    desired = np.asarray(z_map, dtype=np.float32)
+    if desired.ndim != 2 or not desired.size:
+        raise ValueError("Mapa Z inválido.")
+    target = np.minimum(desired, 0.0).astype(np.float32)
+    kernel, radius = _tool_kernel(step_x, step_y, tool_type, tool_diameter,
+                                  tool_angle, tool_tip_diameter, cut_length)
+    h, w = target.shape
+    pad_y = max(abs(k[0]) for k in kernel)
+    pad_x = max(abs(k[1]) for k in kernel)
+    estimated_ops = h * w * len(kernel)
+    if estimated_ops > 450_000_000:
+        raise ValueError("La compensación de esta herramienta a esta resolución requiere demasiadas operaciones. Aumenta el paso raster o reduce la resolución.")
+    if ndimage is not None:
+        footprint = np.zeros((2 * pad_y + 1, 2 * pad_x + 1), dtype=bool)
+        structure = np.zeros(footprint.shape, dtype=np.float32)
+        for dy, dx, rise in kernel:
+            footprint[dy + pad_y, dx + pad_x] = True
+            structure[dy + pad_y, dx + pad_x] = -rise
+        # grey_dilation computes max(target + structure) with zero stock beyond the map.
+        centre = ndimage.grey_dilation(target, footprint=footprint, structure=structure,
+                                       mode="constant", cval=0.0).astype(np.float32)
+    else:
+        padded = np.pad(target, ((pad_y, pad_y), (pad_x, pad_x)), mode="constant", constant_values=0.0)
+        centre = np.full((h, w), -np.inf, dtype=np.float32)
+        for dy, dx, rise in kernel:
+            ys = slice(pad_y + dy, pad_y + dy + h)
+            xs = slice(pad_x + dx, pad_x + dx + w)
+            np.maximum(centre, padded[ys, xs] - rise, out=centre)
+        centre[~np.isfinite(centre)] = 0.0
+    active = centre < -float(minimum_cut)
+    return centre.astype(np.float32), target, active, radius
+
+
+def simulate_tool_sweep(toolpath_z, step_x, step_y, tool_type="flat",
+                        tool_diameter=3.175, tool_angle=90.0,
+                        tool_tip_diameter=0.0, cut_length=20.0):
+    """Simulate the remaining stock surface from a centre-height map."""
+    centre = np.asarray(toolpath_z, dtype=np.float32)
+    kernel, _ = _tool_kernel(step_x, step_y, tool_type, tool_diameter,
+                             tool_angle, tool_tip_diameter, cut_length)
+    h, w = centre.shape
+    pad_y = max(abs(k[0]) for k in kernel)
+    pad_x = max(abs(k[1]) for k in kernel)
+    estimated_ops = h * w * len(kernel)
+    if estimated_ops > 450_000_000:
+        raise ValueError("La simulación de esta herramienta a esta resolución requiere demasiadas operaciones. Aumenta el paso raster o reduce la resolución.")
+    if ndimage is not None:
+        footprint = np.zeros((2 * pad_y + 1, 2 * pad_x + 1), dtype=bool)
+        structure = np.zeros(footprint.shape, dtype=np.float32)
+        for dy, dx, rise in kernel:
+            footprint[dy + pad_y, dx + pad_x] = True
+            structure[dy + pad_y, dx + pad_x] = -rise
+        # grey_erosion computes min(centre - structure) = min(centre + cutter profile).
+        result = ndimage.grey_erosion(centre, footprint=footprint, structure=structure,
+                                      mode="constant", cval=0.0).astype(np.float32)
+    else:
+        result = np.zeros((h, w), dtype=np.float32)
+        for dy, dx, rise in kernel:
+            cy0, cy1 = max(0, -dy), min(h, h - dy)
+            cx0, cx1 = max(0, -dx), min(w, w - dx)
+            if cy1 <= cy0 or cx1 <= cx0:
+                continue
+            qy0, qy1 = cy0 + dy, cy1 + dy
+            qx0, qx1 = cx0 + dx, cx1 + dx
+            cut_surface = centre[cy0:cy1, cx0:cx1] + rise
+            dst = result[qy0:qy1, qx0:qx1]
+            np.minimum(dst, cut_surface, out=dst)
+    return np.minimum(result, 0.0).astype(np.float32)
+
+
+def shaded_relief(depth_map, max_depth, azimuth_deg=315.0, elevation_deg=42.0, exaggeration=1.0):
+    """2.5D shaded height image."""
+    d = np.asarray(depth_map, dtype=np.float32)
+    if d.ndim != 2:
+        raise ValueError("Mapa de profundidad 2D esperado")
+    if d.size == 0:
+        return np.zeros((1, 1, 3), dtype=np.uint8)
+    z = -d * float(exaggeration)
+    gy, gx = np.gradient(z)
+    nx, ny, nz = -gx, -gy, np.ones_like(z)
+    norm = np.sqrt(nx * nx + ny * ny + nz * nz)
+    nx /= norm; ny /= norm; nz /= norm
+    az = math.radians(azimuth_deg); el = math.radians(elevation_deg)
+    lx = math.cos(el) * math.cos(az); ly = math.cos(el) * math.sin(az); lz = math.sin(el)
+    diffuse = np.clip(nx * lx + ny * ly + nz * lz, 0, 1)
+    intensity = 0.25 + 0.75 * diffuse
+    base = 205 - 75 * np.clip(d / max(float(max_depth), 1e-6), 0, 1)
+    rgb = np.clip(base * intensity, 0, 255).astype(np.uint8)
+    return np.repeat(rgb[:, :, None], 3, axis=2)
+
+
+def _extract_runs(active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None):
+    rows, cols = active.shape
+    sx, sy = size_x_mm / cols, size_y_mm / rows
+    x0 = -size_x_mm / 2.0 if x_left is None else x_left
+    y0 = size_y_mm / 2.0 if y_top is None else y_top
+    runs = []
+    for row in range(rows):
+        cols_active = np.flatnonzero(active[row])
+        if not len(cols_active):
+            continue
+        a = b = int(cols_active[0])
+        groups = []
+        for v in cols_active[1:]:
+            c = int(v)
+            if c == b + 1:
+                b = c
+            else:
+                groups.append((a, b)); a = b = c
+        groups.append((a, b))
+        y = y0 - (row + 0.5) * sy
+        for a, b in groups:
+            cols_seq = list(range(a, b + 1))
+            pts = [(x0 + (c + 0.5) * sx, y, float(zmap[row, c]), row, c) for c in cols_seq]
+            runs.append({"row": row, "pts": pts})
+    return runs
+
+
+def _nearest_order(runs, start_xy, bidirectional=True):
+    """Greedy nearest-end ordering using cKDTree; avoids quadratic scans."""
+    if len(runs) <= 1:
+        return runs
+    endpoint_points, endpoint_meta = [], []
+    for i, run in enumerate(runs):
+        pts = run["pts"]
+        endpoint_points.append((pts[0][0], pts[0][1])); endpoint_meta.append((i, False))
+        if bidirectional:
+            endpoint_points.append((pts[-1][0], pts[-1][1])); endpoint_meta.append((i, True))
+    points = np.asarray(endpoint_points, dtype=float)
+    tree = cKDTree(points) if cKDTree is not None else None
+    remaining = set(range(len(runs)))
+    ordered = []
+    current = np.asarray(start_xy, dtype=float)
+    while remaining:
+        if tree is not None:
+            k = min(16, len(points))
+            chosen = None
+            while True:
+                _, idxs = tree.query(current, k=k)
+                for idx in np.atleast_1d(idxs):
+                    run_idx, reverse = endpoint_meta[int(idx)]
+                    if run_idx in remaining:
+                        chosen = (run_idx, reverse)
+                        break
+                if chosen is not None or k >= len(points):
+                    break
+                k = min(len(points), k * 2)
+        else:
+            best = None; best_d = float("inf")
+            for run_idx in remaining:
+                pts = runs[run_idx]["pts"]
+                ends = [(pts[0], False)] + ([(pts[-1], True)] if bidirectional else [])
+                for pt, reverse in ends:
+                    d = (pt[0] - current[0]) ** 2 + (pt[1] - current[1]) ** 2
+                    if d < best_d:
+                        best_d, best = d, (run_idx, reverse)
+            chosen = best
+        run_idx, reverse = chosen
+        run = runs[run_idx]
+        pts = list(reversed(run["pts"])) if reverse else run["pts"]
+        ordered.append({"row": run["row"], "pts": pts})
+        current[:] = (pts[-1][0], pts[-1][1])
+        remaining.remove(run_idx)
+    return ordered
+
+
+def _sample_z_bilinear(zmap, x, y, size_x_mm, size_y_mm, x_left=None, y_top=None):
+    rows, cols = zmap.shape
+    xl = -size_x_mm / 2.0 if x_left is None else x_left
+    yt = size_y_mm / 2.0 if y_top is None else y_top
+    fx = (x - xl) / size_x_mm * cols - 0.5
+    fy = (yt - y) / size_y_mm * rows - 0.5
+    fx = min(cols - 1.0, max(0.0, fx)); fy = min(rows - 1.0, max(0.0, fy))
+    x0, y0 = int(math.floor(fx)), int(math.floor(fy))
+    x1, y1 = min(cols - 1, x0 + 1), min(rows - 1, y0 + 1)
+    tx, ty = fx - x0, fy - y0
+    a = zmap[y0, x0] * (1 - tx) + zmap[y0, x1] * tx
+    b = zmap[y1, x0] * (1 - tx) + zmap[y1, x1] * tx
+    return float(a * (1 - ty) + b * ty)
+
+
+def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None):
+    """Return intermediate surface-following points only if the whole link is active."""
+    dx, dy = start[0] - current[0], start[1] - current[1]
+    dist = math.hypot(dx, dy)
+    if dist < 1e-5:
+        return []
+    rows, cols = active.shape
+    xl = -size_x_mm / 2.0 if x_left is None else x_left
+    yt = size_y_mm / 2.0 if y_top is None else y_top
+    sx, sy = size_x_mm / cols, size_y_mm / rows
+    count = max(2, int(math.ceil(dist / max(min(sx, sy) * 0.45, 1e-6))))
+    links = []
+    for j in range(1, count):
+        t = j / count
+        x, y = current[0] + dx * t, current[1] + dy * t
+        col = int((x - xl) / sx)
+        row = int((yt - y) / sy)
+        if not (0 <= row < rows and 0 <= col < cols and active[row, col]):
+            return None
+        links.append((x, y, _sample_z_bilinear(zmap, x, y, size_x_mm, size_y_mm, x_left, y_top)))
+    # The final endpoint is supplied by the next run.
+    return links
+
+
+def _format_time(minutes):
+    secs = max(0, int(round(minutes * 60)))
+    return f"{secs // 3600}h {(secs % 3600) // 60:02d}min {secs % 60:02d}s"
+
+
+def zdepth_grid(size_x_mm, size_y_mm, step_mm, resolution):
+    """Rejilla Z-Depth (res, nx, ny): el lado largo usa ``res`` celdas y las celdas son cuadradas."""
+    long_side = max(float(size_x_mm), float(size_y_mm))
+    res = max(8, min(2500, int(resolution), int(round(long_side / float(step_mm)))))
+    cell = long_side / res
+    return res, max(1, int(round(size_x_mm / cell))), max(1, int(round(size_y_mm / cell)))
+
+
+def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm=None,
+        resolution=500, max_depth=5.0, white_offset=1.0, gamma=1.0, contrast=1.0,
+        brightness=0.0, invert=False, keep_ratio=True, crop_black=False, black_threshold=0,
+        step_mm=0.5, feed_cut=3000.0, feed_plunge=700.0, rapid=5000.0,
+        z_safe=10.0, z_travel=1.0, spindle=10000, raster_mode="bidirectional",
+        tool_type="flat", tool_diameter=3.175, tool_angle=90.0,
+        tool_tip_diameter=0.0, tool_cut_length=20.0, min_depth_useful=0.03,
+        compensate_tool=True, optimize_paths=True, origin=(0.5, 0.5)):
+    """Prepare compensated heightmap, optimize runs and emit safe segmented G-code."""
+    size_y_mm = float(size_y_mm if size_y_mm is not None else size_x_mm)
+    numeric = {"size X": size_x_mm, "size Y": size_y_mm, "max depth": max_depth,
+        "offset": white_offset, "step": step_mm, "feed": feed_cut, "plunge": feed_plunge,
+        "rapid": rapid, "Z safe": z_safe, "Z travel": z_travel, "tool dia": tool_diameter,
+        "tool angle": tool_angle, "tip dia": tool_tip_diameter, "cut length": tool_cut_length,
+        "min useful depth": min_depth_useful}
+    for name, val in numeric.items():
+        if not math.isfinite(float(val)):
+            raise ValueError(f"{name} no es finito")
+        if name in ("offset", "min useful depth", "tip dia") and float(val) < 0:
+            raise ValueError(f"{name} no puede ser negativo")
+        elif name not in ("offset", "min useful depth", "tip dia") and float(val) <= 0:
+            raise ValueError(f"{name} debe ser positivo")
+    if not 0 < float(tool_angle) < 180:
+        raise ValueError("Ángulo V debe estar entre 0 y 180 grados")
+    if z_safe <= z_travel or z_travel <= 0:
+        raise ValueError("Z seguridad debe ser superior a Z desplazamiento, y Z desplazamiento debe ser positivo")
+    if float(tool_cut_length) + 1e-6 < float(max_depth):
+        raise ValueError("La profundidad máxima supera la longitud de corte declarada de la herramienta.")
+    if str(tool_type).lower() in ("v-bit", "vbit", "v", "fresa v"):
+        from vbit_tool_model import vbit_profile
+        v_profile = vbit_profile({"tool_type":"V-bit", "diameter":tool_diameter,
+            "angle":tool_angle, "tip_diameter":tool_tip_diameter, "cut_length":tool_cut_length})
+        usable_v_depth = float(v_profile["cone_height"])
+        if float(max_depth) > usable_v_depth + 1e-6:
+            raise ValueError(f"La profundidad solicitada ({float(max_depth):g} mm) supera la profundidad geométrica máxima de esta V-bit ({usable_v_depth:.3f} mm), limitada por ángulo, punta y diámetro máximo.")
+    # Z de seguridad es una altura positiva de despeje, no el límite de
+    # profundidad de corte. El límite Z de máquina se valida sobre el NC final.
+    if not 1 <= int(spindle) <= 30000:
+        raise ValueError("RPM fuera de rango (1–30000)")
+    if raster_mode not in ("bidirectional", "unidirectional"):
+        raise ValueError("Estrategia raster desconocida")
+
+    fx, fy = float(origin[0]), float(origin[1])
+    if fx not in (0.0, 0.5, 1.0) or fy not in (0.0, 0.5, 1.0):
+        raise ValueError("El origen debe ser uno de los nueve puntos (0, 0.5 o 1 en cada eje).")
+    res, nx, ny = zdepth_grid(size_x_mm, size_y_mm, step_mm, resolution)
+    if nx * ny > 2_500_000:
+        raise ValueError("Mapa demasiado grande; aumenta el paso de mecanizado")
+    im, depth, raw_z = load_heightmap(input_path, res, keep_ratio, invert, gamma,
+        contrast, brightness, max_depth, white_offset, crop_black, black_threshold, shape=(ny, nx))
+    step_x, step_y = size_x_mm / nx, size_y_mm / ny
+    x_left, y_top = -fx * size_x_mm, (1.0 - fy) * size_y_mm
+
+    if compensate_tool:
+        toolpath_z, target_surface, active, tool_radius = compensate_toolpath_heightmap(
+            raw_z, step_x, step_y, tool_type, tool_diameter, tool_angle,
+            tool_tip_diameter, tool_cut_length, min_depth_useful)
+    else:
+        toolpath_z = np.minimum(raw_z, 0.0).astype(np.float32)
+        active = toolpath_z < -float(min_depth_useful)
+        target_surface = np.minimum(raw_z, 0.0).astype(np.float32)
+        tool_radius = float(tool_diameter) / 2.0
+    # Only samples that become actual toolpath points may remove material.
+    # Pixels discarded by the minimum-depth threshold remain untouched stock.
+    sweep_path_z=np.where(active,toolpath_z,0.0).astype(np.float32)
+    simulated = simulate_tool_sweep(sweep_path_z, step_x, step_y, tool_type,
+        tool_diameter, tool_angle, tool_tip_diameter, tool_cut_length)
+    residual = simulated > target_surface + 0.08
+    overcut = simulated < target_surface - 0.08
+
+    runs = _extract_runs(active, toolpath_z, size_x_mm, size_y_mm, x_left, y_top)
+    ordered = _nearest_order(runs, (0.0, 0.0), raster_mode == "bidirectional") if optimize_paths else runs
+    lines = [f"(LogoRaster V6.5 Z-Depth | {os.path.basename(input_path)})",
+        f"(Generated {datetime.datetime.now():%Y-%m-%d %H:%M})",
+        "(Heightmap: black=max depth; white=surface offset; compensated cutter-centre path)",
+        f"(Area {size_x_mm:.3f} x {size_y_mm:.3f} mm, centre X{x_left + size_x_mm / 2:g} Y{y_top - size_y_mm / 2:g})",
+        f"(Origin X {x_left:g} to {x_left + size_x_mm:g} | Y {y_top - size_y_mm:g} to {y_top:g})",
+        f"(Depth {max_depth:.3f} mm; white offset +{white_offset:.3f}; gamma {gamma:.3f})",
+        f"(Resolution {nx}x{ny}; spacing X {step_x:.4f}, Y {step_y:.4f} mm; min useful {min_depth_useful:.3f} mm)",
+        f"(Tool {tool_type}; dia {tool_diameter:g}; tip {tool_tip_diameter:g}; angle {tool_angle:g}; effective radius {tool_radius:.3f} mm)",
+        f"(Cutter compensation {'ON' if compensate_tool else 'OFF'}; nearest-run optimization {'ON' if optimize_paths else 'OFF'})",
+        "(Disconnected areas retract to Z travel; safe connected links follow sampled heightmap)",
+        "G21", "G90", "G17", "G94", "G54", f"G0 Z{z_safe:.3f}", "G0 X0.000 Y0.000"]
+
+    minutes = 0.0
+    rapid_xy_length = cut_length = 0.0
+    rapid_moves = cut_moves = 0
+    current_x = current_y = 0.0
+    current_z = float(z_safe)
+    first = True
+    previous_end = None
+    cut_started = bool(ordered)
+    if cut_started:
+        lines.append(f"S{int(spindle)} M3")
+
+    def emit_g0_z(z):
+        nonlocal current_z, minutes, rapid_moves
+        if abs(current_z - z) > 1e-6:
+            lines.append(f"G0 Z{z:.3f}")
+            minutes += abs(z - current_z) / rapid
+            current_z = float(z); rapid_moves += 1
+
+    def emit_rapid_xy(x, y):
+        nonlocal current_x, current_y, minutes, rapid_xy_length, rapid_moves
+        dist = math.hypot(x - current_x, y - current_y)
+        if dist > 1e-6:
+            lines.append(f"G0 X{x:.3f} Y{y:.3f}")
+            minutes += dist / rapid
+            rapid_xy_length += dist
+            current_x, current_y = float(x), float(y)
+            rapid_moves += 1
+
+    def emit_cut_point(pt, feed):
+        nonlocal current_x, current_y, current_z, minutes, cut_length, cut_moves
+        x, y, z = pt[:3]
+        dist = math.dist((current_x, current_y, current_z), (x, y, z))
+        if dist > 1e-6:
+            lines.append(f"G1 X{x:.3f} Y{y:.3f} Z{z:.3f} F{feed:g}")
+            minutes += dist / feed
+            cut_length += dist
+            current_x, current_y, current_z = float(x), float(y), float(z)
+            cut_moves += 1
+
+    for run in ordered:
+        pts = run["pts"]
+        start = pts[0][:3]
+        link = None if first or previous_end is None else _safe_link_points(
+            previous_end, start, active, toolpath_z, size_x_mm, size_y_mm, x_left, y_top)
+        if first:
+            # Preserve the intentionally slow first XY approach and Z1 clearance.
+            dxy = math.hypot(start[0] - current_x, start[1] - current_y)
+            lines.append(f"G1 X{start[0]:.3f} Y{start[1]:.3f} F300")
+            minutes += dxy / 300.0; rapid_xy_length += dxy
+            current_x, current_y = start[0], start[1]
+            lines.append(f"G1 Z{z_travel:.3f} F300")
+            minutes += abs(current_z - z_travel) / 300.0
+            current_z = float(z_travel)
+            lines.append(f"G1 Z{start[2]:.3f} F{feed_plunge:g}")
+            minutes += abs(current_z - start[2]) / feed_plunge
+            current_z = float(start[2]); cut_moves += 1; first = False
+        elif link is not None:
+            for p in link:
+                emit_cut_point(p, feed_cut)
+            emit_cut_point(start, feed_cut)
+        else:
+            emit_g0_z(float(z_travel))
+            emit_rapid_xy(start[0], start[1])
+            lines.append(f"G1 Z{start[2]:.3f} F{feed_plunge:g}")
+            minutes += abs(current_z - start[2]) / feed_plunge
+            current_z = float(start[2]); cut_moves += 1
+        for pt in pts[1:]:
+            emit_cut_point(pt[:3], feed_cut)
+        previous_end = pts[-1][:3]
+
+    if cut_started:
+        emit_g0_z(float(z_safe))
+        lines.extend(["M5", "M30"])
+    else:
+        lines.extend(["M5", "M30"])
+    Path(output_path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    # Compare ordered route against simple row order as a diagnostic.
+    def travel_len(seq):
+        px = py = 0.0; total = 0.0
+        for r in seq:
+            sx, sy = r["pts"][0][:2]
+            total += math.hypot(sx - px, sy - py)
+            px, py = r["pts"][-1][:2]
+        return total
+    unoptimized_travel = travel_len(runs)
+    optimized_travel = travel_len(ordered)
+    return {"output": str(output_path), "resolution": res, "nx": nx, "ny": ny, "origin": (fx, fy), "step_x": step_x, "step_y": step_y,
+        "time_minutes": minutes, "time_text": _format_time(minutes), "lines": len(lines),
+        "cut_moves": cut_moves, "rapid_moves": rapid_moves, "cut_length_mm": cut_length,
+        "rapid_length_mm": rapid_xy_length, "segments": len(runs),
+        "skipped_pixels": int((~active).sum()), "depth_map": depth, "z_map": raw_z,
+        "toolpath_z_map": toolpath_z, "target_surface": target_surface,
+        "simulated_surface": simulated, "residual_mask": residual, "overcut_mask": overcut,
+        "active_mask": active, "gray_image": im, "width_mm": size_x_mm, "height_mm": size_y_mm,
+        "tool_radius_mm": tool_radius, "residual_pixels": int(residual.sum()),
+        "overcut_pixels": int(overcut.sum()), "unoptimized_travel_mm": unoptimized_travel,
+        "optimized_travel_mm": optimized_travel,
+        "max_path_depth": (float(abs(np.min(toolpath_z[active]))) if np.any(active) else 0.0),
+        "travel_saved_mm": max(0.0, unoptimized_travel - optimized_travel)}
+
+
+def validate_gcode_file(path, *, work_width=None, work_height=None, z_min=None, z_max=None,
+                        expected_z_safe=None, expected_z_travel=None):
+    """Validate emitted GRBL subset for syntax, coordinate bounds and safe XY rapids."""
+    text = Path(path).read_text(encoding="utf-8", errors="replace")
+    issues, warnings = [], []
+    x = y = z = 0.0
+    absolute = True
+    scale = 1.0
+    saw_start_safe = False
+    saw_spindle = False
+    saw_end = False
+    commands = 0
+    min_x = min_y = float("inf"); max_x = max_y = float("-inf")
+    min_z = float("inf"); max_z = float("-inf")
+    for line_no, raw in enumerate(text.splitlines(), 1):
+        stripped = raw.strip()
+        # GRBL parenthesis comments cannot be nested; generated reports may
+        # contain nested human-readable parentheses, so skip full comment lines.
+        if not stripped or stripped.startswith("(") or stripped.startswith(";"):
+            continue
+        line = re.sub(r"\([^)]*\)", "", stripped.split(";", 1)[0]).strip().upper()
+        if not line:
+            continue
+        tokens = re.findall(r"([A-Z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))", line)
+        if not tokens:
+            issues.append(f"Línea {line_no}: bloque sin palabras reconocibles: {raw.strip()}")
+            continue
+        vals = {}
+        for letter, value in tokens:
+            try:
+                number = float(value)
+                if not math.isfinite(number):
+                    raise ValueError
+                vals[letter] = number
+            except ValueError:
+                issues.append(f"Línea {line_no}: valor {letter} no finito.")
+        # A block can legally contain several modal G words (e.g. G21 G90 G17).
+        # Do not silently discard all but the final one as the previous validator did.
+        g_codes = [int(round(float(value))) for letter, value in tokens if letter == "G"]
+        motion_code = None
+        for g in g_codes:
+            if g == 20: scale = 25.4
+            elif g == 21: scale = 1.0
+            elif g == 90: absolute = True
+            elif g == 91: absolute = False
+            elif g in (0, 1): motion_code = g
+            elif g in (17, 54, 94): pass
+            else:
+                issues.append(f"Línea {line_no}: código G{g} no contemplado por el validador.")
+        gcode = motion_code if motion_code is not None else -1
+        if "M" in vals:
+            m = int(vals["M"])
+            if m == 3: saw_spindle = True
+            if m == 30: saw_end = True
+            if m not in (3, 5, 30): issues.append(f"Línea {line_no}: M{m} no contemplado.")
+        if gcode in (0, 1):
+            old = (x, y, z)
+            nx = vals.get("X", x / scale) * scale
+            ny = vals.get("Y", y / scale) * scale
+            nz = vals.get("Z", z / scale) * scale
+            if not absolute:
+                nx, ny, nz = x + (vals.get("X", 0) * scale), y + (vals.get("Y", 0) * scale), z + (vals.get("Z", 0) * scale)
+            x, y, z = nx, ny, nz
+            commands += 1
+            min_x, max_x = min(min_x, x), max(max_x, x)
+            min_y, max_y = min(min_y, y), max(max_y, y)
+            min_z, max_z = min(min_z, z), max(max_z, z)
+            if gcode == 0 and ("X" in vals or "Y" in vals) and z < (expected_z_travel or 0.5) - 1e-4:
+                issues.append(f"Línea {line_no}: desplazamiento XY rápido a Z={z:.3f}, por debajo de Z desplazamiento.")
+            if "Z" in vals and gcode == 0 and z > 0 and not saw_start_safe:
+                saw_start_safe = True
+            if "F" in vals and vals["F"] <= 0:
+                issues.append(f"Línea {line_no}: avance no positivo.")
+    if not saw_start_safe:
+        issues.append("No se detecta una elevación inicial de seguridad en Z.")
+    if saw_spindle and not saw_end:
+        issues.append("El programa activa el husillo pero no contiene M30.")
+    if expected_z_safe is not None and saw_start_safe and max_z < float(expected_z_safe) - 0.01:
+        warnings.append("La Z máxima no alcanza la altura de seguridad configurada.")
+    if z_min is not None and min_z < float(z_min) - 1e-4:
+        issues.append(f"Z mínima {min_z:.3f} mm inferior al límite {float(z_min):.3f} mm.")
+    if z_max is not None and max_z > float(z_max) + 1e-4:
+        issues.append(f"Z máxima {max_z:.3f} mm superior al límite {float(z_max):.3f} mm.")
+    if work_width is not None and max(abs(min_x), abs(max_x)) > float(work_width) / 2 + 1e-3:
+        issues.append(f"La trayectoria X excede el ancho de trabajo ({work_width:g} mm).")
+    if work_height is not None and max(abs(min_y), abs(max_y)) > float(work_height) / 2 + 1e-3:
+        issues.append(f"La trayectoria Y excede la altura de trabajo ({work_height:g} mm).")
+    if commands == 0:
+        warnings.append("El archivo no contiene movimientos de mecanizado.")
+    return {"ok": not issues, "issues": issues, "warnings": warnings, "commands": commands,
+            "bounds": {"x_min": min_x if math.isfinite(min_x) else 0.0,
+                       "x_max": max_x if math.isfinite(max_x) else 0.0,
+                       "y_min": min_y if math.isfinite(min_y) else 0.0,
+                       "y_max": max_y if math.isfinite(max_y) else 0.0,
+                       "z_min": min_z if math.isfinite(min_z) else 0.0,
+                       "z_max": max_z if math.isfinite(max_z) else 0.0}}

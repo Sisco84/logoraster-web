@@ -1,0 +1,52 @@
+# LogoRaster Web · Changelog
+
+## V2.0.0 — Aula multiusuario y despliegue
+
+### Cuentas y seguridad
+- Autenticación con contraseña Argon2id.
+- Sesiones opacas almacenadas en base de datos; cookies HttpOnly, SameSite Strict y Secure en producción.
+- CSRF token por sesión en todas las operaciones de escritura, excepto login/registro/primera configuración.
+- Limitación de intentos de login por IP y cuenta.
+- Cambio de contraseña y revocación de las demás sesiones.
+- Asistente de primer administrador solo en modo local/desarrollo; en producción se usa bootstrap de entorno.
+- Registro de alumnos con código de clase por defecto; invitaciones de profesor de un solo uso emitidas por administración.
+
+### Aula
+- Roles administrador/profesor y alumno.
+- Clases con códigos de incorporación y regeneración de código.
+- Actividades de clase con instrucciones y NC de partida opcional.
+- Entrega de G-code por alumnado.
+- Revisión de entregas, nota y devolución del profesor.
+- Proyectos NC aislados por usuario, con límites de cantidad y tamaño.
+
+### CAM y despliegue
+- Endpoints de V-Carve, Z-Depth y NC Studio protegidos por sesión.
+- Límite de concurrencia CAM por instancia.
+- SQLite para ejecución local y PostgreSQL para despliegue.
+- Dockerfile, Docker Compose, Caddy y HTTPS automático.
+- Healthcheck, variables de entorno y documentación de backup/restore.
+
+### Pendiente para una publicación institucional amplia
+- Verificación de correo y recuperación de contraseña por correo.
+- MFA, gestión avanzada de cuentas/bajas, privacidad y retención formal.
+- Migraciones Alembic antes de futuras alteraciones incompatibles de esquema.
+- Almacenamiento opcional de imágenes fuente y parámetros completos de proyecto.
+
+## V1.1.0 — Rendimiento web
+- Editor NC virtualizado.
+- Inspector de operaciones.
+- Navegación 3D WebGL2.
+- Campo de alturas 2.5D y renderizado de la fresa V.
+
+## V1.0.0 — Primera conversión web
+- FastAPI local.
+- V-Carve, Z-Depth y NC Studio adaptados al navegador.
+- Motores Python de LogoRaster V8.6.
+
+
+### Endurecimiento para producción
+
+- El perfil `APP_ENV=production` exige `SECRET_KEY` de al menos 32 caracteres, cookies `Secure` y `DATABASE_URL` PostgreSQL.
+- Las nuevas cuentas requieren contraseñas de al menos 12 caracteres.
+- Se limita el registro a 12 intentos por IP y hora, además del límite de inicio de sesión por IP/correo.
+- La imagen Docker ya no instala herramientas de compilación que no necesita en ejecución.

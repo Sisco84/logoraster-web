@@ -1,0 +1,155 @@
+"""Regression tests for the V8.1 V-bit stock simulator."""
+from pathlib import Path
+import sys
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import gcode_simulator as G
+from vbit_tool_model import build_vbit_mesh, vbit_profile
+
+
+def _program(depth_sign: int):
+    safe = -5.0 * depth_sign
+    depth = 0.8 * depth_sign
+    text = f"""G21 G90
+G0 X-2 Y0 Z{safe}
+G1 Z{depth} F300
+G1 X2 Y0 F100
+G0 Z{safe}
+"""
+    return G.parse_gcode_text(text)
+
+
+@pytest.mark.parametrize("depth_sign", [-1, 1])
+def test_parser_classifies_cut_and_retract_for_both_z_conventions(depth_sign):
+    program = _program(depth_sign)
+    assert G.infer_gcode_depth_sign(program.moves) == depth_sign
+    assert G.infer_trajectory_z_direction(program.moves) == -depth_sign
+    assert program.moves[0].code == 0 and not program.moves[0].cutting
+    assert program.moves[1].cutting  # vertical plunge into the stock
+    assert program.moves[2].cutting  # planar V-bit pass
+    assert program.moves[3].code == 0 and not program.moves[3].cutting
+
+
+def test_positive_and_negative_z_programs_produce_same_stock_envelope():
+    negative = _program(-1)
+    positive = _program(1)
+    kwargs = dict(tool_type="V-bit", diameter=2.0, angle=90.0,
+                  tip_diameter=0.2, tool_cut_length=5.0,
+                  grid_step=0.25, max_cells=10_000, frame_count=5)
+    rn = G.simulate_stock_removal(negative.moves, **kwargs)
+    rp = G.simulate_stock_removal(positive.moves, **kwargs)
+    assert rn.depth_sign == -1
+    assert rp.depth_sign == 1
+    assert rn.minimum_z == pytest.approx(-0.8, abs=1e-5)
+    assert rp.minimum_z == pytest.approx(-0.8, abs=1e-5)
+    np.testing.assert_allclose(rn.surface, rp.surface, atol=1e-6)
+    assert rn.removed_volume_mm3 > 0
+    assert rn.removed_volume_mm3 == pytest.approx(rp.removed_volume_mm3, rel=1e-6)
+
+
+@pytest.mark.parametrize("depth_sign", [-1, 1])
+def test_live_playback_reaches_same_surface_as_offline_solver(depth_sign):
+    program = _program(depth_sign)
+    result = G.simulate_stock_removal(program.moves, tool_type="V-bit", diameter=2.0,
+        angle=90.0, tip_diameter=0.2, tool_cut_length=5.0,
+        grid_step=0.25, max_cells=10_000, frame_count=5)
+    timeline = G.move_timeline_seconds(result.moves)
+    frame_times = G.frame_elapsed_seconds(result.moves, result.frame_move_indices)
+    state = G.create_stock_playback_state(result)
+    state, _position = G.advance_stock_playback(result, state, timeline[-1],
+                                                 timeline=timeline, frame_times=frame_times)
+    np.testing.assert_allclose(state.surface, result.surface, atol=1e-6)
+
+
+def test_vbit_mesh_matches_metadata_profile_and_is_smooth():
+    settings = {"tool_type": "V-bit", "diameter": 3.175, "angle": 120,
+                "tip_diameter": 0.2, "cut_length": 12,
+                "shank_diameter": 3.175, "total_length": 38}
+    vertices, indices, _bands, profile = build_vbit_mesh(settings, radial_segments=96)
+    assert len(vertices) > 96 * 3
+    assert len(indices) % 3 == 0
+    assert profile["cone_height"] == pytest.approx((3.175/2-0.1)/np.tan(np.deg2rad(60)))
+    assert np.max(np.hypot(vertices[:, 0], vertices[:, 1])) == pytest.approx(3.175/2)
+    assert np.max(vertices[:, 2]) == pytest.approx(38.0)
+
+
+def test_cpu_renderer_draws_real_vbit_without_fallback_geometry():
+    program = _program(-1)
+    result = G.simulate_stock_removal(program.moves, tool_type="V-bit", diameter=2.0,
+        angle=90.0, tip_diameter=0.2, tool_cut_length=5.0,
+        grid_step=0.25, max_cells=10_000, frame_count=4)
+    image = G.render_stock_image(result, size=(520, 360), mesh_limit=72,
+        tool_position=program.moves[2].end, tool_type="V-bit", tool_diameter=2.0,
+        tool_angle=90.0, tool_tip_diameter=0.2, tool_cut_length=5.0,
+        shank_diameter=2.0, tool_total_length=15.0)
+    assert image.size == (520, 360)
+    assert len(set(image.get_flattened_data())) > 20
+
+
+def test_stock_simulator_rejects_non_v_bit_tools():
+    program = _program(-1)
+    with pytest.raises(ValueError, match="V-bit"):
+        G.simulate_stock_removal(program.moves, tool_type="Plana", diameter=3.0,
+            angle=90.0, tip_diameter=0.2, tool_cut_length=5.0,
+            grid_step=0.5, max_cells=10_000, frame_count=4)
+
+
+def test_single_click_starts_stock_playback_after_calculation(tmp_path):
+    import os
+    if not os.environ.get("DISPLAY") and sys.platform != "win32":
+        pytest.skip("Tkinter integration test requires a display (use xvfb-run on Linux).")
+    import time
+    import tkinter as tk
+    from gcode_simulator import GCodeSimulationWindow
+
+    nc = tmp_path / "one_click.nc"
+    lines = ["G21 G90", "G0 X-10 Y0 Z5", "G1 Z-0.8 F300"]
+    for j in range(1, 81):
+        lines.append(f"G1 X{-10+j*0.25:.3f} Y{(j%2)*2:.3f} F100")
+    lines.extend(["G0 Z5", "M30"])
+    nc.write_text("\n".join(lines), encoding="ascii")
+
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("Tkinter display is unavailable (use xvfb-run on Linux).")
+    root.withdraw()
+    win = None
+    try:
+        settings = {"tool_type": "V-bit", "diameter": 3.175, "angle": 120.0,
+                    "tip_diameter": 0.2, "cut_length": 12.0,
+                    "total_length": 38.0, "shank_diameter": 3.175}
+        win = GCodeSimulationWindow(root, str(nc), settings, initial_tab="stock")
+        root.update()
+        win.stock_quality.set("Rápida")
+        win.stock_play_btn.invoke()  # One user action must calculate and then play.
+        deadline = time.monotonic() + 8.0
+        started_at = None
+        while time.monotonic() < deadline:
+            root.update()
+            if win.stock_playing and started_at is None:
+                started_at = time.monotonic()
+            if started_at is not None and time.monotonic()-started_at >= 0.65:
+                break
+            time.sleep(0.01)
+        assert started_at is not None and win.stock_playing, (
+            "Single click calculated the stock but did not keep playback running."
+        )
+        assert win.stock_play_time > 0.2
+    finally:
+        if win is not None:
+            win.close()
+        root.destroy()
+
+
+def test_ugs_line_simulation_keeps_rapid_cut_and_z_batches():
+    program = _program(-1)
+    batches, _bounds = G.build_trajectory_batches(program.moves)
+    assert batches["rapid"][1]  # XY/Z G0 moves remain in the rapid batch.
+    assert batches["cut"][1]    # Planar G1 V-bit pass remains a cutting segment.
+    assert batches["z_cut"][1]  # The plunge retains its dedicated Z-cut batch.
+    assert len(batches["rapid"][0]) == 2 * len(batches["rapid"][1])
+    assert len(batches["cut"][0]) == 2 * len(batches["cut"][1])

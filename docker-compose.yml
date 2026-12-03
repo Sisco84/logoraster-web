@@ -1,0 +1,74 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-logoraster}
+      POSTGRES_USER: ${POSTGRES_USER:-logoraster}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+    volumes:
+      - logoraster_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-logoraster} -d ${POSTGRES_DB:-logoraster}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [private]
+
+  web:
+    build: .
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      SECRET_KEY: ${SECRET_KEY:?Define SECRET_KEY en .env}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-logoraster}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-logoraster}
+      LOGORASTER_DATA_DIR: /data
+      HOST: 0.0.0.0
+      PORT: 8765
+      COOKIE_SECURE: "true"
+      SESSION_TTL_DAYS: ${SESSION_TTL_DAYS:-14}
+      BOOTSTRAP_TEACHER_EMAIL: ${BOOTSTRAP_TEACHER_EMAIL:-}
+      BOOTSTRAP_TEACHER_PASSWORD: ${BOOTSTRAP_TEACHER_PASSWORD:-}
+      BOOTSTRAP_TEACHER_NAME: ${BOOTSTRAP_TEACHER_NAME:-Profesor administrador}
+      ALLOW_OPEN_STUDENT_REGISTRATION: "false"
+    volumes:
+      - logoraster_data:/data
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [private, edge]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/api/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Define DOMAIN en .env (ej. cam.tudominio.es)}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [edge]
+
+volumes:
+  logoraster_db:
+  logoraster_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  private:
+    internal: true
+  edge:

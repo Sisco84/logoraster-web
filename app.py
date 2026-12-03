@@ -1,0 +1,436 @@
+from __future__ import annotations
+
+import base64
+import io
+import math
+import os
+import sys
+import tempfile
+import secrets
+from threading import BoundedSemaphore
+import numpy as np
+from pathlib import Path
+from typing import Any
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Depends, Request
+from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+APP_ENV = os.getenv("APP_ENV", "development").lower()
+if APP_ENV == "production":
+    if len(os.getenv("SECRET_KEY", "")) < 32:
+        raise RuntimeError("En producción debes definir SECRET_KEY con al menos 32 caracteres aleatorios.")
+    if os.getenv("COOKIE_SECURE", "0").lower() not in {"1", "true", "yes"}:
+        raise RuntimeError("En producción debes definir COOKIE_SECURE=true para proteger las cookies de sesión.")
+    database_url = os.getenv("DATABASE_URL", "").lower()
+    if not database_url.startswith(("postgresql://", "postgresql+psycopg://")):
+        raise RuntimeError("En producción debes configurar DATABASE_URL con PostgreSQL. SQLite queda reservado al uso local.")
+
+from accounts import router as accounts_router, init_db, current_user, validate_csrf_cookie, User
+
+ROOT = Path(__file__).resolve().parent
+WEB = ROOT / "web"
+sys.path.insert(0, str(ROOT / "engine"))
+import lr_engine as E
+import zdepth_v6 as Z
+import gcode_simulator as GS
+import nc_analysis as NA
+
+MAX_UPLOAD = 25 * 1024 * 1024
+MAX_NC_CHARS = 15_000_000
+CAM_SEMAPHORE = BoundedSemaphore(int(os.getenv("MAX_PARALLEL_CAM", "2")))
+
+@asynccontextmanager
+async def lifespan(application):
+    init_db()
+    yield
+
+
+app = FastAPI(title="LogoRaster Web", version="2.0.0", docs_url=None if APP_ENV == "production" else "/api/docs",
+              redoc_url=None if APP_ENV == "production" else "/api/redoc", lifespan=lifespan)
+app.include_router(accounts_router)
+
+
+@app.middleware("http")
+async def csrf_guard(request: Request, call_next):
+    if request.url.path.startswith("/api/") and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        if request.url.path not in {"/api/auth/login", "/api/auth/register", "/api/auth/setup"}:
+            cookie_token = request.cookies.get("lr_csrf", "")
+            header_token = request.headers.get("x-csrf-token", "")
+            session_token = request.cookies.get("lr_session", "")
+            if (not cookie_token or not header_token or not secrets.compare_digest(cookie_token, header_token)
+                    or not validate_csrf_cookie(session_token, cookie_token)):
+                return JSONResponse({"detail": "Validación CSRF fallida. Recarga la página e inténtalo de nuevo."}, status_code=403)
+    return await call_next(request)
+
+app.mount("/assets", StaticFiles(directory=WEB), name="assets")
+
+
+def _image_b64(image) -> str:
+    buf = io.BytesIO()
+    image.save(buf, format="PNG", optimize=True)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _as_float(value: Any, name: str, minimum: float | None = None,
+              maximum: float | None = None) -> float:
+    try:
+        result = float(value)
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"{name}: valor no numérico.")
+    if not math.isfinite(result):
+        raise HTTPException(400, f"{name}: debe ser finito.")
+    if minimum is not None and result < minimum:
+        raise HTTPException(400, f"{name}: mínimo {minimum}.")
+    if maximum is not None and result > maximum:
+        raise HTTPException(400, f"{name}: máximo {maximum}.")
+    return result
+
+
+def _origin(fx: float, fy: float) -> tuple[float, float]:
+    vals = (float(fx), float(fy))
+    if any(v not in (0.0, 0.5, 1.0) for v in vals):
+        raise HTTPException(400, "El origen XY debe corresponder a uno de los nueve puntos de la cuadrícula.")
+    return vals
+
+
+def _tool_meta(meta: dict[str, str] | None) -> dict[str, float]:
+    meta = meta or {}
+    def num(key: str, default: float) -> float:
+        try:
+            v = float(meta.get(key, default))
+            return v if math.isfinite(v) else default
+        except (ValueError, TypeError):
+            return default
+    def optional_num(key: str):
+        try:
+            value = float(meta[key])
+            return value if math.isfinite(value) and value > 0 else None
+        except (KeyError, ValueError, TypeError):
+            return None
+    return {
+        "diameter": num("TOOL_DIAMETER", 3.175),
+        "angle": num("TOOL_ANGLE", 120.0),
+        "tip_diameter": num("TOOL_TIP_DIAMETER", 0.2),
+        "cut_length": num("TOOL_CUT_LENGTH", 12.0),
+        # Never invent shank/overall dimensions when the NC does not declare them.
+        "shank_diameter": optional_num("TOOL_SHANK_DIAMETER"),
+        "total_length": optional_num("TOOL_TOTAL_LENGTH"),
+    }
+
+
+def _moves_json(parsed: GS.ParsedProgram, limit: int = 250_000) -> list[dict[str, Any]]:
+    moves = parsed.moves[:limit]
+    return [{
+        "index": m.index, "line": m.source_line, "code": m.code,
+        "start": [round(float(v), 4) for v in m.start],
+        "end": [round(float(v), 4) for v in m.end],
+        "feed": m.feed, "cutting": bool(m.cutting),
+    } for m in moves]
+
+
+def _parse_summary(text: str) -> dict[str, Any]:
+    parsed = GS.parse_gcode_text(text)
+    cut = [m for m in parsed.moves if m.cutting]
+    rapid = [m for m in parsed.moves if m.code == 0]
+    bounds_points = [p for m in cut for p in (m.start, m.end)]
+    bounds = None
+    if bounds_points:
+        bounds = {
+            "xmin": min(p[0] for p in bounds_points), "xmax": max(p[0] for p in bounds_points),
+            "ymin": min(p[1] for p in bounds_points), "ymax": max(p[1] for p in bounds_points),
+            "zmin": min(p[2] for p in bounds_points), "zmax": max(p[2] for p in bounds_points),
+        }
+    stats = {
+        "moves": len(parsed.moves), "cut_moves": len(cut), "rapid_moves": len(rapid),
+        "cut_length_mm": sum(m.length for m in cut),
+        "rapid_length_mm": sum(m.length for m in rapid),
+        "max_depth_mm": max((max(0.0, -min(m.start[2], m.end[2])) for m in cut), default=0.0),
+    }
+    return {"parsed": parsed, "stats": stats, "bounds": bounds}
+
+
+def _parse_payload(text: str) -> dict[str, Any]:
+    summary = _parse_summary(text)
+    parsed = summary["parsed"]
+    if len(parsed.moves) > 250_000:
+        raise HTTPException(413, "Este MVP limita la vista interactiva a 250.000 movimientos. El archivo puede abrirse, pero no se dibujan todos los bloques.")
+    return {
+        "line_count": parsed.line_count,
+        "moves": _moves_json(parsed),
+        "metadata": parsed.metadata or {},
+        "warnings": parsed.warnings,
+        "stats": summary["stats"],
+        "bounds": summary["bounds"],
+        "tool": _tool_meta(parsed.metadata),
+    }
+
+
+@app.get("/")
+def index():
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "version": "2.0.0", "engine": "LogoRaster V8.6.0", "modes": ["vcarve", "zdepth", "nc"]}
+
+
+@app.post("/api/vcarve")
+def vcarve(
+    file: UploadFile = File(...),
+    size_x_mm: float = Form(250.0), size_y_mm: float = Form(250.0),
+    keep_ratio: bool = Form(True), threshold: int = Form(128), invert: bool = Form(False), crop: bool = Form(True),
+    depth_mm: float = Form(1.0), step_mm: float = Form(0.6), tool_angle: float = Form(120.0),
+    tool_diameter: float = Form(3.175), tool_tip_diameter: float = Form(0.2), tool_cut_length: float = Form(12.0),
+    feed_cut: float = Form(3000.0), feed_plunge: float = Form(800.0), rapid: float = Form(5000.0),
+    z_safe: float = Form(10.0), z_travel: float = Form(1.0), spindle: int = Form(10000),
+    fx: float = Form(0.5), fy: float = Form(0.5), planner: str = Form("islands"),
+    user: User = Depends(current_user),
+):
+    data = file.file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "La imagen supera el límite de 25 MB.")
+    suffix = Path(file.filename or "image.png").suffix.lower() or ".png"
+    with tempfile.TemporaryDirectory(prefix="logoraster-web-") as temp:
+        src = Path(temp) / ("input" + suffix)
+        out = Path(temp) / "output.nc"
+        src.write_bytes(data)
+        try:
+            with CAM_SEMAPHORE:
+                result = E.png_to_gcode(
+                    str(src), str(out), size_mm=float(size_x_mm), size_x_mm=float(size_x_mm),
+                    size_y_mm=float(size_y_mm), keep_ratio=bool(keep_ratio), threshold=int(threshold),
+                    invert=bool(invert), crop=bool(crop), depth_mm=float(depth_mm), step_mm=float(step_mm),
+                    tool_angle=float(tool_angle), tool_diameter=float(tool_diameter),
+                    tool_tip_diameter=float(tool_tip_diameter), tool_cut_length=float(tool_cut_length),
+                    feed_cut=float(feed_cut), feed_plunge=float(feed_plunge), rapid=float(rapid),
+                    z_safe=float(z_safe), z_travel=float(z_travel), spindle=int(spindle),
+                    origin=_origin(fx, fy), planner=str(planner),
+                )
+            E.embed_logoraster_metadata(out, {
+                "tool_type": "VBIT", "diameter": tool_diameter, "angle": tool_angle,
+                "tip_diameter": tool_tip_diameter, "cut_length": tool_cut_length,
+                "shank_diameter": None, "total_length": None,
+                "stock_x": size_x_mm, "stock_y": size_y_mm,
+                "stock_center_x": result["frame"].center[0], "stock_center_y": result["frame"].center[1],
+                "stock_depth": depth_mm, "stock_thickness": float(depth_mm) + 10.0,
+                "strategy": planner,
+            })
+            nc_text = out.read_text(encoding="utf-8", errors="replace")
+            preview = _image_b64(result["preview"])
+            moves = _parse_payload(nc_text)
+            metrics = {k: result[k] for k in (
+                "step", "resolution", "planner", "rapid_moves", "chains", "pixels", "black_pixels",
+                "black_percent", "runs", "lines", "cut_distance", "rapid_axis_distance", "time_minutes",
+                "time_text", "time_practical_low", "time_practical_high", "effective_max_depth", "max_path_depth",
+                "model_width_mm", "model_height_mm", "geometry_alerts")}
+            return {"ok": True, "filename": Path(file.filename or "output").stem + ".nc",
+                    "nc": nc_text, "preview_png": preview, "metrics": metrics, **moves}
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/zdepth")
+def zdepth(
+    file: UploadFile = File(...),
+    size_x_mm: float = Form(150.0), size_y_mm: float = Form(100.0),
+    resolution: int = Form(500), max_depth: float = Form(3.0), white_offset: float = Form(0.0),
+    gamma: float = Form(1.0), contrast: float = Form(1.0), brightness: float = Form(0.0),
+    invert: bool = Form(False), keep_ratio: bool = Form(True), crop_black: bool = Form(False),
+    black_threshold: int = Form(0), step_mm: float = Form(0.5), feed_cut: float = Form(2500.0),
+    feed_plunge: float = Form(700.0), rapid: float = Form(5000.0), z_safe: float = Form(10.0),
+    z_travel: float = Form(1.0), spindle: int = Form(10000), tool_diameter: float = Form(3.175),
+    tool_angle: float = Form(120.0), tool_tip_diameter: float = Form(0.2), tool_cut_length: float = Form(12.0),
+    fx: float = Form(0.5), fy: float = Form(0.5),
+    user: User = Depends(current_user),
+):
+    data = file.file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "La imagen supera el límite de 25 MB.")
+    suffix = Path(file.filename or "heightmap.png").suffix.lower() or ".png"
+    with tempfile.TemporaryDirectory(prefix="logoraster-web-z-") as temp:
+        src = Path(temp) / ("input" + suffix)
+        out = Path(temp) / "output.nc"
+        src.write_bytes(data)
+        try:
+            with CAM_SEMAPHORE:
+                result = Z.generate_zdepth_gcode(
+                    str(src), str(out), size_x_mm=float(size_x_mm), size_y_mm=float(size_y_mm),
+                    resolution=int(resolution), max_depth=float(max_depth), white_offset=float(white_offset),
+                    gamma=float(gamma), contrast=float(contrast), brightness=float(brightness),
+                    invert=bool(invert), keep_ratio=bool(keep_ratio), crop_black=bool(crop_black),
+                    black_threshold=int(black_threshold), step_mm=float(step_mm), feed_cut=float(feed_cut),
+                    feed_plunge=float(feed_plunge), rapid=float(rapid), z_safe=float(z_safe),
+                    z_travel=float(z_travel), spindle=int(spindle), tool_type="V-bit",
+                    tool_diameter=float(tool_diameter), tool_angle=float(tool_angle),
+                    tool_tip_diameter=float(tool_tip_diameter), tool_cut_length=float(tool_cut_length),
+                    origin=_origin(fx, fy), optimize_paths=True,
+                )
+            center_x = -float(fx) * float(size_x_mm) + float(size_x_mm) / 2.0
+            center_y = (1.0 - float(fy)) * float(size_y_mm) - float(size_y_mm) / 2.0
+            E.embed_logoraster_metadata(out, {
+                "tool_type": "VBIT", "diameter": tool_diameter, "angle": tool_angle,
+                "tip_diameter": tool_tip_diameter, "cut_length": tool_cut_length,
+                "shank_diameter": None, "total_length": None,
+                "stock_x": size_x_mm, "stock_y": size_y_mm,
+                "stock_center_x": center_x, "stock_center_y": center_y,
+                "stock_depth": max_depth, "stock_thickness": float(max_depth) + 10.0,
+                "strategy": "zdepth",
+            })
+            nc_text = out.read_text(encoding="utf-8", errors="replace")
+            preview = result["gray_image"]
+            summary = _parse_payload(nc_text)
+            metrics = {k: result[k] for k in (
+                "resolution", "nx", "ny", "step_x", "step_y", "time_minutes", "time_text",
+                "lines", "cut_moves", "rapid_moves", "cut_length_mm", "rapid_length_mm", "segments",
+                "skipped_pixels", "width_mm", "height_mm", "tool_radius_mm", "residual_pixels",
+                "overcut_pixels", "optimized_travel_mm", "unoptimized_travel_mm", "max_path_depth")}
+            return {"ok": True, "filename": Path(file.filename or "heightmap").stem + "_zdepth.nc",
+                    "nc": nc_text, "preview_png": _image_b64(preview), "metrics": metrics, **summary}
+        except Exception as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+
+class NCText(BaseModel):
+    text: str = Field(max_length=MAX_NC_CHARS)
+
+
+class StockRequest(BaseModel):
+    text: str = Field(max_length=MAX_NC_CHARS)
+    grid_step: float = 0.8
+    stock_x: float | None = None
+    stock_y: float | None = None
+    stock_center_x: float | None = None
+    stock_center_y: float | None = None
+    stock_thickness: float | None = None
+    diameter: float | None = None
+    angle: float | None = None
+    tip_diameter: float | None = None
+    cut_length: float | None = None
+    include_preview: bool = True
+
+
+@app.post("/api/nc/parse")
+def nc_parse(payload: NCText, user: User = Depends(current_user)):
+    try:
+        return {"ok": True, **_parse_payload(payload.text)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/nc/analyze")
+def nc_analyze(payload: NCText, user: User = Depends(current_user)):
+    try:
+        analysis = NA.analyze_nc_source(payload.text)
+        return {
+            "ok": True,
+            "lines": [{
+                "line_number": line.line_number, "source": line.source,
+                "explanation": line.explanation, "state": line.state,
+                "diagnostics": line.diagnostics, "position": line.position,
+                "move_kind": line.move_kind, "distance_mm": line.distance_mm,
+            } for line in analysis.lines],
+            "diagnostics": analysis.diagnostics,
+            "stats": analysis.stats,
+        }
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/nc/stock")
+def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
+    try:
+        parsed = GS.parse_gcode_text(payload.text)
+        tool = _tool_meta(parsed.metadata)
+        # Explicit request values win; otherwise the NC metadata is authoritative.
+        diameter = payload.diameter or tool["diameter"]
+        angle = payload.angle or tool["angle"]
+        tip = payload.tip_diameter if payload.tip_diameter is not None else tool["tip_diameter"]
+        cut_length = payload.cut_length or tool["cut_length"]
+        meta = parsed.metadata or {}
+        def mfloat(key: str):
+            try:
+                val = float(meta[key])
+                return val if math.isfinite(val) else None
+            except (KeyError, ValueError, TypeError):
+                return None
+        stock_x = payload.stock_x or mfloat("STOCK_X")
+        stock_y = payload.stock_y or mfloat("STOCK_Y")
+        cx = payload.stock_center_x if payload.stock_center_x is not None else mfloat("STOCK_CENTER_X")
+        cy = payload.stock_center_y if payload.stock_center_y is not None else mfloat("STOCK_CENTER_Y")
+        thickness = payload.stock_thickness or mfloat("STOCK_THICKNESS")
+        if stock_x and stock_y:
+            stock_size = (float(stock_x), float(stock_y))
+            stock_center = (float(cx or 0.0), float(cy or 0.0))
+        else:
+            stock_size = None
+            stock_center = (0.0, 0.0)
+        if thickness is None:
+            depth_sign = GS.infer_gcode_depth_sign(parsed.moves)
+            depth = max((max(0.0, depth_sign*m.start[2], depth_sign*m.end[2])
+                         for m in parsed.moves if m.cutting), default=1.0)
+            thickness = depth + 10.0
+        with CAM_SEMAPHORE:
+            result = GS.simulate_stock_removal(
+                parsed.moves, tool_type="V-bit", diameter=diameter, angle=angle,
+                tip_diameter=tip, tool_cut_length=cut_length,
+                grid_step=float(payload.grid_step), max_cells=150_000, frame_count=2,
+                stock_size=stock_size, stock_center=stock_center, stock_thickness=thickness,
+            )
+        last_cut_move = next((m for m in reversed(parsed.moves) if m.cutting), None)
+        tool_position = last_cut_move.end if last_cut_move is not None else None
+        image = None
+        if payload.include_preview:
+            image = GS.render_stock_image(
+                result, frame_index=len(result.frames)-1, size=(1100, 720), azimuth=42, elevation=28,
+                zoom=1.0, mesh_limit=340, show_grid=True, z_exaggeration=2.0,
+                tool_position=tool_position,
+                tool_type="V-bit", tool_diameter=diameter, tool_angle=angle,
+                tool_tip_diameter=tip, tool_cut_length=cut_length,
+                shank_diameter=tool.get("shank_diameter"), tool_total_length=tool.get("total_length"),
+            )
+        warnings = list(result.warnings)
+        declared_tool_keys = {"TOOL_DIAMETER", "TOOL_ANGLE", "TOOL_TIP_DIAMETER", "TOOL_CUT_LENGTH"}
+        if not declared_tool_keys.issubset(set(meta.keys())):
+            warnings.append("El NC no declara todos los parámetros LR_META de la fresa; se han utilizado valores provisionales para la simulación. Comprueba ángulo, diámetro, punta y longitud de corte.")
+        # Float32 heightfield lets the browser build a navigable WebGL mesh.
+        # The static PNG remains as a compatibility fallback when WebGL is unavailable.
+        height_bytes = np.ascontiguousarray(result.surface, dtype="<f4").tobytes(order="C")
+        height_b64 = base64.b64encode(height_bytes).decode("ascii")
+        last_tool_position = list(last_cut_move.end) if last_cut_move is not None else None
+        return {
+            "ok": True, "image_png": _image_b64(image) if image is not None else None,
+            "heightfield": height_b64,
+            "heightfield_encoding": "float32-le",
+            "heightfield_shape": list(result.grid_shape),
+            "heightfield_frame": {"x_min": result.x_min, "y_min": result.y_min,
+                                   "step": result.step, "width": result.width,
+                                   "height": result.height, "depth_sign": result.depth_sign},
+            "tool_position": last_tool_position,
+            "tool": {"diameter": diameter, "angle": angle, "tip_diameter": tip,
+                     "cut_length": cut_length, "shank_diameter": tool.get("shank_diameter"),
+                     "total_length": tool.get("total_length")},
+            "stats": {"removed_cells": result.removed_cells, "minimum_z": result.minimum_z,
+                      "removed_volume_mm3": result.removed_volume_mm3,
+                      "grid": list(result.grid_shape), "grid_step": result.step,
+                      "stock_x": result.width, "stock_y": result.height,
+                      "stock_thickness": result.stock_thickness_mm,
+                      "tool": {"diameter": diameter, "angle": angle,
+                               "tip_diameter": tip, "cut_length": cut_length}},
+            "warnings": warnings,
+        }
+    except Exception as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("app:app", host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "8765")), reload=False, proxy_headers=APP_ENV == "production")

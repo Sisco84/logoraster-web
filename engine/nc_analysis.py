@@ -1,0 +1,322 @@
+"""Didactic NC analysis: modal state, per-line explanations and diagnostics.
+
+This module deliberately does not pretend to be a complete CNC interpreter.
+It describes the common ISO/GRBL subset supported by LogoRaster's simulator
+and flags arcs, canned cycles and controller-specific blocks explicitly.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+import re
+
+_WORD_RE = re.compile(r"([A-Z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))", re.I)
+_COMMENT_PARENS_RE = re.compile(r"\([^)]*\)")
+
+G_DESCRIPTIONS = {
+    0: "Movimiento rápido (G0): posicionamiento sin avance programado; no debe cortar material.",
+    1: "Interpolación lineal (G1): movimiento controlado por el avance F activo.",
+    2: "Interpolación circular horaria (G2). La geometría del arco no está simulada todavía.",
+    3: "Interpolación circular antihoraria (G3). La geometría del arco no está simulada todavía.",
+    17: "Selecciona el plano XY.", 18: "Selecciona el plano XZ.", 19: "Selecciona el plano YZ.",
+    20: "Programa las dimensiones en pulgadas.", 21: "Programa las dimensiones en milímetros.",
+    40: "Cancela la compensación de radio de herramienta.",
+    49: "Cancela la compensación de longitud de herramienta.",
+    53: "Movimiento en coordenadas máquina; necesita offsets del control para simularse con fidelidad.",
+    54: "Selecciona el sistema de coordenadas de trabajo G54.",
+    55: "Selecciona el sistema de coordenadas de trabajo G55.",
+    56: "Selecciona el sistema de coordenadas de trabajo G56.",
+    57: "Selecciona el sistema de coordenadas de trabajo G57.",
+    58: "Selecciona el sistema de coordenadas de trabajo G58.",
+    59: "Selecciona el sistema de coordenadas de trabajo G59.",
+    80: "Cancela el ciclo fijo activo.",
+    90: "Coordenadas absolutas: X, Y y Z se interpretan desde el origen de trabajo.",
+    91: "Coordenadas incrementales: X, Y y Z son desplazamientos desde la posición actual.",
+    92: "Establece un desplazamiento de coordenadas (G92); requiere atención al interpretar el origen.",
+    94: "Avance expresado por minuto (G94).",
+}
+
+M_DESCRIPTIONS = {
+    0: "Parada obligatoria del programa.", 1: "Parada opcional del programa.",
+    2: "Fin de programa.", 3: "Activa el husillo en sentido horario.",
+    4: "Activa el husillo en sentido antihorario.", 5: "Detiene el husillo.",
+    6: "Cambio de herramienta (M6). Comprueba que la herramienta física coincide.",
+    7: "Activa refrigerante tipo niebla (M7).", 8: "Activa refrigerante (M8).",
+    9: "Desactiva refrigerante (M9).", 30: "Fin y reinicio del programa.",
+}
+
+_KNOWN_G = set(G_DESCRIPTIONS) | {28, 30, 41, 42, 43, 44} | set(range(81, 90))
+_KNOWN_M = set(M_DESCRIPTIONS) | {48, 49, 98, 99}
+
+@dataclass
+class LineInsight:
+    line_number: int
+    source: str
+    explanation: str
+    state: dict[str, object]
+    diagnostics: list[tuple[str, str]] = field(default_factory=list)
+    position: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    move_kind: str = "—"
+    distance_mm: float = 0.0
+
+@dataclass
+class NCAnalysis:
+    lines: list[LineInsight]
+    diagnostics: list[tuple[int, str, str]]
+    stats: dict[str, float | int | str]
+
+
+def _clean_line(raw: str) -> str:
+    return _COMMENT_PARENS_RE.sub(" ", raw.split(";", 1)[0]).strip().upper()
+
+
+def analyze_nc_source(source: str) -> NCAnalysis:
+    """Analyse line-by-line common ISO modal states and useful learning hints."""
+    units = "mm"  # provisional default for the educational display only
+    units_declared = False
+    unit_scale = 1.0
+    absolute = True  # calculation fallback only; the display marks it provisional
+    distance_mode_declared = False
+    plane = "XY (G17)"
+    plane_declared = False
+    motion = 0  # common simulator fallback; not presented as an NC-declared mode
+    motion_declared = False
+    cycle_active = False
+    feed_mode = "G94 · mm/min"
+    feed_mode_declared = False
+    feed_mm_min: float | None = None
+    spindle_rpm: float | None = None
+    spindle = "Parado (supuesto)"
+    spindle_declared = False
+    coolant = "Desactivado (supuesto)"
+    coolant_declared = False
+    wcs = "G54 (supuesto)"
+    wcs_declared = False
+    tool_number: int | None = None
+    modal_missing_reported: set[str] = set()
+    pos = [0.0, 0.0, 0.0]
+    line_results: list[LineInsight] = []
+    all_diagnostics: list[tuple[int, str, str]] = []
+    totals = {"g0_count": 0, "g1_count": 0, "g2_g3_count": 0,
+              "rapid_distance_mm": 0.0, "cut_distance_mm": 0.0,
+              "estimated_seconds": 0.0, "max_depth_mm": 0.0,
+              "min_x": math.inf, "max_x": -math.inf,
+              "min_y": math.inf, "max_y": -math.inf}
+
+    for number, raw in enumerate(str(source).splitlines(), 1):
+        cleaned = _clean_line(raw)
+        words = [(m.group(1).upper(), float(m.group(2))) for m in _WORD_RE.finditer(cleaned)]
+        g_values = [value for key, value in words if key == "G"]
+        m_values = [int(round(value)) for key, value in words if key == "M" and abs(value-round(value)) < 1e-8]
+        diagnostics: list[tuple[str, str]] = []
+        descriptions: list[str] = []
+        old_pos = tuple(pos)
+        line_motion = motion
+        line_has_axes = any(key in "XYZ" for key, _ in words)
+        for value in g_values:
+            rounded = int(round(value))
+            if abs(value - 92.1) < 1e-7:
+                descriptions.append("G92.1 cancela el desplazamiento de origen establecido mediante G92.")
+                continue
+            if abs(value-rounded) > 1e-7:
+                diagnostics.append(("aviso", f"G{value:g} no está incluido en el subconjunto educativo interpretado."))
+                continue
+            code = rounded
+            if code == 0 or code == 1:
+                motion = code
+                motion_declared = True
+                descriptions.append(G_DESCRIPTIONS[code])
+            elif code == 2 or code == 3:
+                motion = code
+                motion_declared = True
+                descriptions.append(G_DESCRIPTIONS[code])
+                diagnostics.append(("aviso", f"G{code}: el simulador conserva el punto final, pero todavía no representa la curva real."))
+            elif code in (20, 21):
+                unit_scale = 25.4 if code == 20 else 1.0
+                units = "pulgadas" if code == 20 else "milímetros"
+                units_declared = True
+                descriptions.append(G_DESCRIPTIONS[code])
+            elif code == 90:
+                absolute = True; distance_mode_declared = True
+                descriptions.append(G_DESCRIPTIONS[code])
+            elif code == 91:
+                absolute = False; distance_mode_declared = True
+                descriptions.append(G_DESCRIPTIONS[code])
+            elif code in (17, 18, 19):
+                plane = {17: "XY (G17)", 18: "XZ (G18)", 19: "YZ (G19)"}[code]
+                plane_declared = True
+                descriptions.append(G_DESCRIPTIONS[code])
+            elif code == 94:
+                feed_mode = "G94 · por minuto"; feed_mode_declared = True
+                descriptions.append(G_DESCRIPTIONS[code])
+            elif code == 93:
+                feed_mode = "G93 · inverso (no convertido a tiempo)"
+                feed_mode_declared = True
+                descriptions.append("Avance en modo inverso (G93); el cálculo de tiempo simple no es aplicable.")
+                diagnostics.append(("aviso", "G93 requiere interpretar F como tiempo inverso; la estimación de duración no lo modela."))
+            elif 54 <= code <= 59:
+                wcs = f"G{code}"; wcs_declared = True
+                descriptions.append(G_DESCRIPTIONS.get(code, f"Selecciona el sistema de coordenadas G{code}."))
+            elif code == 92:
+                descriptions.append(G_DESCRIPTIONS[92])
+                diagnostics.append(("aviso", "G92 modifica el origen lógico. La posición física exacta depende del estado previo del control."))
+            elif code in (28, 30, 53, 10, 41, 42, 43, 44):
+                descriptions.append(G_DESCRIPTIONS.get(code, f"Instrucción G{code} dependiente del control."))
+                diagnostics.append(("aviso", f"G{code} necesita datos del control/offsets y no se reconstruye completamente en la simulación."))
+            elif 81 <= code <= 89:
+                cycle_active = True
+                descriptions.append(f"Ciclo fijo G{code}.")
+                diagnostics.append(("aviso", f"El ciclo fijo G{code} no está expandido por el simulador. No se representa como trayectoria real."))
+            elif code == 80:
+                cycle_active = False
+                descriptions.append(G_DESCRIPTIONS[80])
+            elif code not in _KNOWN_G:
+                diagnostics.append(("aviso", f"Código G{code} no reconocido por el perfil educativo actual."))
+
+        # G0/G1/G2/G3 are modal. Use the resulting mode from this block,
+        # including a newly selected motion code, not the previous mode.
+        line_motion = motion
+        for code in m_values:
+            if code in M_DESCRIPTIONS:
+                descriptions.append(M_DESCRIPTIONS[code])
+            elif code in (98, 99):
+                descriptions.append(f"Subprograma M{code}.")
+                diagnostics.append(("aviso", f"M{code} llama/retorna de subprogramas; no se expanden en esta versión."))
+            elif code in (48, 49):
+                descriptions.append(f"Función auxiliar M{code} dependiente del control.")
+            elif code not in _KNOWN_M:
+                diagnostics.append(("aviso", f"Código M{code} no reconocido por el perfil educativo actual."))
+            if code == 3:
+                spindle = "Horario (M3)"; spindle_declared = True
+            elif code == 4:
+                spindle = "Antihorario (M4)"; spindle_declared = True
+            elif code == 5:
+                spindle = "Parado (M5)"; spindle_declared = True
+            elif code in (7, 8):
+                coolant = "Activo"; coolant_declared = True
+            elif code == 9:
+                coolant = "Desactivado"; coolant_declared = True
+
+        fs = [value for key, value in words if key == "F"]
+        if fs:
+            feed_mm_min = fs[-1] * unit_scale
+        ss = [value for key, value in words if key == "S"]
+        if ss:
+            spindle_rpm = ss[-1]
+        ts = [value for key, value in words if key == "T"]
+        if ts:
+            tool_number = int(ts[-1])
+
+        axes = {key: value * unit_scale for key, value in words if key in "XYZ"}
+        if axes and not cycle_active:
+            # Teach explicitly when the file relies on controller power-on
+            # defaults; the inspector keeps a provisional assumption for math.
+            missing_modal = (
+                ("units", not units_declared, "No se ha declarado G20/G21; el análisis asume milímetros."),
+                ("distance", not distance_mode_declared, "No se ha declarado G90/G91; el cálculo provisional asume coordenadas absolutas."),
+                ("motion", not motion_declared, "No se ha declarado G0/G1/G2/G3; el bloque depende del modo de movimiento previo del control."),
+                ("wcs", not wcs_declared, "No se ha declarado G54-G59; el origen de trabajo depende del estado del control."),
+            )
+            for key, missing, message in missing_modal:
+                if missing and key not in modal_missing_reported:
+                    diagnostics.append(("aviso", message))
+                    modal_missing_reported.add(key)
+        if axes and not cycle_active:
+            for axis, idx in (("X", 0), ("Y", 1), ("Z", 2)):
+                if axis in axes:
+                    pos[idx] = axes[axis] if absolute else pos[idx] + axes[axis]
+        move_distance = math.dist(old_pos, tuple(pos)) if axes and not cycle_active else 0.0
+        move_kind = "—"
+        if move_distance > 1e-9 and line_motion == 0 and not motion_declared:
+            move_kind = "G0 supuesto (modal sin declarar)"
+            if min(old_pos[2], pos[2]) < -0.02:
+                diagnostics.append(("aviso", "El modo de movimiento no está declarado; el cálculo provisional asume G0 en una posición negativa de Z."))
+        elif move_distance > 1e-9 and line_motion == 0:
+            move_kind = "G0 rápido"
+            totals["g0_count"] += 1
+            totals["rapid_distance_mm"] += move_distance
+            if min(old_pos[2], pos[2]) < -0.02:
+                diagnostics.append(("peligro", "Movimiento rápido G0 por debajo de Z0: comprueba que no atraviese el material."))
+        elif move_distance > 1e-9 and line_motion == 1:
+            move_kind = "G1 avance/corte"
+            totals["g1_count"] += 1
+            totals["cut_distance_mm"] += move_distance
+            if feed_mm_min is None and feed_mode.startswith("G94"):
+                diagnostics.append(("aviso", "G1 sin avance F definido en el estado modal."))
+            if spindle in ("Parado", "Parado (supuesto)") and abs(pos[2]) > 0.02:
+                diagnostics.append(("aviso", "Hay un G1 en profundidad sin husillo declarado en marcha; comprueba M3/M4 y el estado real."))
+            if feed_mm_min and feed_mm_min > 0 and feed_mode.startswith("G94"):
+                totals["estimated_seconds"] += move_distance / feed_mm_min * 60.0
+        elif move_distance > 1e-9 and line_motion in (2, 3):
+            move_kind = f"G{line_motion} arco (no trazado)"
+            totals["g2_g3_count"] += 1
+
+        # G0 XY and Z-only moves are separated in the editor legend/summary.
+        if "G0" in raw.upper() and move_distance <= 1e-9:
+            pass
+        totals["max_depth_mm"] = max(float(totals["max_depth_mm"]), max(0.0, -min(pos[2], old_pos[2])))
+        totals["min_x"] = min(float(totals["min_x"]), pos[0])
+        totals["max_x"] = max(float(totals["max_x"]), pos[0])
+        totals["min_y"] = min(float(totals["min_y"]), pos[1])
+        totals["max_y"] = max(float(totals["max_y"]), pos[1])
+
+        if not cleaned or cleaned.startswith("#"):
+            if re.search(r"#\s*DGWZ\b", raw, flags=re.I):
+                explanations = ["#DGWZ define los límites X/Y/Z de la zona gráfica o bloque prismático en controles Fagor compatibles."]
+            else:
+                explanations = ["Comentario o línea vacía."]
+        else:
+            explanations = descriptions[:]
+            if line_has_axes:
+                coords = ", ".join(f"{axis}={pos[idx]:.3f} mm" for axis, idx in (("X",0),("Y",1),("Z",2)) if axis in axes)
+                if move_kind != "—":
+                    explanations.append(f"Destino calculado: {coords}. Distancia del bloque: {move_distance:.3f} mm.")
+                else:
+                    explanations.append(f"Coordenadas/objetivos: {coords}.")
+            if fs:
+                explanations.append(f"Avance F{fs[-1]:g} = {feed_mm_min:.3f} mm/min en el modo de unidades actual.")
+            if ss:
+                explanations.append(f"Velocidad de husillo S{ss[-1]:g} rpm.")
+            if cycle_active and line_has_axes and not move_distance:
+                explanations.append("Los ejes pertenecen a un ciclo fijo activo; no se convierten en un tramo lineal ficticio.")
+            if not explanations:
+                explanations = ["Bloque NC sin instrucción reconocida por el inspector."]
+        if not units_declared:
+            units_display = "mm (provisional; falta G20/G21)"
+        else:
+            units_display = units
+        distance_display = ("Absolutas (G90)" if absolute else "Incrementales (G91)") if distance_mode_declared else "Sin declarar (cálculo provisional G90)"
+        plane_display = plane if plane_declared else "Sin declarar (cálculo provisional XY)"
+        motion_display = f"G{motion}" if motion_declared else "Sin declarar (cálculo provisional G0)"
+        feed_mode_display = feed_mode if feed_mode_declared else "Sin declarar (cálculo provisional G94)"
+        spindle_display = spindle if spindle_declared else "Sin declarar"
+        coolant_display = coolant if coolant_declared else "Sin declarar"
+        wcs_display = wcs if wcs_declared else "Sin declarar (supuesto G54)"
+        state = {
+            "units": units_display,
+            "distance_mode": distance_display,
+            "plane": plane_display,
+            "motion": motion_display,
+            "feed_mode": feed_mode_display,
+            "feed_mm_min": feed_mm_min,
+            "spindle_rpm": spindle_rpm,
+            "spindle": spindle_display,
+            "coolant": coolant_display,
+            "work_offset": wcs_display,
+            "tool_number": tool_number,
+            "position": tuple(pos),
+        }
+        insight = LineInsight(number, raw, "\n".join(explanations), state, diagnostics,
+                              tuple(pos), move_kind, move_distance)
+        line_results.append(insight)
+        for severity, message in diagnostics:
+            all_diagnostics.append((number, severity, message))
+
+    totals["line_count"] = len(line_results)
+    totals["diagnostic_count"] = len(all_diagnostics)
+    totals["warning_count"] = sum(1 for _line, severity, _msg in all_diagnostics if severity == "aviso")
+    totals["danger_count"] = sum(1 for _line, severity, _msg in all_diagnostics if severity == "peligro")
+    for key in ("min_x", "max_x", "min_y", "max_y"):
+        if not math.isfinite(float(totals[key])):
+            totals[key] = 0.0
+    return NCAnalysis(line_results, all_diagnostics, totals)
