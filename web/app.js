@@ -1276,9 +1276,13 @@
     const setField=(id,value,kind='number')=>{
       const element=$(id);
       if(!element||value===undefined||value===null||value===''||!Number.isFinite(Number(value)))return false;
+      const numeric=Number(value);
+      if(element.tagName==='SELECT'&&!Array.from(element.options).some(option=>Number(option.value||option.textContent)===numeric)){
+        const option=document.createElement('option');option.value=String(value);option.textContent=String(value)+'° (perfil)';element.appendChild(option);
+      }
       element.value=String(value);
-      element.dispatchEvent(new Event(kind==='select'?'change':'input',{bubbles:true}));
-      if(kind!=='select')element.dispatchEvent(new Event('change',{bubbles:true}));
+      if(element.tagName==='SELECT')element.dispatchEvent(new Event('change',{bubbles:true}));
+      else{element.dispatchEvent(new Event('input',{bubbles:true}));element.dispatchEvent(new Event('change',{bubbles:true}));}
       applied.push(id);return true;
     };
     if(mode==='v'){
