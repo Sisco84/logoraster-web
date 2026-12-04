@@ -102,11 +102,11 @@
       state.vAspect=result.width_px/Math.max(1,result.height_px);updateVAspect();
       if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);
       const img=$('vPreviewImage'),oldUrl=img.dataset.objectUrl;
-      img.src=\`data:image/png;base64,\${result.preview_png}\`;
+      img.src=`data:image/png;base64,${result.preview_png}`;
       if(oldUrl){URL.revokeObjectURL(oldUrl);delete img.dataset.objectUrl;}
-      $('vImageDimensions').textContent=\`\${fmt(result.width_px,0)} × \${fmt(result.height_px,0)} px efectivos\`;
+      $('vImageDimensions').textContent=`${fmt(result.width_px,0)} × ${fmt(result.height_px,0)} px efectivos`;
       updateFrameReadout('v');
-    }catch(err){if(token===state.vGeometryToken)toast(\`No se pudo actualizar la geometría: \${err.message}\`,true);}
+    }catch(err){if(token===state.vGeometryToken)toast(`No se pudo actualizar la geometría: ${err.message}`,true);}
   }
   function scheduleVGeometryRefresh(){
     clearTimeout(state.vGeometryTimer);
@@ -121,14 +121,14 @@
         state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();
         if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);
         $('vFilename').textContent=file.name;
-        $('vImageDimensions').textContent=\`\${img.naturalWidth} × \${img.naturalHeight} px\`;
+        $('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;
         $('vEmpty').hidden=true;$('vStageOverlay').hidden=false;updateFrameReadout('v');
         refreshVGeometry();
       }else{
         state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();
         if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);
         $('zFilename').textContent=file.name;
-        $('zImageDimensions').textContent=\`\${img.naturalWidth} × \${img.naturalHeight} px\`;
+        $('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;
         $('zEmpty').hidden=true;updateFrameReadout('z');
       }
       img.hidden=false;img.dataset.objectUrl=url;img.onload=null;
@@ -445,7 +445,7 @@
     ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
     ctx.fillStyle='#20d7cf';ctx.beginPath();ctx.arc(b[0],b[1],5*dpr,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle='#e8ffff';ctx.lineWidth=1.5*dpr;ctx.stroke();
-    $('ncPosition').textContent=\`X \${fmt(m.end[0],3)} · Y \${fmt(m.end[1],3)} · Z \${fmt(m.end[2],3)} mm\`;
+    $('ncPosition').textContent=`X ${fmt(m.end[0],3)} · Y ${fmt(m.end[1],3)} · Z ${fmt(m.end[2],3)} mm`;
   }
   function initTrajectoryControls(){
     const canvas=$('trajectoryCanvas');if(!canvas||canvas.dataset.controlsReady)return;
@@ -533,11 +533,11 @@
       if(!isLatest())return;
       $('stock3dCanvas').hidden=!webglReady;$('stockViewTools').hidden=!webglReady;$('stockWebglFallback').hidden=!!webglReady;
       if(!webglReady){
-        if(result.image_png){$('stockImage').src=\`data:image/png;base64,\${result.image_png}\`;$('stockImage').hidden=false;}
+        if(result.image_png){$('stockImage').src=`data:image/png;base64,${result.image_png}`;$('stockImage').hidden=false;}
         else toast('No se pudo crear el modelo 3D ni la vista de respaldo.',true);
       }
       const s=result.stats;
-      $('stockStats').textContent=\`Retirada estimada: \${fmt(s.removed_volume_mm3,1)} mm³ · Z mínima: \${fmt(s.minimum_z,3)} mm · Malla: \${s.grid.join(' × ')}\`;
+      $('stockStats').textContent=`Retirada estimada: ${fmt(s.removed_volume_mm3,1)} mm³ · Z mínima: ${fmt(s.minimum_z,3)} mm · Malla: ${s.grid.join(' × ')}`;
       if(result.warnings?.length)toast(result.warnings[0]);
       else toast(webglReady?'Modelo 3D interactivo preparado.':'WebGL no disponible; se muestra la vista estática.');
       switchSimTab('stock');
