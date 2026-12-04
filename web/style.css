@@ -314,3 +314,8 @@
   .nc-config-grid{grid-template-columns:1fr 1fr}
   .nc-library-header p{max-width:230px}
 }
+
+/* Keep project saving reachable on compact screens. */
+@media(max-width:620px){
+  .header-right #saveProjectTop{display:inline-flex;max-width:78px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:5px;font-size:8px}
+}
