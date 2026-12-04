@@ -1269,7 +1269,8 @@
   }
   function applyCutProfileToCam(payload){
     const tool=payload?.tool||{},profile=payload?.profile||{};
-    const preferred=state.mode==='v'||state.mode==='z'?state.mode:(state.lastMode==='v'||state.lastMode==='z'?state.lastMode:null);
+    const currentCamMode=state.mode==='vcarve'?'v':state.mode==='zdepth'?'z':null;
+    const preferred=currentCamMode||(state.lastMode==='v'||state.lastMode==='z'?state.lastMode:null);
     const mode=preferred||(tool.type==='V-bit'?'v':'z');
     if(mode==='v'&&tool.type!=='V-bit')return {ok:false,message:'V-Carve requiere una fresa en V. Cambia a Z-Depth para aplicar una fresa plana o esférica.'};
     const applied=[],skipped=[];
@@ -1301,7 +1302,7 @@
       if(profile.spindleRpm!==undefined)skipped.push('rpm de husillo (sin campo en Z-Depth)');
       if(profile.stepDown!==undefined)skipped.push('profundidad de pasada (sin campo equivalente en Z-Depth)');
     }
-    setMode(mode);
+    setMode(mode==='v'?'vcarve':'zdepth');
     const missing=skipped.length?' No aplicados: '+skipped.join(', ')+'.':'';
     toast('Perfil de '+String(payload.materialLabel||payload.material||'material')+' aplicado a '+(mode==='v'?'V-Carve':'Z-Depth')+'. Revisa valores y herramienta; pulsa Generar para crear el NC.'+missing);
     return {ok:true,mode,applied,skipped};
