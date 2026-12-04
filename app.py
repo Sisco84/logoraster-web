@@ -236,7 +236,13 @@ def vcarve_preview(
                     target, frame.step, float(tool_angle), float(depth_mm),
                     float(tool_tip_diameter), float(tool_diameter), float(tool_cut_length)
                 )
-                # V8.6 convention: white = Z0 / untouched, black = maximum safe V-bit depth.
+                # Mismo análisis geométrico que el motor de CAM, antes de generar NC.
+                fabricability = E.analyze_vcarve_fabricability(
+                    target, depth_map, frame, float(tool_angle), float(depth_mm),
+                    float(geometry["effective_depth"]), float(tool_tip_diameter),
+                    float(tool_diameter)
+                )
+                # Blanco = Z0 / sin mecanizar; negro = profundidad máxima segura.
                 gray = E.depth_map_to_grayscale(depth_map, float(geometry["effective_depth"]))
                 preview = Image.fromarray(gray, mode="L")
             active = depth_map[target] if target.any() else np.empty((0,), dtype=np.float32)
@@ -248,6 +254,7 @@ def vcarve_preview(
                 "machined_cells": int(np.count_nonzero(depth_map >= 0.05)),
                 "effective_max_depth": float(geometry["effective_depth"]),
                 "deepest_depth": float(active.max()) if active.size else 0.0,
+                "fabricability": fabricability,
                 "tool": {
                     "angle": float(tool_angle), "diameter": float(tool_diameter),
                     "tip_diameter": float(tool_tip_diameter), "cut_length": float(tool_cut_length),
