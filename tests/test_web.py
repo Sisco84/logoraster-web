@@ -187,6 +187,11 @@ def test_frontend_served():
     assert '<script src="/assets/playback-core.js"></script>' in page.text
     assert 'renderPlaybackFrame' in js.text and 'followLineIfNeeded' in js.text
     assert css.status_code==200 and '--cyan' in css.text
+    assert 'function drawPlayedTrajectory' in js.text and '#26d9f3' in js.text
+    assert 'Math.min(12' in js.text
+    assert 'pauseBtn' not in page.text and 'pauseBtn' not in js.text
+    assert 'legend-played' in page.text and 'Realizado' in page.text
+    assert 'legend-played' in css.text
 
 
 def test_vcarve_corner_origin_and_rectangular_frame():

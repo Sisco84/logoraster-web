@@ -171,7 +171,7 @@
               </div>
               <div class="nc-config-note">Los metadatos LR_META del archivo rellenan la herramienta en modo automático. La selección manual sustituye la geometría usada solo para esta simulación; no cambia el G-code.</div>
             </details>
-            <div class="sim-toolbar"><button class="transport primary" id="playBtn">▶</button><button class="transport" id="pauseBtn">Ⅱ</button><button class="transport" id="prevBtn">◀</button><button class="transport" id="nextBtn">▶|</button><button class="transport" id="resetBtn">↻</button><label class="speed-select">Ritmo<select id="ncSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select></label></div>
+            <div class="sim-toolbar"><button class="transport primary" id="playBtn" type="button" aria-label="Reproducir simulación" title="Reproducir simulación">▶</button><button class="transport" id="prevBtn" type="button" aria-label="Movimiento anterior" title="Movimiento anterior">◀</button><button class="transport" id="nextBtn">▶|</button><button class="transport" id="resetBtn">↻</button><label class="speed-select">Ritmo<select id="ncSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select></label></div>
             <div class="sim-stage" id="trajectoryStage"><canvas id="trajectoryCanvas"></canvas><div class="stage-coords" id="ncPosition">X 0.000 · Y 0.000 · Z 0.000</div><div class="stage-help" id="ncStageHelp">Abre un programa NC para visualizar los movimientos G0 y G1.</div></div>
             <div class="sim-stage trajectory-3d-stage" id="trajectory3dStage" hidden><canvas id="trajectory3dCanvas" aria-label="Trayectorias CNC en tres dimensiones, con movimientos X, Y y Z"></canvas><div class="stage-coords" id="nc3dPosition">X 0.000 · Y 0.000 · Z 0.000</div><div class="stage-help" id="nc3dHelp">Abre o genera un programa NC para visualizar las trayectorias XYZ en 3D.</div></div>
             <div class="stock-stage" id="stockStage" hidden>
@@ -182,7 +182,7 @@
               <div class="stock-stats" id="stockStats"></div>
             </div>
             <div class="timeline-row"><span id="ncBlockLabel">Bloque 0 / 0</span><input type="range" id="ncTimeline" min="0" max="0" value="0"><span id="ncLineLabel">Línea —</span></div>
-            <div class="sim-footer"><div class="legend"><span><i class="legend-cut"></i> Corte XY · G1</span><span><i class="legend-rapid"></i> Rápido XY · G0</span><span><i class="legend-z"></i> Movimientos Z</span></div><span id="ncWarnings" class="warning-inline"></span></div>
+            <div class="sim-footer"><div class="legend"><span><i class="legend-played"></i> Realizado</span><span><i class="legend-cut"></i> Corte XY · G1</span><span><i class="legend-rapid"></i> Rápido XY · G0</span><span><i class="legend-z"></i> Movimientos Z</span></div><span id="ncWarnings" class="warning-inline"></span></div>
           </section>
         </div>
       </section>
