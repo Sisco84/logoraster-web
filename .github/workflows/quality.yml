@@ -50,8 +50,10 @@ jobs:
       - name: Run regression tests
         run: python -m pytest -q
 
-      - name: Check JavaScript syntax
+      - name: Check JavaScript syntax and playback core tests
         run: |
+          node --check web/playback-core.js
           node --check web/app.js
           node --check web/account.js
           node --check web/stock3d.js
+          node --test tests/test_playback.js
