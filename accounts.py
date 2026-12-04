@@ -500,11 +500,11 @@ def me(user: User = Depends(current_user)):
 MAX_PROJECT_IMAGE_BYTES = 12 * 1024 * 1024
 MAX_ACCOUNT_IMAGE_BYTES = 100 * 1024 * 1024
 _PROJECT_IMAGE_SIGNATURES = {
-    "image/png": lambda data: data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
-    "image/jpeg": lambda data: data.startswith(b"\\xff\\xd8\\xff"),
+    "image/png": lambda data: data.startswith(bytes((137, 80, 78, 71, 13, 10, 26, 10))),
+    "image/jpeg": lambda data: data.startswith(bytes((255, 216, 255))),
     "image/webp": lambda data: data.startswith(b"RIFF") and data[8:12] == b"WEBP",
     "image/bmp": lambda data: data.startswith(b"BM"),
-    "image/tiff": lambda data: data.startswith((b"II*\\x00", b"MM\\x00*")),
+    "image/tiff": lambda data: data.startswith((bytes((73, 73, 42, 0)), bytes((77, 77, 0, 42)))),
 }
 
 
