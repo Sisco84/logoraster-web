@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
 import lr_engine as E
@@ -64,5 +65,3 @@ def test_fabricability_report_flags_an_image_with_no_machinable_region():
     assert report["machined_cells"] == 0
     assert any("No hay zonas" in alert for alert in report["geometry_alerts"])
 
-
-import pytest
