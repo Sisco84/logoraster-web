@@ -991,6 +991,7 @@
     return true;
   }
   window.LogoRasterApp={
+    insertSnippet:(snippet)=>{const t=$('ncCode'),start=t.selectionStart,end=t.selectionEnd,before=t.value.slice(0,start),after=t.value.slice(end);const prefix=before&&!before.endsWith('\n')?'\n':'';const suffix=after&&!after.startsWith('\n')?'\n':'';const value=String(snippet||'').trim();if(!value)return false;t.value=before+prefix+value+suffix+after;const cursor=before.length+prefix.length+value.length;t.focus();t.setSelectionRange(cursor,cursor);t.dispatchEvent(new Event('input',{bubbles:true}));updateCursorReadout();refreshEditorDecorations();toast('Ejemplo insertado. Revisa unidades, origen, herramienta y seguridad antes de simular.');return true;},
     getCurrentNc:()=>$('ncCode').value,
     getCurrentFilename:()=>state.ncName||'programa.nc',
     getCurrentMode:()=>state.lastMode||'nc',
