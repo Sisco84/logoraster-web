@@ -636,18 +636,45 @@
   $('trajectory2dZoomOut').addEventListener('click',()=>zoomTrajectory2D(state.trajectory2d.zoom/1.25));
   $('trajectory2dFit').addEventListener('click',resetTrajectory2D);
   const trajectory2dCanvas=$('trajectoryCanvas');
+  const trajectory2dPointers=new Map();let trajectory2dPinch=null;
+  const pointerDistance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+  const pointerMidpoint=(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2});
   trajectory2dCanvas.addEventListener('pointerdown',e=>{
     trajectory2dCanvas.setPointerCapture(e.pointerId);
-    trajectory2dCanvas.dataset.panX=String(e.clientX);trajectory2dCanvas.dataset.panY=String(e.clientY);
+    trajectory2dPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(trajectory2dPointers.size===2){
+      const [a,b]=[...trajectory2dPointers.values()];
+      trajectory2dPinch={distance:Math.max(1,pointerDistance(a,b))};
+    }else{
+      trajectory2dCanvas.dataset.panX=String(e.clientX);trajectory2dCanvas.dataset.panY=String(e.clientY);
+    }
   });
   trajectory2dCanvas.addEventListener('pointermove',e=>{
-    if(!trajectory2dCanvas.hasPointerCapture(e.pointerId))return;
+    if(!trajectory2dCanvas.hasPointerCapture(e.pointerId)||!trajectory2dPointers.has(e.pointerId))return;
+    trajectory2dPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(trajectory2dPointers.size>=2){
+      const [a,b]=[...trajectory2dPointers.values()],distance=Math.max(1,pointerDistance(a,b)),mid=pointerMidpoint(a,b);
+      if(trajectory2dPinch)zoomTrajectory2D(state.trajectory2d.zoom*distance/trajectory2dPinch.distance,mid.x,mid.y);
+      trajectory2dPinch={distance};
+      return;
+    }
     const dx=e.clientX-Number(trajectory2dCanvas.dataset.panX||e.clientX);
     const dy=e.clientY-Number(trajectory2dCanvas.dataset.panY||e.clientY);
     trajectory2dCanvas.dataset.panX=String(e.clientX);trajectory2dCanvas.dataset.panY=String(e.clientY);
     const dpr=Math.min(2,window.devicePixelRatio||1);
     state.trajectory2d.panX+=dx*dpr;state.trajectory2d.panY+=dy*dpr;drawTrajectory();
   });
+  const endTrajectory2DPointer=e=>{
+    trajectory2dPointers.delete(e.pointerId);
+    if(trajectory2dPointers.size<2)trajectory2dPinch=null;
+    if(trajectory2dPointers.size===1){
+      const [id,p]=[...trajectory2dPointers.entries()][0];
+      trajectory2dCanvas.dataset.panX=String(p.x);trajectory2dCanvas.dataset.panY=String(p.y);
+    }
+  };
+  trajectory2dCanvas.addEventListener('pointerup',endTrajectory2DPointer);
+  trajectory2dCanvas.addEventListener('pointercancel',endTrajectory2DPointer);
+  trajectory2dCanvas.addEventListener('lostpointercapture',endTrajectory2DPointer);
   trajectory2dCanvas.addEventListener('wheel',e=>{
     e.preventDefault();zoomTrajectory2D(state.trajectory2d.zoom*(e.deltaY<0?1.18:1/1.18),e.clientX,e.clientY);
   },{passive:false});
@@ -765,17 +792,44 @@
     state.trajectory3d={yaw:.72,pitch:.78,zoom:1};resizeTrajectory3D();
   });
   const trajectory3dCanvas=$('trajectory3dCanvas');
+  const trajectory3dPointers=new Map();let trajectory3dPinch=null;
   trajectory3dCanvas.addEventListener('pointerdown',e=>{
     trajectory3dCanvas.setPointerCapture(e.pointerId);
-    trajectory3dCanvas.dataset.dragX=String(e.clientX);trajectory3dCanvas.dataset.dragY=String(e.clientY);
+    trajectory3dPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(trajectory3dPointers.size===1){
+      trajectory3dCanvas.dataset.dragX=String(e.clientX);trajectory3dCanvas.dataset.dragY=String(e.clientY);
+    }else if(trajectory3dPointers.size===2){
+      const [a,b]=[...trajectory3dPointers.values()];
+      trajectory3dPinch={distance:Math.max(1,pointerDistance(a,b))};
+    }
   });
   trajectory3dCanvas.addEventListener('pointermove',e=>{
-    if(!trajectory3dCanvas.hasPointerCapture(e.pointerId))return;
+    if(!trajectory3dCanvas.hasPointerCapture(e.pointerId)||!trajectory3dPointers.has(e.pointerId))return;
+    trajectory3dPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(trajectory3dPointers.size>=2){
+      const [a,b]=[...trajectory3dPointers.values()],distance=Math.max(1,pointerDistance(a,b));
+      if(trajectory3dPinch){
+        state.trajectory3d.zoom=Math.max(.35,Math.min(12,state.trajectory3d.zoom*distance/trajectory3dPinch.distance));
+        resizeTrajectory3D();
+      }
+      trajectory3dPinch={distance};return;
+    }
     const dx=e.clientX-Number(trajectory3dCanvas.dataset.dragX||e.clientX),dy=e.clientY-Number(trajectory3dCanvas.dataset.dragY||e.clientY);
     trajectory3dCanvas.dataset.dragX=String(e.clientX);trajectory3dCanvas.dataset.dragY=String(e.clientY);
     state.trajectory3d.yaw+=dx*.009;state.trajectory3d.pitch=Math.max(.18,Math.min(1.42,state.trajectory3d.pitch+dy*.008));
     resizeTrajectory3D();
   });
+  const endTrajectory3DPointer=e=>{
+    trajectory3dPointers.delete(e.pointerId);
+    if(trajectory3dPointers.size<2)trajectory3dPinch=null;
+    if(trajectory3dPointers.size===1){
+      const [id,p]=[...trajectory3dPointers.entries()][0];
+      trajectory3dCanvas.dataset.dragX=String(p.x);trajectory3dCanvas.dataset.dragY=String(p.y);
+    }
+  };
+  trajectory3dCanvas.addEventListener('pointerup',endTrajectory3DPointer);
+  trajectory3dCanvas.addEventListener('pointercancel',endTrajectory3DPointer);
+  trajectory3dCanvas.addEventListener('lostpointercapture',endTrajectory3DPointer);
   trajectory3dCanvas.addEventListener('wheel',e=>{
     e.preventDefault();state.trajectory3d.zoom=Math.max(.35,Math.min(12,state.trajectory3d.zoom*(e.deltaY<0?1.18:1/1.18)));
     resizeTrajectory3D();
