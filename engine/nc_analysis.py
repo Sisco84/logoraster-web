@@ -268,10 +268,14 @@ def analyze_nc_source(source: str) -> NCAnalysis:
             arc_has_ij_and_r = bool(arc_words & {"I", "J"}) and "R" in arc_words
             if plane == "XY (G17)" and arc_has_center and not arc_has_ij_and_r and "K" not in arc_words:
                 move_kind = f"G{line_motion} arco XY aproximado"
+                center_note = (
+                    f"I/J se interpretan como {'coordenadas absolutas' if arc_center_absolute else 'desplazamientos incrementales'} del centro."
+                    if arc_words & {"I", "J"}
+                    else "El radio R define la curva; su signo puede seleccionar el arco menor o mayor."
+                )
                 descriptions.append(
                     f"G{line_motion} en G17: el motor de trayectoria aproxima el arco XY con segmentos lineales "
-                    f"si la definición geométrica es válida. I/J se interpretan como "
-                    f"{'coordenadas absolutas' if arc_center_absolute else 'desplazamientos incrementales'} del centro. "
+                    f"si la definición geométrica es válida. {center_note} "
                     "La distancia mostrada entre extremos es la cuerda, no la longitud real del arco."
                 )
             else:
