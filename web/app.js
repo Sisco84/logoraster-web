@@ -912,7 +912,6 @@
   $('ncBlockToggle').onclick=()=>{$('ncConfig').open=true;$('ncStockX').focus();};
   $('stockCameraReset').onclick=()=>window.Stock3D?.resetCamera();
   $('stockShowTool').addEventListener('change',e=>window.Stock3D?.setShowTool(e.target.checked));
-  $('ncToolToggle').onclick=()=>window.LogoRasterNCLibrary?.open('tools');
 
   // Initial editor defaults and quick start sample.
   openNcText('', 'sin-programa.nc', {moves:[],metadata:{},warnings:[],line_count:0,stats:{moves:0}}, false);
