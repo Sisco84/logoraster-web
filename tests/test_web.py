@@ -188,6 +188,8 @@ def test_frontend_served():
     assert nc_library.status_code==200
     assert all(code in nc_library.text for code in ('G0','G1','G2','G3','G17','G21','G54','G90','G91','G94','M3','M5','M6','M30','M98','M99'))
     assert 'localStorage' in nc_library.text and 'ncToolApply' in nc_library.text
+    assert 'data-insert-example' in nc_library.text and 'insertSnippet' in js.text
+    assert 'Ejemplo insertado' in js.text
     assert 'ncLibraryOpen' in page.text and 'ncToolToggle' in page.text and 'data-nc-library-tab' in page.text
     assert '<script src="/assets/playback-core.js"></script>' in page.text
     assert 'renderPlaybackFrame' in js.text and 'followLineIfNeeded' in js.text
