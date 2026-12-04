@@ -10,7 +10,7 @@ test('interpolates XYZ linearly inside a move', () => {
   const sample = positionAt(move, duration * 0.5);
   assert.equal(sample.progress, 0.5);
   assert.deepEqual(sample.position, [10, 20, 0]);
-  assert.equal(sample.duration, 1);
+  assert.equal(sample.duration, duration);
 });
 
 test('clamps positions before the start and after the end', () => {
