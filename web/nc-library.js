@@ -99,9 +99,9 @@
   words.forEach(([code,t,d,e])=>add(code,'Direcciones · palabras',t,d,e,'Palabra ISO común; interpretación dependiente del bloque y del control.','El visor puede mostrar la palabra, pero no implica que la función esté implementada.'));
   const key='logoraster.nc.tools.v1';
   const defaults=[
-    {id:'seed-v120',name:'V-bit 120° · Ø3.175',type:'V-bit',diameter:3.175,angle:120,tip:0.2,cutLength:12,shank:3.175,totalLength:38},
-    {id:'seed-flat-3',name:'Plana · Ø3.175',type:'flat',diameter:3.175,angle:90,tip:0,cutLength:12,shank:3.175,totalLength:38},
-    {id:'seed-ball-3',name:'Esférica · Ø3.175',type:'ball',diameter:3.175,angle:90,tip:3.175,cutLength:12,shank:3.175,totalLength:38}
+    ...[30,60,90,120].map(angle=>({id:'seed-v'+angle,name:'V-bit '+angle+'° · Ø3.175',type:'V-bit',diameter:3.175,angle,tip:0.2,cutLength:12,shank:3.175,totalLength:38})),
+    ...[1.5,3.175,6].map(diameter=>({id:'seed-flat-'+String(diameter).replace('.','-'),name:'Plana · Ø'+diameter,type:'flat',diameter,angle:90,tip:0,cutLength:12,shank:diameter,totalLength:38})),
+    ...[1.5,3.175].map(diameter=>({id:'seed-ball-'+String(diameter).replace('.','-'),name:'Esférica · Ø'+diameter,type:'ball',diameter,angle:90,tip:diameter,cutLength:12,shank:diameter,totalLength:38}))
   ];
   let tools=defaults.map(t=>({...t}));
   try{const saved=JSON.parse(localStorage.getItem(key)||'null');if(Array.isArray(saved)&&saved.length)tools=saved;}catch(_){}
