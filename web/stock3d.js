@@ -8,7 +8,7 @@
     let width = 1, height = 1, dpr = 1, raf = 0;
     let yaw = 0.78, pitch = 0.58, distance = 2.65;
     let target = [0, -0.05, 0], verticalScale = 4.0, modelScale = 1;
-    let toolOffset = [0, 0, 0], showTool = true, pointer = null;
+    let toolOffset = [0, 0, 0], showTool = true, pointers = new Map(), pinch = null;
     let uniforms = null;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -201,11 +201,39 @@
       try{program=makeProgram();gl.useProgram(program);uniforms={vp:gl.getUniformLocation(program,'uViewProjection'),offset:gl.getUniformLocation(program,'uOffset'),alpha:gl.getUniformLocation(program,'uAlpha')};}
       catch(e){gl=null;return false;}
       canvas.addEventListener('contextmenu',e=>e.preventDefault());
-      canvas.addEventListener('pointerdown',e=>{pointer={x:e.clientX,y:e.clientY,button:e.button,shift:e.shiftKey};canvas.setPointerCapture(e.pointerId);});
-      canvas.addEventListener('pointermove',e=>{if(!pointer)return;const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;pointer.x=e.clientX;pointer.y=e.clientY;
-        if(pointer.button===2||pointer.shift){const k=distance*.0018;target[0]-=dx*k*Math.cos(yaw);target[2]+=dx*k*Math.sin(yaw);target[1]+=dy*k;}
-        else {yaw+=dx*.008;pitch=clamp(pitch+dy*.006,-.05,1.48);}requestDraw();});
-      const end=()=>{pointer=null;};canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);
+      const pointerDistance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+      const pointerMidpoint=(a,b)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5});
+      const panPixels=(dx,dy)=>{
+        const k=distance*.0018;
+        target[0]-=dx*k*Math.cos(yaw);target[2]+=dx*k*Math.sin(yaw);target[1]+=dy*k;
+      };
+      canvas.addEventListener('pointerdown',e=>{
+        if(pointers.size>=2)return;
+        e.preventDefault();canvas.setPointerCapture(e.pointerId);
+        const mode=e.pointerType==='mouse'&&(e.button===1||e.button===2||e.shiftKey)?'pan':'orbit';
+        pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,mode});
+        if(pointers.size===2){
+          const [a,b]=[...pointers.values()];
+          pinch={distance:Math.max(1,pointerDistance(a,b)),midpoint:pointerMidpoint(a,b)};
+        }
+      });
+      canvas.addEventListener('pointermove',e=>{
+        const point=pointers.get(e.pointerId);if(!point)return;
+        const dx=e.clientX-point.x,dy=e.clientY-point.y;point.x=e.clientX;point.y=e.clientY;
+        if(pointers.size===2){
+          const [a,b]=[...pointers.values()],nextDistance=Math.max(1,pointerDistance(a,b)),midpoint=pointerMidpoint(a,b);
+          if(pinch){
+            panPixels(midpoint.x-pinch.midpoint.x,midpoint.y-pinch.midpoint.y);
+            distance=clamp(distance*pinch.distance/nextDistance,.75,12);
+          }
+          pinch={distance:nextDistance,midpoint};requestDraw();return;
+        }
+        if(point.mode==='pan')panPixels(dx,dy);
+        else{yaw+=dx*.008;pitch=clamp(pitch+dy*.006,-.05,1.48);}
+        requestDraw();
+      });
+      const end=e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;};
+      canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);canvas.addEventListener('lostpointercapture',end);
       canvas.addEventListener('wheel',e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.0012),.75,12);requestDraw();},{passive:false});
       canvas.addEventListener('dblclick',resetCamera);
       if(typeof ResizeObserver!=='undefined')new ResizeObserver(requestDraw).observe(canvas);
