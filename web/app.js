@@ -177,7 +177,7 @@
       setMetrics(prefix,result.metrics);
       if(prefix==='v'){
         $('vDownload').disabled=false;$('vOpenNC').disabled=false;
-        $('vPreviewImage').src=`data:image/png;base64,${result.preview_png}`;
+        const depthPreview=new Image();depthPreview.onload=()=>{const c=$('vDepthCanvas'),ctx=c.getContext('2d');c.width=depthPreview.naturalWidth;c.height=depthPreview.naturalHeight;ctx.drawImage(depthPreview,0,0);};depthPreview.src=`data:image/png;base64,${result.preview_png}`;
       } else {$('zDownload').disabled=false;$('zOpenNC').disabled=false;$('zPreviewImage').src=`data:image/png;base64,${result.preview_png}`;}
       if(result.warnings?.length)toast(result.warnings[0]);
       else toast('G-code generado correctamente.');
