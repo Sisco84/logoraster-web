@@ -264,7 +264,7 @@
       <div class="nc-library-backdrop" id="ncLibraryBackdrop" hidden>
         <section class="nc-library-modal panel" role="dialog" aria-modal="true" aria-labelledby="ncLibraryTitle">
           <div class="nc-library-header"><div><span class="panel-kicker">NC STUDIO · AULA CNC</span><h2 id="ncLibraryTitle">Biblioteca CNC</h2><p>Consulta códigos, aprende su función y gestiona las herramientas de simulación.</p></div><button class="icon-btn" id="ncLibraryClose" type="button" aria-label="Cerrar biblioteca">×</button></div>
-          <div class="nc-library-tabs"><button type="button" data-nc-library-tab="codes" class="active">Códigos CNC</button><button type="button" data-nc-library-tab="tools">Herramientas</button></div>
+          <div class="nc-library-tabs"><button type="button" data-nc-library-tab="codes" class="active">Códigos CNC</button><button type="button" data-nc-library-tab="exercises">Ejercicios</button><button type="button" data-nc-library-tab="tools">Herramientas</button></div>
           <div id="ncCodesPane" class="nc-library-pane">
             <div class="nc-library-search nc-library-search-extended">
               <input id="ncLibrarySearch" type="search" placeholder="Buscar G1, M3, avance, arco, herramienta…">
@@ -276,6 +276,11 @@
             <p class="nc-library-profile-note" id="ncLibraryProfileNote" role="status">Vista general. La compatibilidad escrita en cada ficha es orientativa y no valida una versión o máquina concreta.</p>
             <div class="nc-library-browser"><div class="nc-library-list" id="ncLibraryList"></div><article class="nc-library-detail" id="ncLibraryDetail"></article></div>
             <p class="nc-library-footnote">Catálogo didáctico de códigos ISO habituales y extensiones frecuentes. La disponibilidad y sintaxis dependen del control (Fagor, Fanuc, GRBL, LinuxCNC, Siemens, etc.). El simulador avisa cuando una instrucción no está implementada; esta biblioteca no convierte automáticamente ciclos, macros o transformaciones en trayectorias.</p>
+          </div>
+          <div id="ncExercisesPane" class="nc-library-pane nc-exercises-pane" hidden>
+            <div class="nc-exercises-heading"><div><span class="panel-kicker">AULA CNC · APRENDIZAJE ACTIVO</span><h3>Practica y comprueba</h3><p>Ejercicios de lectura de G-code. Al finalizar cada respuesta puedes insertar un programa de ejemplo en NC Studio y observar su trayectoria.</p></div><strong id="ncExerciseProgress">Ejercicio 1 de 5 · Aciertos 0/5</strong></div>
+            <article id="ncExerciseCard" class="nc-exercise-card"></article>
+            <p class="nc-library-footnote">Los ejemplos están pensados para aprendizaje y simulación. Antes de ejecutar cualquier programa en una máquina real, adapta origen, herramienta, alturas, avances y límites y valida el código en el control correspondiente.</p>
           </div>
           <div id="ncToolsPane" class="nc-library-pane" hidden>
             <div class="nc-tool-library-layout">
