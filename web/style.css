@@ -67,3 +67,20 @@
 .members-list{padding:7px 0 2px 12px;border-left:2px solid #2c5763;margin:3px 0 4px 8px}
 .password-section{margin-bottom:10px}.password-change-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:7px}.password-change-form input{min-width:0;background:#091522;border:1px solid #30485f;border-radius:4px;color:#e0ebf4;padding:9px;font-size:9px}
 @media(max-width:760px){.password-change-form{grid-template-columns:1fr}.dashboard-wide{grid-column:auto}}
+
+/* LogoRaster 3.0 CAM dual preview and calculation feedback */
+.cam-preview-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+.cam-preview-card{min-width:0;background:#0b1421;border:1px solid var(--line);border-radius:10px;padding:10px}
+.cam-preview-card header{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
+.cam-preview-card header b{font-size:10px;letter-spacing:.1em;color:var(--cyan)}
+.cam-preview-card header span,.depth-legend{font-size:10px;color:var(--muted)}
+.cam-preview-card canvas{display:block;width:100%;height:190px;object-fit:contain;background:#080d15;border-radius:6px;image-rendering:auto}
+.depth-legend{display:flex;justify-content:space-between;margin-top:7px}
+.calc-overlay{position:fixed;inset:0;z-index:1000;background:rgba(3,8,15,.78);display:grid;place-items:center;padding:20px;backdrop-filter:blur(5px)}
+.calc-card{width:min(440px,100%);padding:28px;text-align:center;border:1px solid var(--line2);box-shadow:var(--shadow)}
+.calc-card h2{margin:16px 0 8px;font-size:19px}.calc-card p{color:var(--muted);line-height:1.55}.calc-card small{display:block;color:var(--dim);margin-top:12px}
+.calc-spinner{width:38px;height:38px;margin:auto;border:3px solid var(--line2);border-top-color:var(--cyan);border-radius:50%;animation:lrspin .8s linear infinite}
+.calc-progress{height:5px;border-radius:5px;background:var(--panel3);overflow:hidden;margin-top:18px}
+.calc-progress span{display:block;height:100%;width:35%;background:var(--cyan);border-radius:5px;animation:lrprogress 1.5s ease-in-out infinite}
+@keyframes lrspin{to{transform:rotate(360deg)}}@keyframes lrprogress{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
+@media(max-width:850px){.cam-preview-grid{grid-template-columns:1fr}.cam-preview-card canvas{height:170px}}
