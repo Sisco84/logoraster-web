@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0a0f1b" />
-  <title>LogoRaster Web · Aether</title>
+  <title>LogoRaster Web 3.1 · Aether</title>
   <link rel="stylesheet" href="/assets/style.css" />
 </head>
 <body>
@@ -110,6 +110,11 @@
           </section>
           <section class="sim-panel panel"><div class="panel-head sim-head"><div><span class="panel-kicker">02 / SIMULACIÓN SINCRONIZADA</span><h2 id="ncSimName">Sin programa cargado</h2></div><span id="ncMoveCount" class="chip">0 MOV.</span></div>
             <div class="sim-tabs"><button class="sim-tab active" data-simtab="trajectory">TRAYECTORIAS · UGS</button><button class="sim-tab" data-simtab="stock">MATERIAL RETIRADO · 3D</button></div>
+            <div class="trajectory-view-controls" id="trajectoryViewControls">
+              <div><button class="trajectory-view-btn active" id="trajectory2dBtn">2D · XY</button><button class="trajectory-view-btn" id="trajectory3dBtn">3D · XYZ</button></div>
+              <span>Vista 3D: arrastra para orbitar · rueda para zoom</span>
+              <button class="btn small secondary" id="trajectory3dReset">Restablecer vista</button>
+            </div>
             <details class="nc-config" id="ncConfig">
               <summary>Configuración de bloque bruto y herramienta · ajustes manuales para NC externos</summary>
               <div class="nc-config-grid">
@@ -129,6 +134,7 @@
             </details>
             <div class="sim-toolbar"><button class="transport primary" id="playBtn">▶</button><button class="transport" id="pauseBtn">Ⅱ</button><button class="transport" id="prevBtn">◀</button><button class="transport" id="nextBtn">▶|</button><button class="transport" id="resetBtn">↻</button><label class="speed-select">Ritmo<select id="ncSpeed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option></select></label></div>
             <div class="sim-stage" id="trajectoryStage"><canvas id="trajectoryCanvas"></canvas><div class="stage-coords" id="ncPosition">X 0.000 · Y 0.000 · Z 0.000</div><div class="stage-help" id="ncStageHelp">Abre un programa NC para visualizar los movimientos G0 y G1.</div></div>
+            <div class="sim-stage trajectory-3d-stage" id="trajectory3dStage" hidden><canvas id="trajectory3dCanvas" aria-label="Trayectorias CNC en tres dimensiones, con movimientos X, Y y Z"></canvas><div class="stage-coords" id="nc3dPosition">X 0.000 · Y 0.000 · Z 0.000</div><div class="stage-help" id="nc3dHelp">Abre o genera un programa NC para visualizar las trayectorias XYZ en 3D.</div></div>
             <div class="stock-stage" id="stockStage" hidden>
               <div class="stock-empty" id="stockEmpty"><div class="upload-symbol">▱</div><b>Material retirado 3D</b><span>La simulación física 2.5D se calcula bajo demanda.</span><button class="btn primary" id="stockCalcAgain">Calcular bloque bruto</button></div>
               <canvas id="stock3dCanvas" aria-label="Vista 3D navegable del bloque mecanizado" hidden></canvas>
@@ -146,7 +152,7 @@
 
   <section class="auth-gate" id="authGate">
     <div class="auth-card panel">
-      <div class="brand-lockup auth-brand"><div class="brand-mark">◇</div><div><div class="brand-name">LOGORASTER</div><div class="brand-sub">AETHER · WEB 2.0</div></div></div>
+      <div class="brand-lockup auth-brand"><div class="brand-mark">◇</div><div><div class="brand-name">LOGORASTER</div><div class="brand-sub">AETHER · WEB 3.1</div></div></div>
       <span class="eyebrow">AULA CAM · ESPACIO DE TRABAJO</span>
       <h1 id="authTitle">Accede a LogoRaster</h1>
       <p class="auth-copy" id="authCopy">Entra con tu cuenta de profesor o alumno para acceder a tus proyectos y clases.</p>
@@ -174,6 +180,9 @@
         <button class="btn primary auth-submit" type="submit" id="registerSubmit">Crear cuenta de alumno</button>
         <small class="auth-note">Los alumnos se registran con el código de su clase. Los profesores necesitan una invitación de administrador. Si olvidas tu contraseña, solicita ayuda al administrador del centro.</small>
       </form>
+      <div class="guest-divider"><span>O PRUEBA SIN REGISTRARTE</span></div>
+      <button class="btn secondary auth-submit guest-submit" type="button" id="guestBtn">Entrar como invitado <span>→</span></button>
+      <small class="auth-note guest-note">Sin correo ni contraseña. La sesión queda recordada en este navegador durante 30 días. El modo invitado no incluye aulas ni guardado de proyectos en la nube.</small>
       <div class="auth-error" id="authError" role="alert" hidden></div>
       <div class="auth-foot">Tus programas y proyectos se guardan en el espacio de tu cuenta.</div>
     </div>
@@ -200,7 +209,7 @@
 
   <div class="toast" id="toast" role="status"></div>
   <div class="calc-overlay" id="calcOverlay" hidden role="status" aria-live="polite"><div class="calc-card panel"><div class="calc-spinner"></div><h2 id="calcTitle">Calculando trayectorias CNC…</h2><p id="calcMessage">Procesando imagen y geometría de herramienta. Puedes seguir viendo el progreso aquí.</p><div class="calc-progress"><span></span></div><small>El tiempo depende de la resolución, el detalle y la estrategia seleccionada.</small></div></div>
-  <div class="modal-backdrop" id="modalBackdrop" hidden><div class="modal panel"><div class="panel-head"><div><span class="panel-kicker">LOGORASTER WEB</span><h2>LogoRaster Web 3.0 · Aether</h2></div><button class="icon-btn" id="closeModal">×</button></div><p>LogoRaster Web 3.0 ejecuta los cálculos CAM en el servidor y permite guardar proyectos en tu espacio de trabajo.</p><p class="muted">El simulador de material utiliza un modelo de campo de alturas. Comprueba siempre el programa y la configuración antes de mecanizar. No sustituye una comprobación de fijaciones, colisiones o seguridad en máquina.</p><button class="btn primary" id="modalOk">Entendido</button></div></div>
+  <div class="modal-backdrop" id="modalBackdrop" hidden><div class="modal panel"><div class="panel-head"><div><span class="panel-kicker">LOGORASTER WEB</span><h2>LogoRaster Web 3.1 · Aether</h2></div><button class="icon-btn" id="closeModal">×</button></div><p>LogoRaster Web 3.1 ejecuta los cálculos CAM en el servidor y permite guardar proyectos en tu espacio de trabajo.</p><p class="muted">El simulador de material utiliza un modelo de campo de alturas. Comprueba siempre el programa y la configuración antes de mecanizar. No sustituye una comprobación de fijaciones, colisiones o seguridad en máquina.</p><button class="btn primary" id="modalOk">Entendido</button></div></div>
   <script src="/assets/stock3d.js"></script>
   <script src="/assets/account.js"></script>
   <script src="/assets/app.js"></script>
