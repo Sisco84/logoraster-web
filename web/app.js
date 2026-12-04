@@ -310,6 +310,8 @@
   function moveKind(m){
     const dx=Math.abs(m.end[0]-m.start[0]),dy=Math.abs(m.end[1]-m.start[1]),dz=Math.abs(m.end[2]-m.start[2]);
     if(m.code===0)return 'RÁPIDO';
+    if(m.source_motion===2)return 'ARCO G2';
+    if(m.source_motion===3)return 'ARCO G3';
     if(m.code===1 && m.cutting && dz>0.015 && dx+dy<0.03)return 'BAJADA / Z';
     if(m.code===1 && m.cutting)return 'CORTE XY';
     if(m.code===1 && dz>0.015)return 'AVANCE Z';
@@ -606,7 +608,9 @@
   function updatePlaybackUI(){
     const max=Math.max(0,state.moves.length-1);state.currentMove=Math.max(0,Math.min(max,state.currentMove));$('ncTimeline').max=max;$('ncTimeline').value=state.currentMove;
     $('ncBlockLabel').textContent=`Bloque ${fmt(state.currentMove+1,0)} / ${fmt(state.moves.length,0)}`;
-    const m=state.moves[state.currentMove];$('ncLineLabel').textContent=m?`Línea ${m.line} · ${m.code===0?'Rápido':'Corte'}`:'Línea —';
+    const m=state.moves[state.currentMove];
+    const motionLabel=m?.source_motion===2?'Arco G2':m?.source_motion===3?'Arco G3':m?.code===0?'Rápido':'Corte';
+    $('ncLineLabel').textContent=m?`Línea ${m.line} · ${motionLabel}`:'Línea —';
     if(m){state.currentSourceLine=m.line;updateExecutionMarker(); if(state.playing&&$('ncFollow').checked)followLineIfNeeded(m.line);if(window.Stock3D&&state.simTab==='stock')window.Stock3D.updateTool(m.end);}
     if(state.trajectoryView==='3d')drawTrajectory3D();else drawTrajectory();
   }
