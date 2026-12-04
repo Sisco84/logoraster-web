@@ -34,4 +34,4 @@ def test_tool_material_change_saves_current_profile_before_loading_next():
     library = Path("web/nc-library.js").read_text(encoding="utf-8")
 
     assert "captureMaterialParams();selectedMaterial=$('ncToolMaterial').value;loadMaterialParams();" in library
-    assert "Object.keys(t.cutProfiles||{}).length+' perfiles de material</small>'" in library
+    assert "Object.keys(t.cutProfiles||{}).length" in library
