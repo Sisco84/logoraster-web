@@ -17,8 +17,8 @@ _COMMENT_PARENS_RE = re.compile(r"\([^)]*\)")
 G_DESCRIPTIONS = {
     0: "Movimiento rápido (G0): posicionamiento sin avance programado; no debe cortar material.",
     1: "Interpolación lineal (G1): movimiento controlado por el avance F activo.",
-    2: "Interpolación circular horaria (G2). En G17 con I/J o R, la simulación aproxima el arco con segmentos lineales; el NC original no se modifica.",
-    3: "Interpolación circular antihoraria (G3). En G17 con I/J o R, la simulación aproxima el arco con segmentos lineales; el NC original no se modifica.",
+    2: "Interpolación circular horaria (G2). La simulación de LogoRaster admite arcos XY G17 definidos con I/J o R.",
+    3: "Interpolación circular antihoraria (G3). La simulación de LogoRaster admite arcos XY G17 definidos con I/J o R.",
     17: "Selecciona el plano XY.", 18: "Selecciona el plano XZ.", 19: "Selecciona el plano YZ.",
     20: "Programa las dimensiones en pulgadas.", 21: "Programa las dimensiones en milímetros.",
     40: "Cancela la compensación de radio de herramienta.",
@@ -80,6 +80,8 @@ def analyze_nc_source(source: str) -> NCAnalysis:
     distance_mode_declared = False
     plane = "XY (G17)"
     plane_declared = False
+    arc_center_absolute = False  # G91.1 is the parser default.
+    arc_center_mode_declared = False
     motion = 0  # common simulator fallback; not presented as an NC-declared mode
     motion_declared = False
     cycle_active = False
@@ -119,6 +121,16 @@ def analyze_nc_source(source: str) -> NCAnalysis:
             if abs(value - 92.1) < 1e-7:
                 descriptions.append("G92.1 cancela el desplazamiento de origen establecido mediante G92.")
                 continue
+            if abs(value - 90.1) < 1e-7:
+                arc_center_absolute = True
+                arc_center_mode_declared = True
+                descriptions.append("G90.1: I/J indican las coordenadas absolutas del centro del arco (en controles que admiten este modo).")
+                continue
+            if abs(value - 91.1) < 1e-7:
+                arc_center_absolute = False
+                arc_center_mode_declared = True
+                descriptions.append("G91.1: I/J indican desplazamientos incrementales desde el inicio del arco; es el modo predeterminado del simulador.")
+                continue
             if abs(value-rounded) > 1e-7:
                 diagnostics.append(("aviso", f"G{value:g} no está incluido en el subconjunto educativo interpretado."))
                 continue
@@ -131,7 +143,6 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 motion = code
                 motion_declared = True
                 descriptions.append(G_DESCRIPTIONS[code])
-                diagnostics.append(("aviso", f"G{code}: el simulador conserva el punto final, pero todavía no representa la curva real."))
             elif code in (20, 21):
                 unit_scale = 25.4 if code == 20 else 1.0
                 units = "pulgadas" if code == 20 else "milímetros"
@@ -248,8 +259,31 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 diagnostics.append(("aviso", "Hay un G1 en profundidad sin husillo declarado en marcha; comprueba M3/M4 y el estado real."))
             if feed_mm_min and feed_mm_min > 0 and feed_mode.startswith("G94"):
                 totals["estimated_seconds"] += move_distance / feed_mm_min * 60.0
-        elif move_distance > 1e-9 and line_motion in (2, 3):
-            move_kind = f"G{line_motion} arco (no trazado)"
+        elif line_has_axes and line_motion in (2, 3) and not cycle_active:
+            # The trajectory parser approximates valid G17 XY arcs using I/J or
+            # signed R. The inspector does not duplicate geometric validation,
+            # so this is deliberately labelled as a candidate, not guaranteed.
+            arc_words = {key for key, _value in words if key in {"I", "J", "K", "R"}}
+            arc_has_center = bool(arc_words & {"I", "J", "R"})
+            arc_has_ij_and_r = bool(arc_words & {"I", "J"}) and "R" in arc_words
+            if plane == "XY (G17)" and arc_has_center and not arc_has_ij_and_r and "K" not in arc_words:
+                move_kind = f"G{line_motion} arco XY aproximado"
+                descriptions.append(
+                    f"G{line_motion} en G17: el motor de trayectoria aproxima el arco XY con segmentos lineales "
+                    f"si la definición geométrica es válida. I/J se interpretan como "
+                    f"{'coordenadas absolutas' if arc_center_absolute else 'desplazamientos incrementales'} del centro. "
+                    "La distancia mostrada entre extremos es la cuerda, no la longitud real del arco."
+                )
+            else:
+                move_kind = f"G{line_motion} arco (sin simular)"
+                if plane != "XY (G17)":
+                    diagnostics.append(("aviso", f"G{line_motion} en {plane}: NC Studio solo simula arcos en G17 (XY); conserva el punto final, pero no traza la curva en este plano." ))
+                elif arc_has_ij_and_r:
+                    diagnostics.append(("aviso", f"G{line_motion}: no combines I/J y R en el mismo bloque de arco." ))
+                elif "K" in arc_words:
+                    diagnostics.append(("aviso", f"G{line_motion} en G17: la palabra K no es válida para un arco XY; no se simula la curva." ))
+                else:
+                    diagnostics.append(("aviso", f"G{line_motion} en G17: falta definir el centro con I/J o el radio R; el simulador conserva el punto final, pero no traza la curva." ))
             totals["g2_g3_count"] += 1
 
         # G0 XY and Z-only moves are separated in the editor legend/summary.
@@ -297,6 +331,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
             "units": units_display,
             "distance_mode": distance_display,
             "plane": plane_display,
+            "arc_center_mode": ("Absoluto (G90.1)" if arc_center_absolute else "Incremental (G91.1)") if arc_center_mode_declared else "Sin declarar (predeterminado incremental G91.1)",
             "motion": motion_display,
             "feed_mode": feed_mode_display,
             "feed_mm_min": feed_mm_min,
