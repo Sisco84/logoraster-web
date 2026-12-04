@@ -1,60 +1,43 @@
-# LogoRaster Web V3 — Auditoría inicial
+# LogoRaster Web V3 — Auditoría y ejecución técnica
 
-Fecha: 2026-12-04
-Base auditada: `main`, LogoRaster Web V2.0.0 / Engine V8.6.0
-Rama de trabajo: `v3/audit-and-fixes`
+Fecha de referencia: 4 de diciembre de 2026  
+Rama de desarrollo: \`v3/audit-and-fixes\`  
+Producción: se conserva en \`main\`; no se modifica desde esta rama.
 
-## Hallazgos confirmados
+## Hallazgos confirmados en la base V2.0.0 / Engine V8.6.0
 
-### 1. V-Carve: recorte y dimensiones de imagen no sincronizados
+1. **V-Carve:** la interfaz utilizaba la proporción de la imagen original mientras el motor recortaba los márgenes según umbral e inversión. El marco podía no representar la geometría efectiva del mecanizado.
+2. **Trayectorias:** la vista de NC Studio proyectaba únicamente X/Y; Z se limitaba a una lectura numérica.
+3. **Stock 3D:** la detección de disponibilidad podía adquirir el contexto WebGL sin inicializar shaders. El cargador no liberaba las mallas anteriores.
+4. **Sincronización:** un cálculo de material NC que acabara después de editar o sustituir el programa podía presentar un resultado obsoleto.
 
-- `engine/lr_engine.py::_cropped` aplica el recorte en el motor según umbral e inversión.
-- `prepare_mask` utiliza la imagen recortada para calcular la máscara y conservar la proporción.
-- En `web/app.js::loadImage`, la interfaz calcula `vAspect` con `img.naturalWidth / img.naturalHeight`, es decir, con la imagen original.
-- La interfaz no actualiza la imagen visible ni las dimensiones físicas en función del rectángulo recortado antes de generar el G-code.
-- Consecuencia: el marco, la proporción mostrada y la geometría efectiva del mecanizado pueden no coincidir.
+## Correcciones incluidas en esta iteración
 
-Plan: exponer una previsualización/consulta de geometría efectiva que reutilice exactamente el criterio de recorte del motor (EXIF, umbral, inversión y recorte), actualizar el preview y recalcular proporciones/dimensiones sin alterar el comportamiento de origen XY. Añadir pruebas para imágenes con márgenes blancos, inversión, imagen vacía y recorte desactivado.
+- Compartir el mismo helper de imagen efectiva entre el motor y una nueva consulta autenticada \`POST /api/vcarve/geometry\`.
+- Previsualizar el recorte efectivo, incluida la orientación EXIF, el umbral, la inversión y la opción de recorte. La relación de aspecto y las dimensiones físicas de V-Carve siguen esa geometría.
+- Convertir la vista de trayectorias en una escena XYZ proyectada en 3D, con órbita mediante arrastre, desplazamiento con Mayús/botón derecho, zoom con rueda y restablecimiento con doble clic.
+- Mantener la sincronización de la trayectoria activa con el cursor NC y las coordenadas XYZ.
+- Inicializar el programa WebGL incluso cuando el contexto ya se adquirió durante la detección de capacidades.
+- Liberar VAO y buffers de las mallas sustituidas y limpiar las asignaciones parciales si falla una reconstrucción.
+- Invalidar resultados de simulación de material cuando cambia o se sustituye el texto NC.
 
-### 2. Trayectorias: el visor actual es 2D
+## Pruebas añadidas
 
-- `buildTrajectoryCache` y `drawTrajectory` dibujan en Canvas 2D.
-- La proyección utiliza exclusivamente X e Y; Z solo aparece como lectura numérica.
-- No hay cámara, profundidad visual ni navegación 3D en la vista de trayectorias.
+- Geometría efectiva con márgenes, inversión y recorte desactivado; dimensiones reales del PNG de vista previa.
+- Comprobaciones de regresión frontend para el arranque WebGL, liberación de recursos y controles de cámara.
+- La suite existente de motores, NC Studio, API, cuentas, autenticación, permisos y aula se ejecuta en GitHub Actions antes de integrar.
 
-Plan: implementar una vista 3D real de movimientos G0/G1 con X/Y/Z, cámara orbital, zoom y pan; distinguir corte, rápidos y movimientos no cortantes; evitar unir movimientos discontinuos; sincronizar el cursor de herramienta y el movimiento activo con la reproducción y el editor. Mantener una vista superior 2D como alternativa útil.
+## Siguientes hitos de producto
 
-### 3. Material 3D: existe WebGL2, pero requiere robustez
+1. Validación visual real en Chrome/Edge con NC pequeños y largos, imágenes con EXIF/alfa y recálculos repetidos.
+2. Mejorar el control CNC: herramienta, estado modal, líneas activas, progreso, avisos y lectura didáctica de G-code.
+3. Evolucionar el Aula hacia un itinerario didáctico: lecciones guiadas, prácticas interactivas, cuestionarios, rúbricas, progreso y portafolio de trabajos.
+4. Consolidar proyectos: persistir imagen fuente y parámetros CAM junto al NC, historial/versiones y exportación reproducible.
+5. Ampliar motores y simulación solo con pruebas geométricas de herramienta y límites claramente documentados.
 
-- `web/stock3d.js` construye una malla WebGL2 de campo de alturas y contiene controles de órbita, pan y zoom.
-- `Stock3D.load` reemplaza la referencia a la malla y reinicia la cámara, pero no libera explícitamente los buffers/VAO anteriores.
-- `calculateStock` calcula el material, carga el modelo y cambia después a la pestaña de material. El orden de visibilidad y el tamaño del canvas deben comprobarse en el navegador.
-- La simulación del backend (`simulate_stock_removal`) es 2.5D por campo de alturas, no una simulación volumétrica con socavados ni detección de colisiones.
+## Límites de seguridad y precisión
 
-Plan: corregir ciclo de vida de WebGL, liberar recursos GPU, controlar el tamaño real del canvas al mostrar la pestaña, mantener eventos de puntero robustos, asociar cada resultado a una revisión del NC y descartar respuestas obsoletas si el usuario cambia el programa durante el cálculo. Añadir botón de actualizar/recalcular claro y estado de modelo sincronizado.
-
-## Orden de trabajo propuesto
-
-1. Reproducir y corregir el flujo de recorte V-Carve, con pruebas automatizadas.
-2. Corregir el ciclo de vida del visor de material y su actualización.
-3. Crear el visor de trayectorias 3D y sincronizarlo con la simulación.
-4. Revisar usabilidad: jerarquía de controles, paneles contextuales, estados vacíos, feedback de cálculo y navegación.
-5. Ejecutar pruebas de regresión de motores, API, autenticación, proyectos y frontend antes de integrar.
-
-## Reglas de seguridad del desarrollo
-
-- No modificar `main` directamente.
-- No tocar secretos, variables de entorno ni datos de producción.
-- No ejecutar migraciones destructivas ni modificar datos de usuarios.
-- Mantener V-Carve, Z-Depth, NC Studio, metadatos de herramienta y comportamiento de coordenadas.
-- Cada corrección debe tener prueba o procedimiento de verificación.
-- No declarar una simulación como volumétrica: documentar claramente el alcance 2.5D hasta que exista un motor volumétrico real.
-- Integrar en producción solo después de revisar el diff y validar las pruebas.
-
-## Pendiente de verificación en navegador
-
-- Reproducir el recorte con varias imágenes reales y comprobar la coincidencia entre preview, dimensiones, origen y G-code.
-- Comprobar órbita/pan/zoom del stock en Chrome y Edge, tras primer cálculo y tras varios recálculos.
-- Confirmar que el último resultado calculado siempre corresponde al texto NC actual.
-- Medir memoria GPU después de recalcular repetidamente.
-- Comprobar rendimiento con programas largos.
+- El simulador de retirada de material continúa siendo **2.5D por campo de alturas**: no representa socavados, colisiones con mordazas ni validación de seguridad de máquina.
+- La vista de trayectoria XYZ es una proyección visual del subconjunto NC interpretado; no sustituye al control CNC ni a una verificación de máquina.
+- Mantener intactos \`main\`, datos de usuarios, secretos y variables de entorno durante el desarrollo.
+- No integrar ni desplegar producción hasta que las pruebas automatizadas y las comprobaciones en navegador estén superadas.

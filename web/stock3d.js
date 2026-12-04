@@ -9,7 +9,7 @@
     let yaw = 0.78, pitch = 0.58, distance = 2.65;
     let target = [0, -0.05, 0], verticalScale = 4.0, modelScale = 1;
     let toolOffset = [0, 0, 0], showTool = true, pointer = null;
-    let uniforms = null;
+    let uniforms = null, buildingMeshes = null;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
     function shader(type, source) {
@@ -40,7 +40,22 @@
       attr('aPosition',positions instanceof Float32Array?positions:new Float32Array(positions),3);attr('aNormal',normals instanceof Float32Array?normals:new Float32Array(normals),3);attr('aColor',colors instanceof Float32Array?colors:new Float32Array(colors),3);
       let ib=null,count=positions.length/3;
       if(indices&&indices.length){ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices instanceof Uint32Array?indices:new Uint32Array(indices),gl.STATIC_DRAW);count=indices.length;}
-      gl.bindVertexArray(null);return {vao,buffers,ib,count,mode:mode||gl.TRIANGLES,indexed:!!ib};
+      gl.bindVertexArray(null);
+      const mesh={vao,buffers,ib,count,mode:mode||gl.TRIANGLES,indexed:!!ib};
+      if(buildingMeshes)buildingMeshes.push(mesh);
+      return mesh;
+    }
+    function releaseMesh(mesh){
+      if(!gl||!mesh)return;
+      gl.bindVertexArray(null);
+      for(const buffer of mesh.buffers||[])if(buffer)gl.deleteBuffer(buffer);
+      if(mesh.ib)gl.deleteBuffer(mesh.ib);
+      if(mesh.vao)gl.deleteVertexArray(mesh.vao);
+    }
+    function releaseMeshes(collection){
+      if(!collection)return;
+      if(Array.isArray(collection)){for(const mesh of collection)releaseMesh(mesh);return;}
+      for(const key of ['top','sides','toolMesh','grid'])releaseMesh(collection[key]);
     }
     function pushTri(pos,norm,col,a,b,c,n,color){for(const v of [a,b,c]){pos.push(v[0],v[1],v[2]);norm.push(n[0],n[1],n[2]);col.push(color[0],color[1],color[2]);}}
     function buildStock(data){
@@ -173,10 +188,25 @@
     }
     function resetCamera(){yaw=.78;pitch=.58;distance=2.65;if(meshes)target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];requestDraw();}
     function load(data){
-      if(!canvas)canvas=document.getElementById('stock3dCanvas');if(!gl&&!init(canvas))return false;
-      try{meshes=buildStock(data);target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];yaw=.78;pitch=.58;distance=2.65;
-        const meta=data.tool_position||[0,0,0];updateTool(meta);requestDraw();return true;
-      }catch(e){console.error('Stock3D:',e);meshes=null;return false;}
+      if(!canvas)canvas=document.getElementById('stock3dCanvas');
+      if(!canvas)return false;
+      if(!gl&&!supported())return false;
+      // supported() may already have acquired the context for feature detection;
+      // init() must still create shaders and attach the input/resize handlers.
+      if(!program&&!init(canvas))return false;
+      buildingMeshes=[];
+      try{
+        const next=buildStock(data),previous=meshes;
+        meshes=next;buildingMeshes=null;
+        target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];
+        yaw=.78;pitch=.58;distance=2.65;
+        const meta=data.tool_position||[0,0,0];updateTool(meta);requestDraw();
+        releaseMeshes(previous);
+        return true;
+      }catch(e){
+        releaseMeshes(buildingMeshes);buildingMeshes=null;
+        console.error('Stock3D:',e);return false;
+      }
     }
     function resize(){requestDraw();}
     function setShowTool(value){showTool=!!value;requestDraw();}

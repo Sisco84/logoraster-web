@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
 from pathlib import Path
 import io
+import base64
 from app import app
 from accounts import init_db
 init_db()
@@ -26,6 +27,39 @@ def png_bytes():
 def test_health():
     r=client.get('/api/health')
     assert r.status_code==200 and r.json()['engine']=='LogoRaster V8.6.0' and r.json()['version']=='2.0.0'
+
+
+def test_vcarve_geometry_matches_effective_crop_and_inversion():
+    im = Image.new("L", (200, 120), 255)
+    ImageDraw.Draw(im).rectangle((40, 20, 159, 79), fill=0)
+    buf = io.BytesIO(); im.save(buf, format="PNG")
+    files = {"file": ("geometry.png", buf.getvalue(), "image/png")}
+
+    cropped = client.post(
+        "/api/vcarve/geometry", data={"threshold": "128", "invert": "false", "crop": "true"},
+        files=files, headers=csrf_headers(),
+    )
+    assert cropped.status_code == 200, cropped.text[:1000]
+    j = cropped.json()
+    assert (j["source_width_px"], j["source_height_px"]) == (200, 120)
+    assert (j["width_px"], j["height_px"]) == (120, 60)
+    assert j["aspect"] == 2.0
+    preview = Image.open(io.BytesIO(base64.b64decode(j["preview_png"])))
+    assert preview.size == (120, 60)
+
+    inverted = client.post(
+        "/api/vcarve/geometry", data={"threshold": "128", "invert": "true", "crop": "true"},
+        files=files, headers=csrf_headers(),
+    )
+    assert inverted.status_code == 200, inverted.text[:1000]
+    assert (inverted.json()["width_px"], inverted.json()["height_px"]) == (200, 120)
+
+    uncropped = client.post(
+        "/api/vcarve/geometry", data={"threshold": "128", "invert": "false", "crop": "false"},
+        files=files, headers=csrf_headers(),
+    )
+    assert uncropped.status_code == 200, uncropped.text[:1000]
+    assert (uncropped.json()["width_px"], uncropped.json()["height_px"]) == (200, 120)
 
 
 def test_vcarve():
@@ -110,6 +144,9 @@ def test_frontend_served():
     assert page.status_code==200 and 'LogoRaster Web' in page.text and 'data-inspector-tab=\"operations\"' in page.text
     assert js.status_code==200 and 'function drawTrajectory' in js.text and 'editorFastMode' in js.text
     assert stock3d.status_code==200 and 'pointerdown' in stock3d.text and 'cameraMatrix' in stock3d.text
+    assert 'if(!program&&!init(canvas))return false' in stock3d.text
+    assert 'releaseMeshes(previous)' in stock3d.text
+    assert 'trajectoryCamera' in js.text and 'tr.project(m.start)' in js.text
     assert css.status_code==200 and '--cyan' in css.text
 
 
