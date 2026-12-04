@@ -91,29 +91,69 @@
       // dark bottom plate
       quad([xvals[0],bottom,zvals[0]],[xvals[nx-1],bottom,zvals[0]],[xvals[nx-1],bottom,zvals[ny-1]],[xvals[0],bottom,zvals[ny-1]],[0,-1,0]);
       const sides=makeMesh(sideP,sideN,sideC,null);
-      // V cutter local geometry: tip at y=0, cone opens upward.
-      const t=data.tool||{},diameter=Number(t.diameter)||3.175,tip=Number(t.tip_diameter)||.2,angle=(Number(t.angle)||120)*Math.PI/180;
-      const radiusTop=diameter*.5/maxDim, radiusTip=tip*.5/maxDim;
-      const coneMm=Math.max(.2,Math.min(Number(t.cut_length)||12,(diameter-tip)/(2*Math.tan(angle/2))));
-      const coneH=coneMm/maxDim*verticalScale, toolP=[],toolN=[],toolC=[];
-      const seg=48,toolColor=[.72,.82,.88];
-      for(let i=0;i<seg;i++){
-        const a0=i/seg*Math.PI*2,a1=(i+1)/seg*Math.PI*2;
-        const p0=[Math.cos(a0)*radiusTip,0,Math.sin(a0)*radiusTip],p1=[Math.cos(a1)*radiusTip,0,Math.sin(a1)*radiusTip];
-        const q0=[Math.cos(a0)*radiusTop,coneH,Math.sin(a0)*radiusTop],q1=[Math.cos(a1)*radiusTop,coneH,Math.sin(a1)*radiusTop];
-        const n0=[Math.cos((a0+a1)/2)*Math.cos(angle/2),Math.sin(angle/2),Math.sin((a0+a1)/2)*Math.cos(angle/2)];
-        pushTri(toolP,toolN,toolC,p0,q0,q1,n0,toolColor);pushTri(toolP,toolN,toolC,p0,q1,p1,n0,toolColor);
-      }
-      const shaftDia=Number(t.shank_diameter),totalLength=Number(t.total_length);
-      if(Number.isFinite(shaftDia)&&shaftDia>0&&Number.isFinite(totalLength)&&totalLength>coneMm){
-        const shaftR=shaftDia*.5/maxDim,shaftTop=(totalLength/maxDim)*verticalScale,shaftColor=[.49,.62,.72];
-        for(let i=0;i<seg;i++){
-          const a0=i/seg*Math.PI*2,a1=(i+1)/seg*Math.PI*2;
-          const p0=[Math.cos(a0)*shaftR,coneH,Math.sin(a0)*shaftR],p1=[Math.cos(a1)*shaftR,coneH,Math.sin(a1)*shaftR];
-          const q0=[Math.cos(a0)*shaftR,shaftTop,Math.sin(a0)*shaftR],q1=[Math.cos(a1)*shaftR,shaftTop,Math.sin(a1)*shaftR];
-          const n0=[Math.cos((a0+a1)/2),0,Math.sin((a0+a1)/2)];
-          pushTri(toolP,toolN,toolC,p0,q0,q1,n0,shaftColor);pushTri(toolP,toolN,toolC,p0,q1,p1,n0,shaftColor);
+      // Cutter geometry in local coordinates: cutting tip/contact plane at y=0,
+      // cutter body extends upward. The selected family is the same one used by
+      // the stock-removal kernel and is carried in the NC metadata/API response.
+      const t=data.tool||{},kind=String(t.type||'V-bit').toLowerCase();
+      const diameter=Number(t.diameter)||3.175,angle=(Number(t.angle)||120)*Math.PI/180;
+      const tip=Number.isFinite(Number(t.tip_diameter))?Math.max(0,Number(t.tip_diameter)):.2;
+      const cutLength=Math.max(.2,Number(t.cut_length)||12);
+      const radius=diameter*.5/maxDim,toolP=[],toolN=[],toolC=[];
+      const seg=48,toolColor=[.72,.82,.88],shaftColor=[.49,.62,.72];
+      let cutterHeight=cutLength,maxRadius=radius;
+      function ringPoint(r,y,a){return [Math.cos(a)*r,y,Math.sin(a)*r];}
+      function addCylinder(r,y0,y1,color,capBottom=false,capTop=false){
+        const normalColor=color;
+        for(let k=0;k<seg;k++){
+          const a0=k/seg*Math.PI*2,a1=(k+1)/seg*Math.PI*2;
+          const p0=ringPoint(r,y0,a0),p1=ringPoint(r,y0,a1);
+          const q0=ringPoint(r,y1,a0),q1=ringPoint(r,y1,a1);
+          const n=[Math.cos((a0+a1)/2),0,Math.sin((a0+a1)/2)];
+          pushTri(toolP,toolN,toolC,p0,q0,q1,n,normalColor);
+          pushTri(toolP,toolN,toolC,p0,q1,p1,n,normalColor);
+          if(capBottom)pushTri(toolP,toolN,toolC,[0,y0,0],p1,p0,[0,-1,0],normalColor);
+          if(capTop)pushTri(toolP,toolN,toolC,[0,y1,0],q0,q1,[0,1,0],normalColor);
         }
+      }
+      if(kind==='flat'||kind==='endmill'||kind==='plana'){
+        addCylinder(radius,0,cutLength/maxDim*verticalScale,toolColor,true,true);
+      }else if(kind==='ball'||kind==='ballnose'||kind==='esferica'||kind==='bola'){
+        const ballR=radius,ballH=ballR;
+        const rings=16;
+        for(let ring=0;ring<rings;ring++){
+          const p0=ring/rings*(Math.PI/2),p1=(ring+1)/rings*(Math.PI/2);
+          const r0=ballR*Math.sin(p0),r1=ballR*Math.sin(p1);
+          const y0=ballR*(1-Math.cos(p0)),y1=ballR*(1-Math.cos(p1));
+          for(let k=0;k<seg;k++){
+            const a0=k/seg*Math.PI*2,a1=(k+1)/seg*Math.PI*2;
+            const a=ringPoint(r0,y0,a0),b=ringPoint(r0,y0,a1),c=ringPoint(r1,y1,a1),d=ringPoint(r1,y1,a0);
+            const mid=(p0+p1)*.5,ang=(a0+a1)*.5;
+            const n=[Math.sin(mid)*Math.cos(ang),-Math.cos(mid),Math.sin(mid)*Math.sin(ang)];
+            pushTri(toolP,toolN,toolC,a,d,c,n,toolColor);pushTri(toolP,toolN,toolC,a,c,b,n,toolColor);
+          }
+        }
+        const totalCut=Math.max(ballH,cutLength)/maxDim*verticalScale;
+        if(totalCut>ballH+1e-6)addCylinder(radius,ballH,totalCut,toolColor,false,true);
+        cutterHeight=totalCut;
+      }else{
+        const radiusTop=diameter*.5/maxDim,radiusTip=tip*.5/maxDim;
+        const coneMm=Math.max(.2,Math.min(cutLength,(diameter-tip)/(2*Math.tan(angle/2))));
+        const coneH=coneMm/maxDim*verticalScale;
+        for(let k=0;k<seg;k++){
+          const a0=k/seg*Math.PI*2,a1=(k+1)/seg*Math.PI*2;
+          const p0=[Math.cos(a0)*radiusTip,0,Math.sin(a0)*radiusTip],p1=[Math.cos(a1)*radiusTip,0,Math.sin(a1)*radiusTip];
+          const q0=[Math.cos(a0)*radiusTop,coneH,Math.sin(a0)*radiusTop],q1=[Math.cos(a1)*radiusTop,coneH,Math.sin(a1)*radiusTop];
+          const n=[Math.cos((a0+a1)/2)*Math.cos(angle/2),Math.sin(angle/2),Math.sin((a0+a1)/2)*Math.cos(angle/2)];
+          pushTri(toolP,toolN,toolC,p0,q0,q1,n,toolColor);pushTri(toolP,toolN,toolC,p0,q1,p1,n,toolColor);
+        }
+        if(cutLength>coneMm+1e-6)addCylinder(radiusTop,coneH,(cutLength/maxDim)*verticalScale,toolColor,false,true);
+        cutterHeight=(cutLength/maxDim)*verticalScale;maxRadius=radiusTop;
+      }
+      // A separate shank is displayed only when its dimensions are explicitly declared.
+      const shaftDia=Number(t.shank_diameter),totalLength=Number(t.total_length);
+      if(Number.isFinite(shaftDia)&&shaftDia>0&&Number.isFinite(totalLength)&&totalLength>cutLength){
+        const shaftR=shaftDia*.5/maxDim,shaftTop=(totalLength/maxDim)*verticalScale;
+        addCylinder(shaftR,cutterHeight,shaftTop,shaftColor,false,true);
       }
       const toolMesh=makeMesh(toolP,toolN,toolC,null);
       const gridP=[],gridN=[],gridC=[],halfX=frame.width/(2*maxDim),halfZ=frame.height/(2*maxDim);
