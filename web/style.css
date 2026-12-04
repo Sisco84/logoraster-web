@@ -462,3 +462,15 @@
   .nc-inline-search>span{grid-column:3/5;grid-row:1;text-align:right;font-size:8px}
   .nc-inline-search button{height:38px}
 }
+
+
+/* V-Carve generated path overlay: cutting/feed vs rapid centreline. */
+.v-toolpath-toggle{display:flex;align-items:center;gap:7px;margin:6px 0 0 auto;padding:5px 8px;border:1px solid #2f5263;border-radius:4px;background:rgba(13,34,48,.85);color:#aed0d7;font-size:9px;white-space:nowrap}
+.v-toolpath-toggle[hidden]{display:none}
+.v-toolpath-toggle input{accent-color:#21d8ce;width:14px;height:14px}
+.v-toolpath-legend{display:inline-flex;align-items:center;gap:4px;margin-left:7px;color:#8da7b7;font-size:8px}
+.v-toolpath-legend i{display:inline-block;width:12px;height:3px;border-radius:2px}
+.v-toolpath-legend .path-cut{background:#22ddd1}
+.v-toolpath-legend .path-rapid{background:#ffbe5c;background-image:linear-gradient(90deg,#ffbe5c 55%,transparent 55%);background-size:6px 3px}
+.v-toolpath-note{display:block;color:#718da1;font-size:8px;text-align:right}
+@media(max-width:720px){.v-toolpath-toggle{width:100%;margin-left:0;justify-content:flex-start;min-height:36px}.v-toolpath-note{font-size:9px;text-align:left}}
