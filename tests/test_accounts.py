@@ -64,6 +64,36 @@ def test_student_classroom_exercise_and_project_isolation():
     assert student.post('/api/classrooms', json={'name':'No permitido'}, headers=headers(student)).status_code == 403
 
 
+def test_guest_mode_creates_and_reuses_restricted_long_lived_session():
+    guest = TestClient(app)
+    created = guest.post('/api/auth/guest')
+    assert created.status_code == 200, created.text
+    user = created.json()['user']
+    assert user['role'] == 'guest'
+    assert user['is_guest'] is True
+    assert guest.cookies.get('lr_session')
+    assert guest.cookies.get('lr_csrf')
+
+    current = guest.get('/api/auth/me')
+    assert current.status_code == 200
+    assert current.json()['user']['id'] == user['id']
+
+    # Guests may use CAM and save private projects, but cannot manage classrooms.
+    assert guest.get('/api/projects').status_code == 200
+    saved = guest.post('/api/projects', json={
+        'title':'Prueba invitado', 'mode':'nc', 'filename':'guest.nc', 'content':'G21\nG90\nM30'
+    }, headers=headers(guest))
+    assert saved.status_code == 200, saved.text
+    assert guest.get('/api/projects/' + saved.json()['project']['id']).status_code == 200
+    classroom = guest.post('/api/classrooms', json={'name':'No permitido'}, headers=headers(guest))
+    assert classroom.status_code == 403
+
+    reused = guest.post('/api/auth/guest')
+    assert reused.status_code == 200
+    assert reused.json()['reused'] is True
+    assert reused.json()['user']['id'] == user['id']
+
+
 def test_admin_can_issue_single_use_teacher_invite():
     admin = logged_in('admin-test@logoraster.invalid', 'TestOnly-Admin-Password-932!')
     invite = admin.post('/api/admin/teacher-invites', headers=headers(admin))
