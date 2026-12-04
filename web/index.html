@@ -296,6 +296,19 @@
                   <label class="field"><span>Diámetro mango (mm)</span><input id="ncToolShankLib" type="number" min="0.05" step="0.025"></label>
                   <label class="field"><span>Longitud total (mm)</span><input id="ncToolTotalLib" type="number" min="0.1" step="0.5"></label>
                 </div>
+                <section class="nc-tool-material-profile">
+                  <div class="nc-tool-material-heading"><div><span class="panel-kicker">DATOS DE CORTE · POR HERRAMIENTA</span><b>Parámetros por material</b></div><span>Opcionales</span></div>
+                  <label class="field"><span>Material de trabajo</span><select id="ncToolMaterial"><option value="birch-plywood">Contrachapado de abedul</option><option value="solid-hardwood">Madera dura maciza</option><option value="solid-softwood">Madera blanda maciza</option><option value="mdf">MDF / DM</option><option value="plastics">Plásticos</option><option value="aluminium">Aluminio</option><option value="custom">Otro material</option></select></label>
+                  <div class="nc-tool-fields nc-tool-cut-params">
+                    <label class="field"><span>Husillo (rpm)</span><input id="ncParamSpindleRpm" type="number" min="1" step="100" placeholder="Sin definir"></label>
+                    <label class="field"><span>Avance XY (mm/min)</span><input id="ncParamFeedXY" type="number" min="0.1" step="10" placeholder="Sin definir"></label>
+                    <label class="field"><span>Penetración Z (mm/min)</span><input id="ncParamPlunge" type="number" min="0.1" step="10" placeholder="Sin definir"></label>
+                    <label class="field"><span>Profundidad pasada (mm)</span><input id="ncParamStepDown" type="number" min="0.01" step="0.1" placeholder="Sin definir"></label>
+                    <label class="field"><span>Paso lateral (mm)</span><input id="ncParamStepOver" type="number" min="0.01" step="0.1" placeholder="Sin definir"></label>
+                    <label class="field span-2"><span>Fuente / referencia del parámetro</span><input id="ncParamSource" maxlength="160" placeholder="Manual de herramienta, fabricante, ensayo propio…"></label>
+                  </div>
+                  <p class="nc-library-footnote">Estos datos son referencias configuradas por el usuario. LogoRaster no propone velocidades por defecto ni los aplica todavía a la generación de G-code; contrástalos con el fabricante, material, montaje y límites reales de la máquina.</p>
+                </section>
                 <p class="nc-library-footnote">La biblioteca guarda los perfiles en el almacenamiento de este navegador. La geometría se aplica a la simulación de material 3D; no modifica el G-code ni sustituye la verificación física de la herramienta y su montaje.</p>
                 <div class="nc-tool-form-actions"><button class="btn secondary" id="ncToolSave" type="button">Guardar herramienta</button><button class="btn primary" id="ncToolApply" type="button">Aplicar a NC Studio</button></div>
               </div>
