@@ -5,7 +5,7 @@
   if (!PlaybackCore) throw new Error('No se ha cargado el núcleo de reproducción de LogoRaster.');
   const state = {
     mode: 'vcarve', lastMode: 'nc', vImage: null, zImage: null, vAspect: 1, zAspect: 1,
-    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vFabricability: null, vCamera: {zoom:1,panX:0,panY:0,pointers:new Map(),pinch:null}, vHistogramBins: null, ncText: '', ncName: '', moves: [],
+    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vFabricability: null, vCamera: {zoom:1,panX:0,panY:0,pointers:new Map(),pinch:null}, vHistogramBins: null, vToolpathMoves: [], ncText: '', ncName: '', moves: [],
     currentMove: 0, selectedLine: 1, playing: false, timer: null, lastTick: 0,
     moveElapsed: 0, hasPlaybackTime: false, followScrollFrame: null, followScrollTarget: null,
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1, panX: 0, panY: 0 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
@@ -65,7 +65,7 @@
     const idx=originPoints.findIndex(p=>p[0]===selected()[0]&&p[1]===selected()[1]);
     if(idx>=0){grid.children[idx].classList.add('selected');$(labelId).textContent=originNames[idx];}
   }
-  createOriginGrid('vOriginGrid',()=>state.vOrigin,p=>{state.vOrigin=p;updateFrameReadout('v');renderVWorkpiece();scheduleVDepthPreview(180);},'vOriginLabel');
+  createOriginGrid('vOriginGrid',()=>state.vOrigin,p=>{state.vOrigin=p;invalidateVToolpath();updateFrameReadout('v');renderVWorkpiece();scheduleVDepthPreview(180);},'vOriginLabel');
   createOriginGrid('zOriginGrid',()=>state.zOrigin,p=>{state.zOrigin=p;updateFrameReadout('z');},'zOriginLabel');
 
   function updateFrameReadout(prefix) {
@@ -134,8 +134,36 @@
       const r=Math.max(4,width*.004);ctx.save();ctx.strokeStyle='rgba(245,249,255,.9)';ctx.lineWidth=Math.max(1.5,width/900);
       ctx.beginPath();ctx.moveTo(cx-r*2,cy);ctx.lineTo(cx+r*2,cy);ctx.moveTo(cx,cy-r*2);ctx.lineTo(cx,cy+r*2);ctx.stroke();ctx.restore();
     }
+    drawVToolpath(ctx,width,height,crop);
     wrap.style.transform='translate('+state.vCamera.panX+'px,'+state.vCamera.panY+'px) scale('+state.vCamera.zoom+')';
     updateVZoomLabel();
+  }
+  function drawVToolpath(ctx,width,height,crop){
+    if(!$('vShowToolpath')?.checked||!state.vToolpathMoves.length)return;
+    const fullW=Math.max(.001,num('vWidth')),fullH=Math.max(.001,num('vHeight'));
+    const fx=state.vOrigin[0],fy=state.vOrigin[1];
+    const px=x=>((x+fx*fullW)/fullW)*crop.sourceWidth-crop.x;
+    const py=y=>((1-(y+fy*fullH)/fullH)*crop.sourceHeight)-crop.y;
+    ctx.save();ctx.beginPath();ctx.rect(0,0,width,height);ctx.clip();
+    ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=Math.max(2.5,width/360);
+    for(const move of state.vToolpathMoves){
+      if(!move?.start||!move?.end)continue;
+      const x1=px(Number(move.start[0])),y1=py(Number(move.start[1]));
+      const x2=px(Number(move.end[0])),y2=py(Number(move.end[1]));
+      if(![x1,y1,x2,y2].every(Number.isFinite)||Math.hypot(x2-x1,y2-y1)<.25)continue;
+      const rapid=move.code===0||!move.cutting;
+      ctx.strokeStyle=rapid?'rgba(255,190,92,.94)':'rgba(34,221,209,.96)';
+      ctx.setLineDash(rapid?[Math.max(5,width/90),Math.max(3,width/160)]:[]);
+      ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function invalidateVToolpath(){
+    if(!state.vToolpathMoves.length)return;
+    state.vToolpathMoves=[];
+    $('vToolpathToggle').hidden=true;$('vShowToolpath').checked=false;
+    renderVWorkpiece();
+    toast('Trayectoria oculta: han cambiado los parámetros CAM. Vuelve a generar el NC para actualizarla.');
   }
   function updateVZoomLabel(){const label=$('vZoomLabel');if(label)label.textContent=Math.round(state.vCamera.zoom*100)+' %';}
   function zoomVAt(nextZoom,clientX=null,clientY=null){
@@ -214,7 +242,7 @@
       const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
       const previousUrl=img.dataset.objectUrl;
       img.onload=()=>{
-        if(prefix==='v') {state.vImage=file;buildVHistogram(img);$('vZoomControls').hidden=false;state.vFabricability=null;$('vFabricability').hidden=true;$('vFabricability').open=false;state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
+        if(prefix==='v') {state.vImage=file;state.vToolpathMoves=[];$('vToolpathToggle').hidden=true;$('vShowToolpath').checked=false;buildVHistogram(img);$('vZoomControls').hidden=false;state.vFabricability=null;$('vFabricability').hidden=true;$('vFabricability').open=false;state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
         else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
         img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
         if(previousUrl)URL.revokeObjectURL(previousUrl);
@@ -396,6 +424,13 @@
     const fields={size_x_mm:num('zWidth'),size_y_mm:num('zHeight'),resolution:num('zResolution'),max_depth:num('zDepth'),white_offset:num('zOffset'),gamma:num('zGamma'),contrast:num('zContrast'),brightness:0,invert:$('zInvert').checked,keep_ratio:$('zKeepRatio').checked,crop_black:$('zCrop').checked,black_threshold:0,step_mm:num('zStep'),feed_cut:num('zFeed'),feed_plunge:num('zPlunge'),rapid:5000,z_safe:10,z_travel:1,spindle:10000,tool_type:$('zToolType').value,tool_diameter:num('zDiameter'),tool_angle:num('zAngle'),tool_tip_diameter:num('zTip'),tool_cut_length:num('zCutLength'),fx:state.zOrigin[0],fy:state.zOrigin[1]};
     Object.entries(fields).forEach(([k,v])=>appendForm(fd,k,v));return fd;
   }
+  ['vWidth','vHeight','vThreshold','vInvert','vCrop','vDepth','vStep','vAngle','vDiameter','vTip','vCutLength','vFeed','vPlunge','vRapid','vSpindle','vPlanner'].forEach(id=>{
+    const el=$(id);if(!el)return;
+    el.addEventListener('input',invalidateVToolpath);
+    el.addEventListener('change',invalidateVToolpath);
+  });
+  $('vShowToolpath').addEventListener('change',renderVWorkpiece);
+
   function setMetrics(prefix,metrics) {
     if(prefix==='v'){
       $('vTime').textContent=metrics.time_text;$('vCalcStatus').textContent='Estimación calculada · NC listo para abrir';$('vCutDistance').textContent=`${fmt(metrics.cut_distance,1)} mm`;$('vRapidDistance').textContent=`${fmt(metrics.rapid_axis_distance,1)} mm`;
@@ -422,7 +457,20 @@
       } else {$('zDownload').disabled=false;$('zOpenNC').disabled=false;$('zPreviewImage').src=`data:image/png;base64,${result.preview_png}`;}
       if(result.warnings?.length)toast(result.warnings[0]);
       else toast('G-code generado correctamente.');
-      openNcText(result.nc,result.filename,result,false);
+      let parsedOutput=null;
+      if(prefix==='v'){
+        try{
+          parsedOutput=await api('/api/nc/parse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:result.nc})});
+          state.vToolpathMoves=Array.isArray(parsedOutput.moves)?parsedOutput.moves:[];
+          $('vToolpathToggle').hidden=!state.vToolpathMoves.length;
+          $('vShowToolpath').checked=state.vToolpathMoves.length>0;
+          renderVWorkpiece();
+        }catch(parseError){
+          state.vToolpathMoves=[];$('vToolpathToggle').hidden=true;
+          toast('El NC se ha generado, pero no se pudo dibujar la trayectoria: '+parseError.message,true);
+        }
+      }
+      openNcText(result.nc,result.filename,parsedOutput||result,false);
       state.lastMode=prefix;
       status.textContent='G-code generado · abre NC Studio cuando quieras simularlo';
       toast(`Programa generado: ${fmt(result.stats.moves,0)} movimientos. La estimación queda visible en CAM.`);
