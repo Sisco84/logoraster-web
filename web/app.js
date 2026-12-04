@@ -8,7 +8,7 @@
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory',
     cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [],
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
-    undo: [], redo: [], skipInput: false,
+    undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '',
   };
   const originNames = [
     'Esquina superior izquierda','Centro superior','Esquina superior derecha',
@@ -89,15 +89,45 @@
   ['vWidth','vHeight','zWidth','zHeight'].forEach(id=>$(id).addEventListener('input',()=>updateFrameReadout(id[0])));
 
   function loadImage(prefix,file) {
-    if(!file)return;
-    const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
-    img.onload=()=>{
-      if(prefix==='v') {state.vImage=file;state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;updateFrameReadout('v');}
-      else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
-      img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
-    };
-    img.onerror=()=>toast('No se pudo abrir la imagen.',true); img.src=url;
+    if(!file)return Promise.resolve(false);
+    return new Promise(resolve=>{
+      const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
+      const previousUrl=img.dataset.objectUrl;
+      img.onload=()=>{
+        if(prefix==='v') {state.vImage=file;state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;updateFrameReadout('v');requestAnimationFrame(renderVPreviews);}
+        else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
+        img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
+        if(previousUrl)URL.revokeObjectURL(previousUrl);
+        resolve(true);
+      };
+      img.onerror=()=>{URL.revokeObjectURL(url);img.onload=null;img.onerror=null;toast('No se pudo abrir la imagen.',true);resolve(false);};
+      img.src=url;
+    });
   }
+  function renderVPreviews(){
+    const img=$('vPreviewImage'); if(!img||!img.complete||!img.naturalWidth)return;
+    const w=Math.min(img.naturalWidth,1200),h=Math.max(1,Math.round(w*img.naturalHeight/img.naturalWidth));
+    const threshold=num('vThreshold'),invert=$('vInvert').checked;
+    const src=document.createElement('canvas');src.width=w;src.height=h;
+    const sctx=src.getContext('2d',{willReadFrequently:true});sctx.drawImage(img,0,0,w,h);
+    const pixels=sctx.getImageData(0,0,w,h),binary=$('vThresholdCanvas'),depth=$('vDepthCanvas');
+    for(const canvas of [binary,depth]){canvas.width=w;canvas.height=h;}
+    const bctx=binary.getContext('2d'),dctx=depth.getContext('2d');
+    const bdata=bctx.createImageData(w,h),ddata=dctx.createImageData(w,h);
+    for(let i=0;i<pixels.data.length;i+=4){
+      let gray=0.2126*pixels.data[i]+0.7152*pixels.data[i+1]+0.0722*pixels.data[i+2];
+      if(invert)gray=255-gray;
+      const cut=gray<=threshold, v=cut?0:255;
+      bdata.data[i]=bdata.data[i+1]=bdata.data[i+2]=v;bdata.data[i+3]=255;
+      const amount=cut?Math.max(0,Math.min(1,(threshold-gray)/Math.max(1,threshold))):0;
+      const zgray=Math.round(255*(1-amount));
+      ddata.data[i]=ddata.data[i+1]=ddata.data[i+2]=zgray;ddata.data[i+3]=255;
+    }
+    bctx.putImageData(bdata,0,0);dctx.putImageData(ddata,0,0);
+    $('vCamPreviewGrid').hidden=false;
+  }
+  $('vThreshold').addEventListener('input',renderVPreviews);
+  $('vInvert').addEventListener('change',renderVPreviews);
   $('vImage').addEventListener('change',e=>loadImage('v',e.target.files[0]));
   $('vImageAlt').addEventListener('change',e=>loadImage('v',e.target.files[0]));
   $('zImage').addEventListener('change',e=>loadImage('z',e.target.files[0]));
@@ -106,6 +136,15 @@
   document.querySelectorAll('#vAngles button').forEach(b=>b.addEventListener('click',()=>{
     document.querySelectorAll('#vAngles button').forEach(x=>x.classList.toggle('selected',x===b));$('vAngle').value=b.dataset.angle;
   }));
+  function updateZToolFields(){
+    const isV=$('zToolType').value==='V-bit';
+    $('zAngleField').hidden=!isV;$('zTipField').hidden=!isV;
+    $('zToolNote').textContent=isV
+      ? 'La V-bit aplica compensación de cono, diámetro de punta y profundidad geométrica disponible.'
+      : 'La compensación geométrica utiliza el perfil real de la herramienta plana o esférica y su diámetro y longitud de corte.';
+  }
+  $('zToolType').addEventListener('change',updateZToolFields);
+  updateZToolFields();
 
   function blobDownload(name,text,mime='text/plain;charset=utf-8') {
     const blob=new Blob([text],{type:mime}),url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -119,7 +158,7 @@
   }
   function zForm() {
     const fd=new FormData();fd.append('file',state.zImage);
-    const fields={size_x_mm:num('zWidth'),size_y_mm:num('zHeight'),resolution:num('zResolution'),max_depth:num('zDepth'),white_offset:num('zOffset'),gamma:num('zGamma'),contrast:num('zContrast'),brightness:0,invert:$('zInvert').checked,keep_ratio:$('zKeepRatio').checked,crop_black:$('zCrop').checked,black_threshold:0,step_mm:num('zStep'),feed_cut:num('zFeed'),feed_plunge:num('zPlunge'),rapid:5000,z_safe:10,z_travel:1,spindle:10000,tool_diameter:num('zDiameter'),tool_angle:num('zAngle'),tool_tip_diameter:num('zTip'),tool_cut_length:num('zCutLength'),fx:state.zOrigin[0],fy:state.zOrigin[1]};
+    const fields={size_x_mm:num('zWidth'),size_y_mm:num('zHeight'),resolution:num('zResolution'),max_depth:num('zDepth'),white_offset:num('zOffset'),gamma:num('zGamma'),contrast:num('zContrast'),brightness:0,invert:$('zInvert').checked,keep_ratio:$('zKeepRatio').checked,crop_black:$('zCrop').checked,black_threshold:0,step_mm:num('zStep'),feed_cut:num('zFeed'),feed_plunge:num('zPlunge'),rapid:5000,z_safe:10,z_travel:1,spindle:10000,tool_type:$('zToolType').value,tool_diameter:num('zDiameter'),tool_angle:num('zAngle'),tool_tip_diameter:num('zTip'),tool_cut_length:num('zCutLength'),fx:state.zOrigin[0],fy:state.zOrigin[1]};
     Object.entries(fields).forEach(([k,v])=>appendForm(fd,k,v));return fd;
   }
   function setMetrics(prefix,metrics) {
@@ -131,13 +170,14 @@
     const image=prefix==='v'?state.vImage:state.zImage;
     if(!image){toast('Primero importa una imagen.',true);return;}
     const button=$(prefix==='v'?'vGenerate':'zGenerate');button.disabled=true;const original=button.textContent;button.textContent='Calculando…';
+    $('calcTitle').textContent=prefix==='v'?'Calculando V-Carve…':'Calculando Z-Depth…';$('calcMessage').textContent='Analizando imagen, compensación de herramienta y optimización de trayectorias. Los cálculos pueden tardar según el detalle.';$('calcOverlay').hidden=false;await new Promise(requestAnimationFrame);
     try{
       const result=await api(prefix==='v'?'/api/vcarve':'/api/zdepth',{method:'POST',body:prefix==='v'?vForm():zForm()});
       state.lastNcResult=result;state.lastOutput=result.nc;state.lastName=result.filename;state.lastMode=prefix;
       setMetrics(prefix,result.metrics);
       if(prefix==='v'){
         $('vDownload').disabled=false;$('vOpenNC').disabled=false;
-        $('vPreviewImage').src=`data:image/png;base64,${result.preview_png}`;
+        const depthPreview=new Image();depthPreview.onload=()=>{const c=$('vDepthCanvas'),ctx=c.getContext('2d');c.width=depthPreview.naturalWidth;c.height=depthPreview.naturalHeight;ctx.drawImage(depthPreview,0,0);};depthPreview.src=`data:image/png;base64,${result.preview_png}`;
       } else {$('zDownload').disabled=false;$('zOpenNC').disabled=false;$('zPreviewImage').src=`data:image/png;base64,${result.preview_png}`;}
       if(result.warnings?.length)toast(result.warnings[0]);
       else toast('G-code generado correctamente.');
@@ -145,7 +185,7 @@
       state.lastMode=prefix;
       setMode('nc');
       toast(`Programa generado: ${fmt(result.stats.moves,0)} movimientos. Abierto en NC Studio.`);
-    }catch(err){toast(err.message,true);}finally{button.disabled=false;button.textContent=original;}
+    }catch(err){toast(err.message,true);}finally{$('calcOverlay').hidden=true;button.disabled=false;button.textContent=original;}
   }
   $('vGenerate').onclick=()=>generate('v');$('zGenerate').onclick=()=>generate('z');
   $('vDownload').onclick=()=>{if(state.lastOutput)blobDownload(state.lastName,state.lastOutput);};
@@ -212,7 +252,8 @@
   function syncEditorScroll(){const t=$('ncCode'),p=$('ncHighlight'),g=$('ncGutter');p.scrollTop=t.scrollTop;p.scrollLeft=t.scrollLeft;g.scrollTop=t.scrollTop;if(state.editorFastMode)renderVirtualEditor(false);updateExecutionMarker();}
   function setDirty(dirty){state.dirty=dirty;$('ncDirty').textContent=dirty?'● Sin guardar':'Guardado';$('ncDirty').style.color=dirty?'#e7bb72':'#6e879c';}
   function openNcText(text,name,parsedResult=null,dirty=false){
-    stopPlayback();state.ncText=text;state.ncName=name||'programa.nc';state.lastMode='nc';state.currentMove=0;state.currentSourceLine=0;state.analysis=null;
+    stopPlayback();state.currentProjectId=null;state.currentProjectTitle='';
+    state.ncText=text;state.ncName=name||'programa.nc';state.lastMode='nc';state.currentMove=0;state.currentSourceLine=0;state.analysis=null;
     $('ncCode').value=text;$('ncFilename').textContent=state.ncName;$('ncSimName').textContent=state.ncName;
     $('ncStock').disabled=false;$('ncValidate').disabled=false;$('ncDownload').disabled=false;
     setDirty(dirty);refreshEditorDecorations();
@@ -375,15 +416,23 @@
   $('ncFollow').addEventListener('change',e=>{if(e.target.checked){const m=state.moves[state.currentMove];if(m)scrollToLine(m.line);}});
   function switchSimTab(tab){state.simTab=tab;document.querySelectorAll('.sim-tab').forEach(b=>b.classList.toggle('active',b.dataset.simtab===tab));$('trajectoryStage').hidden=tab!=='trajectory';$('stockStage').hidden=tab!=='stock';if(tab==='trajectory')resizeTrajectory();else if(window.Stock3D)requestAnimationFrame(()=>window.Stock3D.resize());}
   document.querySelectorAll('.sim-tab').forEach(b=>b.addEventListener('click',()=>switchSimTab(b.dataset.simtab)));
+  function updateNCToolFields(){
+    const automatic=$('ncToolType').value==='auto',isV=automatic||$('ncToolType').value==='V-bit';
+    $('ncToolAngleField').hidden=!isV;$('ncToolTipField').hidden=!isV;
+  }
+  $('ncToolType').addEventListener('change',updateNCToolFields);
+  updateNCToolFields();
   async function calculateStock(){if(!$('ncCode').value.trim()){toast('No hay un programa NC cargado.',true);return;}const btn=$('ncStock');btn.disabled=true;btn.textContent='Calculando…';
     const readOptional=(id)=>$(id).value.trim()===''?null:Number($(id).value);
+    const selectedTool=$('ncToolType').value;
+    const toolType=selectedTool==='auto'?null:selectedTool;
     try{const result=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      text:$('ncCode').value,grid_step:readOptional('ncGridStep')||.8,
+      text:$('ncCode').value,grid_step:readOptional('ncGridStep')||.8,tool_type:toolType,
       stock_x:readOptional('ncStockX'),stock_y:readOptional('ncStockY'),stock_center_x:readOptional('ncStockCX'),stock_center_y:readOptional('ncStockCY'),stock_thickness:readOptional('ncStockZ'),
       diameter:readOptional('ncToolD'),angle:readOptional('ncToolA'),tip_diameter:readOptional('ncToolTip'),cut_length:readOptional('ncToolCut'),include_preview:!(window.Stock3D&&window.Stock3D.supported())})});
       $('stockEmpty').hidden=true;
       let webglReady=window.Stock3D&&window.Stock3D.load(result);
-      if(!webglReady&&!result.image_png){const fallback=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value,grid_step:readOptional('ncGridStep')||.8,stock_x:readOptional('ncStockX'),stock_y:readOptional('ncStockY'),stock_center_x:readOptional('ncStockCX'),stock_center_y:readOptional('ncStockCY'),stock_thickness:readOptional('ncStockZ'),diameter:readOptional('ncToolD'),angle:readOptional('ncToolA'),tip_diameter:readOptional('ncToolTip'),cut_length:readOptional('ncToolCut'),include_preview:true})});result.image_png=fallback.image_png;}
+      if(!webglReady&&!result.image_png){const fallback=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value,grid_step:readOptional('ncGridStep')||.8,tool_type:toolType,stock_x:readOptional('ncStockX'),stock_y:readOptional('ncStockY'),stock_center_x:readOptional('ncStockCX'),stock_center_y:readOptional('ncStockCY'),stock_thickness:readOptional('ncStockZ'),diameter:readOptional('ncToolD'),angle:readOptional('ncToolA'),tip_diameter:readOptional('ncToolTip'),cut_length:readOptional('ncToolCut'),include_preview:true})});result.image_png=fallback.image_png;}
       $('stock3dCanvas').hidden=!webglReady;$('stockViewTools').hidden=!webglReady;$('stockWebglFallback').hidden=!!webglReady;
       if(!webglReady){if(result.image_png){$('stockImage').src=`data:image/png;base64,${result.image_png}`;$('stockImage').hidden=false;}else toast('No se pudo crear el modelo 3D ni la vista de respaldo.',true);}
       const s=result.stats;$('stockStats').textContent=`Retirada estimada: ${fmt(s.removed_volume_mm3,1)} mm³ · Z mínima: ${fmt(s.minimum_z,3)} mm · Malla: ${s.grid.join(' × ')}`;
@@ -398,11 +447,89 @@
   // Initial editor defaults and quick start sample.
   openNcText('', 'sin-programa.nc', {moves:[],metadata:{},warnings:[],line_count:0,stats:{moves:0}}, false);
   updateFrameReadout('v');updateFrameReadout('z');
+  const PROJECT_PARAM_IDS = [
+    'vWidth','vHeight','vKeepRatio','vThreshold','vInvert','vCrop','vGrid','vStep','vAngle','vDiameter','vTip','vCutLength','vDepth','vFeed','vPlunge','vRapid','vSpindle','vPlanner',
+    'zWidth','zHeight','zKeepRatio','zCrop','zInvert','zResolution','zStep','zDepth','zOffset','zGamma','zContrast','zToolType','zAngle','zDiameter','zTip','zCutLength','zFeed','zPlunge',
+    'ncGridStep','ncToolType','ncStockX','ncStockY','ncStockCX','ncStockCY','ncStockZ','ncToolD','ncToolA','ncToolTip','ncToolCut'
+  ];
+  function readProjectParams(){
+    const values={};
+    for(const id of PROJECT_PARAM_IDS){const el=$(id);if(!el)continue;values[id]=el.type==='checkbox'?el.checked:el.value;}
+    return values;
+  }
+  async function fileToBase64(file){
+    if(!file)return null;
+    if(file.size>12*1024*1024)throw new Error('La imagen original supera 12 MB. Reduce su tamaño antes de guardar el proyecto en la nube.');
+    const bytes=new Uint8Array(await file.arrayBuffer());let binary='';
+    for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));
+    return btoa(binary);
+  }
+  async function exportProject(){
+    const content=$('ncCode').value;
+    if(!content.trim())throw new Error('Genera o abre un programa NC antes de guardar el proyecto.');
+    const mode=state.lastMode||'nc';
+    const image=mode==='zdepth'?state.zImage:mode==='vcarve'?state.vImage:null;
+    const imageBase64=await fileToBase64(image);
+    const snapshot={
+      schema_version:1,mode,params:readProjectParams(),
+      origins:{v:state.vOrigin.slice(),z:state.zOrigin.slice()},
+      image_role:mode==='zdepth'?'heightmap':mode==='vcarve'?'design':'none',
+      metrics:state.lastNcResult?.metrics||null,
+      saved_at:new Date().toISOString()
+    };
+    return {project_id:state.currentProjectId||null,mode,filename:state.ncName||'programa.nc',
+      content,snapshot,source_image_base64:imageBase64,source_image_mime_type:image?.type||null,
+      source_image_name:image?.name||null};
+  }
+  async function loadProject(project){
+    if(!project||!project.content)throw new Error('El proyecto no contiene un programa NC.');
+    const snapshot=project.snapshot||{};
+    const params=snapshot.params||{};
+    for(const [id,value] of Object.entries(params)){
+      const el=$(id);if(!el)continue;
+      if(el.type==='checkbox')el.checked=!!value;else if(value!==undefined&&value!==null)el.value=String(value);
+    }
+    const origins=snapshot.origins||{};
+    for(const [prefix,key] of [['v','v'],['z','z']]){
+      const point=Array.isArray(origins[key])?origins[key]:[0.5,0.5];
+      const grid=$(prefix==='v'?'vOriginGrid':'zOriginGrid');
+      const index=originPoints.findIndex(p=>Math.abs(p[0]-Number(point[0]))<1e-6&&Math.abs(p[1]-Number(point[1]))<1e-6);
+      if(index>=0&&grid.children[index])grid.children[index].click();
+    }
+    updateZToolFields();updateNCToolFields();updateFrameReadout('v');updateFrameReadout('z');
+    if(project.source_image_base64){
+      const binary=atob(project.source_image_base64),bytes=new Uint8Array(binary.length);
+      for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      const mode=project.mode==='zdepth'?'z':'v';
+      const name=project.source_image_name||project.filename||'source-image';
+      const mime=project.source_image_mime_type||'application/octet-stream';
+      const restoredFile=new File([bytes],name,{type:mime});
+      const opened=await loadImage(mode,restoredFile);
+      if(!opened)throw new Error('No se pudo restaurar la imagen original del proyecto.');
+    }else if(project.mode==='vcarve'||project.mode==='zdepth'){
+      toast('Este proyecto no contiene una imagen original; se abrirá el NC y los parámetros guardados.');
+    }
+    if(snapshot.params?.vAngle){
+      document.querySelectorAll('#vAngles button').forEach(button=>button.classList.toggle('selected',Number(button.dataset.angle)===Number(snapshot.params.vAngle)));
+    }
+    openNcText(project.content,project.filename||'programa.nc',null,false);
+    state.lastOutput=project.content;state.lastMode=project.mode||'nc';
+    state.currentProjectId=project.id||null;state.currentProjectTitle=project.title||'';
+    setMode(state.lastMode);
+    state.currentProjectTitle=project.title||'';
+    toast('Proyecto CAM restaurado. Revisa herramienta, material y origen antes de mecanizar.');
+    return true;
+  }
   window.LogoRasterApp={
     getCurrentNc:()=>$('ncCode').value,
     getCurrentFilename:()=>state.ncName||'programa.nc',
     getCurrentMode:()=>state.lastMode||'nc',
-    loadNc:(text,name='programa.nc')=>{openNcText(text,name,null,false);setMode('nc');},
+    getCurrentProjectId:()=>state.currentProjectId,
+    getCurrentProjectTitle:()=>state.currentProjectTitle,
+    exportProject,
+    loadProject,
+    projectSaved:(project)=>{state.currentProjectId=project.id;state.currentProjectTitle=project.title||state.currentProjectTitle;setDirty(false);},
+    loadNc:(text,name='programa.nc')=>{openNcText(text,name,null,false);state.currentProjectId=null;state.currentProjectTitle='';setMode('nc');},
     setMode:(mode)=>setMode(mode),
   };
   api('/api/health').then(()=>document.querySelector('.server-state').innerHTML='<i></i> SERVIDOR CONECTADO').catch(()=>document.querySelector('.server-state').innerHTML='<i style="background:#ff7c84"></i> MOTOR SIN CONEXIÓN');

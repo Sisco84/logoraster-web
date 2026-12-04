@@ -97,7 +97,22 @@ def _origin(fx: float, fy: float) -> tuple[float, float]:
     return vals
 
 
-def _tool_meta(meta: dict[str, str] | None) -> dict[str, float]:
+def _normalise_tool_type(value: str | None) -> str:
+    raw = str(value or "VBIT").strip().lower().replace("_", "-").replace(" ", "")
+    aliases = {
+        "vbit": "V-bit", "v-bit": "V-bit", "v": "V-bit", "fresav": "V-bit",
+        "flat": "flat", "endmill": "flat", "flat-end-mill": "flat",
+        "plan": "flat", "plana": "flat", "cilindrica": "flat",
+        "ball": "ball", "ballnose": "ball", "ball-nose": "ball",
+        "bola": "ball", "esferica": "ball", "esférica": "ball",
+    }
+    try:
+        return aliases[raw]
+    except KeyError as exc:
+        raise HTTPException(400, f"Tipo de herramienta no compatible: {value}. Usa V-bit, plana o esférica.") from exc
+
+
+def _tool_meta(meta: dict[str, str] | None) -> dict[str, Any]:
     meta = meta or {}
     def num(key: str, default: float) -> float:
         try:
@@ -112,6 +127,7 @@ def _tool_meta(meta: dict[str, str] | None) -> dict[str, float]:
         except (KeyError, ValueError, TypeError):
             return None
     return {
+        "type": _normalise_tool_type(meta.get("TOOL_TYPE", "VBIT")),
         "diameter": num("TOOL_DIAMETER", 3.175),
         "angle": num("TOOL_ANGLE", 120.0),
         "tip_diameter": num("TOOL_TIP_DIAMETER", 0.2),
@@ -212,7 +228,7 @@ def vcarve(
                     origin=_origin(fx, fy), planner=str(planner),
                 )
             E.embed_logoraster_metadata(out, {
-                "tool_type": "VBIT", "diameter": tool_diameter, "angle": tool_angle,
+                "tool_type": "V-bit", "diameter": tool_diameter, "angle": tool_angle,
                 "tip_diameter": tool_tip_diameter, "cut_length": tool_cut_length,
                 "shank_diameter": None, "total_length": None,
                 "stock_x": size_x_mm, "stock_y": size_y_mm,
@@ -245,7 +261,8 @@ def zdepth(
     invert: bool = Form(False), keep_ratio: bool = Form(True), crop_black: bool = Form(False),
     black_threshold: int = Form(0), step_mm: float = Form(0.5), feed_cut: float = Form(2500.0),
     feed_plunge: float = Form(700.0), rapid: float = Form(5000.0), z_safe: float = Form(10.0),
-    z_travel: float = Form(1.0), spindle: int = Form(10000), tool_diameter: float = Form(3.175),
+    z_travel: float = Form(1.0), spindle: int = Form(10000), tool_type: str = Form("V-bit"),
+    tool_diameter: float = Form(3.175),
     tool_angle: float = Form(120.0), tool_tip_diameter: float = Form(0.2), tool_cut_length: float = Form(12.0),
     fx: float = Form(0.5), fy: float = Form(0.5),
     user: User = Depends(current_user),
@@ -259,6 +276,7 @@ def zdepth(
         out = Path(temp) / "output.nc"
         src.write_bytes(data)
         try:
+            selected_tool = _normalise_tool_type(tool_type)
             with CAM_SEMAPHORE:
                 result = Z.generate_zdepth_gcode(
                     str(src), str(out), size_x_mm=float(size_x_mm), size_y_mm=float(size_y_mm),
@@ -267,7 +285,7 @@ def zdepth(
                     invert=bool(invert), keep_ratio=bool(keep_ratio), crop_black=bool(crop_black),
                     black_threshold=int(black_threshold), step_mm=float(step_mm), feed_cut=float(feed_cut),
                     feed_plunge=float(feed_plunge), rapid=float(rapid), z_safe=float(z_safe),
-                    z_travel=float(z_travel), spindle=int(spindle), tool_type="V-bit",
+                    z_travel=float(z_travel), spindle=int(spindle), tool_type=selected_tool,
                     tool_diameter=float(tool_diameter), tool_angle=float(tool_angle),
                     tool_tip_diameter=float(tool_tip_diameter), tool_cut_length=float(tool_cut_length),
                     origin=_origin(fx, fy), optimize_paths=True,
@@ -275,7 +293,7 @@ def zdepth(
             center_x = -float(fx) * float(size_x_mm) + float(size_x_mm) / 2.0
             center_y = (1.0 - float(fy)) * float(size_y_mm) - float(size_y_mm) / 2.0
             E.embed_logoraster_metadata(out, {
-                "tool_type": "VBIT", "diameter": tool_diameter, "angle": tool_angle,
+                "tool_type": selected_tool, "diameter": tool_diameter, "angle": tool_angle,
                 "tip_diameter": tool_tip_diameter, "cut_length": tool_cut_length,
                 "shank_diameter": None, "total_length": None,
                 "stock_x": size_x_mm, "stock_y": size_y_mm,
@@ -313,6 +331,7 @@ class StockRequest(BaseModel):
     angle: float | None = None
     tip_diameter: float | None = None
     cut_length: float | None = None
+    tool_type: str | None = None
     include_preview: bool = True
 
 
@@ -355,6 +374,7 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
         angle = payload.angle or tool["angle"]
         tip = payload.tip_diameter if payload.tip_diameter is not None else tool["tip_diameter"]
         cut_length = payload.cut_length or tool["cut_length"]
+        tool_type = _normalise_tool_type(payload.tool_type or tool["type"])
         meta = parsed.metadata or {}
         def mfloat(key: str):
             try:
@@ -380,7 +400,7 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
             thickness = depth + 10.0
         with CAM_SEMAPHORE:
             result = GS.simulate_stock_removal(
-                parsed.moves, tool_type="V-bit", diameter=diameter, angle=angle,
+                parsed.moves, tool_type=tool_type, diameter=diameter, angle=angle,
                 tip_diameter=tip, tool_cut_length=cut_length,
                 grid_step=float(payload.grid_step), max_cells=150_000, frame_count=2,
                 stock_size=stock_size, stock_center=stock_center, stock_thickness=thickness,
@@ -393,14 +413,16 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
                 result, frame_index=len(result.frames)-1, size=(1100, 720), azimuth=42, elevation=28,
                 zoom=1.0, mesh_limit=340, show_grid=True, z_exaggeration=2.0,
                 tool_position=tool_position,
-                tool_type="V-bit", tool_diameter=diameter, tool_angle=angle,
+                tool_type=tool_type, tool_diameter=diameter, tool_angle=angle,
                 tool_tip_diameter=tip, tool_cut_length=cut_length,
                 shank_diameter=tool.get("shank_diameter"), tool_total_length=tool.get("total_length"),
             )
         warnings = list(result.warnings)
-        declared_tool_keys = {"TOOL_DIAMETER", "TOOL_ANGLE", "TOOL_TIP_DIAMETER", "TOOL_CUT_LENGTH"}
+        declared_tool_keys = {"TOOL_TYPE", "TOOL_DIAMETER", "TOOL_CUT_LENGTH"}
+        if tool_type == "V-bit":
+            declared_tool_keys.update({"TOOL_ANGLE", "TOOL_TIP_DIAMETER"})
         if not declared_tool_keys.issubset(set(meta.keys())):
-            warnings.append("El NC no declara todos los parámetros LR_META de la fresa; se han utilizado valores provisionales para la simulación. Comprueba ángulo, diámetro, punta y longitud de corte.")
+            warnings.append("El NC no declara todos los metadatos necesarios de la herramienta; se han utilizado valores provisionales. Comprueba la geometría antes de interpretar la simulación.")
         # Float32 heightfield lets the browser build a navigable WebGL mesh.
         # The static PNG remains as a compatibility fallback when WebGL is unavailable.
         height_bytes = np.ascontiguousarray(result.surface, dtype="<f4").tobytes(order="C")
@@ -415,7 +437,7 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
                                    "step": result.step, "width": result.width,
                                    "height": result.height, "depth_sign": result.depth_sign},
             "tool_position": last_tool_position,
-            "tool": {"diameter": diameter, "angle": angle, "tip_diameter": tip,
+            "tool": {"type": tool_type, "diameter": diameter, "angle": angle, "tip_diameter": tip,
                      "cut_length": cut_length, "shank_diameter": tool.get("shank_diameter"),
                      "total_length": tool.get("total_length")},
             "stats": {"removed_cells": result.removed_cells, "minimum_z": result.minimum_z,
@@ -423,7 +445,7 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
                       "grid": list(result.grid_shape), "grid_step": result.step,
                       "stock_x": result.width, "stock_y": result.height,
                       "stock_thickness": result.stock_thickness_mm,
-                      "tool": {"diameter": diameter, "angle": angle,
+                      "tool": {"type": tool_type, "diameter": diameter, "angle": angle,
                                "tip_diameter": tip, "cut_length": cut_length}},
             "warnings": warnings,
         }

@@ -711,23 +711,34 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     requested_step = float(grid_step)
     tip_dia = float(tip_diameter)
     tool_angle = float(angle)
-    from vbit_tool_model import vbit_profile, normalise_vbit_settings
-    normalised_tool = normalise_vbit_settings({"tool_type": tool_type, "diameter": dia,
-        "angle": tool_angle, "tip_diameter": tip_dia, "cut_length": cut_length})
-    tool_profile = vbit_profile(normalised_tool)
-    tool_max_depth = float(tool_profile["cone_height"])
-    if str(tool_type).strip().lower() not in ("v-bit", "vbit", "v", "fresa v", "fresa tipo v"):
-        raise ValueError("El simulador de material de LogoRaster solo admite herramientas tipo V.")
+    tool_key = str(tool_type).strip().lower().replace("_", "-").replace(" ", "")
+    if tool_key in ("v-bit", "vbit", "v", "fresav", "fresatipov"):
+        tool_family = "V-bit"
+        from vbit_tool_model import vbit_profile, normalise_vbit_settings
+        normalised_tool = normalise_vbit_settings({"tool_type": "V-bit", "diameter": dia,
+            "angle": tool_angle, "tip_diameter": tip_dia, "cut_length": cut_length})
+        tool_profile = vbit_profile(normalised_tool)
+        tool_max_depth = float(tool_profile["cone_height"])
+    elif tool_key in ("flat", "endmill", "flat-end-mill", "plan", "plana", "cilindrica"):
+        tool_family = "flat"
+        tool_max_depth = cut_length
+    elif tool_key in ("ball", "ballnose", "ball-nose", "esferica", "esférica", "bola"):
+        tool_family = "ball"
+        tool_max_depth = cut_length
+    else:
+        raise ValueError(f"Tipo de herramienta desconocido: {tool_type}")
+
     if not math.isfinite(dia) or dia <= 0:
         raise ValueError("El diámetro de herramienta debe ser mayor que cero.")
     if not math.isfinite(cut_length) or cut_length <= 0:
         raise ValueError("La longitud útil de corte debe ser mayor que cero.")
     if not math.isfinite(requested_step) or requested_step <= 0:
         raise ValueError("El paso de simulación debe ser un número positivo.")
-    if not math.isfinite(tip_dia) or tip_dia < 0 or tip_dia >= dia:
-        raise ValueError("El diámetro de punta debe ser igual o mayor que cero y menor que el diámetro de herramienta.")
-    if not math.isfinite(tool_angle) or not 1 <= tool_angle <= 179:
-        raise ValueError("El ángulo de la herramienta debe estar entre 1° y 179°.")
+    if tool_family == "V-bit":
+        if not math.isfinite(tip_dia) or tip_dia < 0 or tip_dia >= dia:
+            raise ValueError("El diámetro de punta debe ser igual o mayor que cero y menor que el diámetro de herramienta.")
+        if not math.isfinite(tool_angle) or not 1 <= tool_angle <= 179:
+            raise ValueError("El ángulo de la V-bit debe estar entre 1° y 179°.")
     if int(max_cells) < 1000:
         raise ValueError("El límite de celdas debe ser de al menos 1.000.")
 
@@ -794,7 +805,7 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     frame_move_indices: list[int] = [-1]
     playback_offsets=(oy,ox,rise)
     playback_result=StockResult(surface,x_min,y_min,step,width,height,frames,frame_move_indices,
-        moves,[],0,0.0,surface.shape,tool_type,dia,tool_angle,tip_dia,cut_length,tool_max_depth,
+        moves,[],0,0.0,surface.shape,tool_family,dia,tool_angle,tip_dia,cut_length,tool_max_depth,
         depth_sign,0.0,blank_thickness)
     cut_index = 0
     for move in moves:
@@ -818,10 +829,10 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     if stock_thickness is None:
         warnings.append(f"Espesor del bloque no indicado; se representa un espesor estimado de {blank_thickness:.1f} mm.")
     if max_cut_depth > tool_max_depth + 1e-4:
-        if tool_max_depth < cut_length - 1e-6:
+        if tool_family == "V-bit" and tool_max_depth < cut_length - 1e-6:
             warnings.append(f"La profundidad programada ({max_cut_depth:.2f} mm) supera la profundidad geométrica de la V-bit ({tool_max_depth:.2f} mm); queda material residual.")
         else:
-            warnings.append(f"La profundidad programada ({max_cut_depth:.2f} mm) supera la longitud de corte útil ({cut_length:.2f} mm); queda material residual.")
+            warnings.append(f"La profundidad programada ({max_cut_depth:.2f} mm) supera la longitud de corte útil ({cut_length:.2f} mm) de la herramienta; queda material residual.")
     if max_cut_depth > blank_thickness + 1e-4:
         warnings.append(f"El NC profundiza {max_cut_depth:.2f} mm, más que el espesor del bloque ({blank_thickness:.2f} mm): se representa la salida por la cara inferior.")
     outside = []
@@ -838,7 +849,7 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     removed_volume_mm3 = float(np.sum(-np.minimum(surface, 0.0), dtype=np.float64) * step * step)
     return StockResult(surface, x_min, y_min, step, width, height, frames,
                        frame_move_indices, moves, warnings, removed, minimum_z, surface.shape,
-                       "V-bit",dia,tool_angle,tip_dia,cut_length,tool_max_depth,
+                       tool_family,dia,tool_angle,tip_dia,cut_length,tool_max_depth,
                        depth_sign,removed_volume_mm3,blank_thickness)
 
 
@@ -984,19 +995,86 @@ def render_stock_image(result: StockResult, *, frame_index=0, size=(980, 650),
     # cross-hatch effect and makes a smooth machined surface look fractured.
     # The heightfield shading itself carries the relief; only the outer stock
     # silhouette is drawn below by the block faces.
-    # Render the actual rotational V-bit surface mesh, not a 2D wedge or generic cylinder.
-    # The same parametric profile feeds the stock-removal kernel and the OpenGL renderer.
-    if tool_position is not None and str(tool_type).lower() in ("v-bit", "vbit", "v", "fresa tipo v"):
-        from vbit_tool_model import build_vbit_mesh
+    # Render the actual cutter family declared by the NC. The CPU preview is
+    # also used when WebGL2 is unavailable, so it must not silently omit flat
+    # and ball cutters.
+    if tool_position is not None:
+        tool_family = str(tool_type).strip().lower().replace("_", "-")
         tx, ty, tz = tool_position
         local_tx, local_ty = stock_machine_xy_to_local(tx, ty, result)
         try:
-            profile_settings = {"tool_type": "V-bit", "diameter": tool_diameter,
-                "angle": tool_angle, "tip_diameter": tool_tip_diameter,
-                "cut_length": tool_cut_length, "total_length": tool_total_length,
-                "shank_diameter": shank_diameter}
-            tool_vertices, tool_indices, tool_bands, _profile = build_vbit_mesh(
-                profile_settings, radial_segments=48)
+            if tool_family in ("v-bit", "vbit", "v", "fresa tipo v", "fresa v"):
+                from vbit_tool_model import build_vbit_mesh
+                profile_settings = {"tool_type": "V-bit", "diameter": tool_diameter,
+                    "angle": tool_angle, "tip_diameter": tool_tip_diameter,
+                    "cut_length": tool_cut_length, "total_length": tool_total_length,
+                    "shank_diameter": shank_diameter}
+                tool_vertices, tool_indices, tool_bands, _profile = build_vbit_mesh(
+                    profile_settings, radial_segments=48)
+                tool_vertices = np.asarray(tool_vertices, dtype=np.float32)
+                tool_indices = np.asarray(tool_indices, dtype=np.int32)
+            else:
+                segments = 48
+                diameter = max(0.1, float(tool_diameter))
+                radius = diameter * 0.5
+                cut_len = max(0.1, float(tool_cut_length))
+                rings = []
+                if tool_family in ("ball", "ballnose", "ball-nose", "esférica", "esferica", "bola"):
+                    # Hemisphere starts at its lowest point and grows to the
+                    # equator; above it, the ball nose has a cylindrical flute.
+                    for k in range(13):
+                        phi = (k / 12.0) * (math.pi * 0.5)
+                        rings.append((radius * math.sin(phi),
+                                      radius * (1.0 - math.cos(phi)), "flute"))
+                    if cut_len > radius + 1e-8:
+                        rings.append((radius, cut_len, "flute"))
+                elif tool_family in ("flat", "endmill", "flat-end-mill", "plana", "plan", "cilindrica"):
+                    rings = [(radius, 0.0, "flute"), (radius, cut_len, "flute")]
+                else:
+                    raise ValueError(f"Familia de herramienta no compatible para render: {tool_type}")
+
+                # Add a separately declared shank. No shaft dimensions are
+                # fabricated when the NC does not provide them.
+                if shank_diameter and tool_total_length and float(tool_total_length) > cut_len:
+                    shank_radius = max(0.05, float(shank_diameter) * 0.5)
+                    rings.append((shank_radius, cut_len, "shoulder"))
+                    rings.append((shank_radius, float(tool_total_length), "shank"))
+
+                vertices = []
+                for ring_radius, height, _band in rings:
+                    for k in range(segments):
+                        a = 2.0 * math.pi * k / segments
+                        vertices.append((ring_radius * math.cos(a), ring_radius * math.sin(a), height))
+                indices = []
+                bands = []
+                for ring_i in range(len(rings) - 1):
+                    lower = ring_i * segments
+                    upper = (ring_i + 1) * segments
+                    for k in range(segments):
+                        nxt = (k + 1) % segments
+                        indices.extend((lower+k, lower+nxt, upper+nxt,
+                                        lower+k, upper+nxt, upper+k))
+                        bands.extend((rings[ring_i+1][2], rings[ring_i+1][2]))
+                # Flat cutter has a real planar cutting face; ball nose ends at
+                # a spherical point and therefore needs no invented flat tip.
+                if tool_family in ("flat", "endmill", "flat-end-mill", "plana", "plan", "cilindrica"):
+                    center_i = len(vertices)
+                    vertices.append((0.0, 0.0, 0.0))
+                    for k in range(segments):
+                        nxt = (k + 1) % segments
+                        indices.extend((center_i, nxt, k))
+                        bands.append("tip_face")
+                top_center = len(vertices)
+                vertices.append((0.0, 0.0, rings[-1][1]))
+                top_ring = (len(rings)-1) * segments
+                for k in range(segments):
+                    nxt = (k + 1) % segments
+                    indices.extend((top_center, top_ring+k, top_ring+nxt))
+                    bands.append("top_cap")
+                tool_vertices = np.asarray(vertices, dtype=np.float32)
+                tool_indices = np.asarray(indices, dtype=np.int32)
+                tool_bands = tuple(bands)
+
             canonical_tip_z = -int(result.depth_sign) * float(tz)
             tool_world = np.empty_like(tool_vertices, dtype=np.float32)
             tool_world[:, 0] = local_tx + tool_vertices[:, 0]
@@ -1013,7 +1091,6 @@ def render_stock_image(result: StockResult, *, frame_index=0, size=(980, 650),
                 "top_cap": (188, 202, 216),
             }
             light_vec = np.array([-0.42, -0.55, 0.72], dtype=np.float32)
-            # V8.6: sombreado de todos los triángulos de una vez (antes np.cross + dot por triángulo en Python).
             tri_v = tool_vertices[triangles]
             normals = np.cross(tri_v[:, 1] - tri_v[:, 0], tri_v[:, 2] - tri_v[:, 0])
             lengths = np.linalg.norm(normals, axis=1)
@@ -1025,17 +1102,8 @@ def render_stock_image(result: StockResult, *, frame_index=0, size=(980, 650),
             tri_polys = np.stack((TX, TY), axis=-1)[triangles].tolist()
             for tri_id in tool_order:
                 draw.polygon([tuple(p) for p in tri_polys[tri_id]], fill=tuple(tri_colors[tri_id]))
-            # Fine contact ring: its width is the physical flat-tip diameter.
-            tip_radius = float(tool_tip_diameter) * 0.5
-            tip_points = []
-            for angle_i in np.linspace(0.0, 2.0*math.pi, 97):
-                px, py, _ = project(local_tx + tip_radius*math.cos(angle_i),
-                                    local_ty + tip_radius*math.sin(angle_i),
-                                    canonical_tip_z*z_exaggeration)
-                tip_points.append((float(px), float(py)))
-            draw.line(tip_points, fill=(246, 249, 252), width=max(1, int(tool_tip_diameter*render_scale)))
-        except (ValueError, TypeError, KeyError):
-            # An invalid/incomplete V-bit definition is not replaced with fake geometry.
+        except (ValueError, TypeError, KeyError, IndexError):
+            # Invalid/incomplete tool metadata is not replaced with fake geometry.
             pass
     return img
 

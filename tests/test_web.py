@@ -55,6 +55,39 @@ def test_zdepth():
     j=r.json(); assert j['moves'] and j['preview_png'] and 'G21' in j['nc']
 
 
+def test_zdepth_flat_and_ball_tool_metadata_and_stock_simulation():
+    base_fields = {
+        'size_x_mm':'60','size_y_mm':'40','resolution':'80','max_depth':'0.6','white_offset':'0',
+        'gamma':'1','contrast':'1','brightness':'0','invert':'false','keep_ratio':'true','crop_black':'false',
+        'black_threshold':'0','step_mm':'1','feed_cut':'1000','feed_plunge':'300','rapid':'3000',
+        'z_safe':'10','z_travel':'1','spindle':'10000','tool_diameter':'3.175',
+        'tool_angle':'120','tool_tip_diameter':'0.2','tool_cut_length':'12','fx':'0.5','fy':'0.5'
+    }
+    for tool_type, expected_meta in (('flat','FLAT'),('ball','BALLNOSE')):
+        fields = {**base_fields, 'tool_type':tool_type}
+        generated = client.post(
+            '/api/zdepth', data=fields,
+            files={'file':('height.png',png_bytes(),'image/png')},
+            headers=csrf_headers()
+        )
+        assert generated.status_code == 200, generated.text[:2000]
+        nc_text = generated.json()['nc']
+        assert f'(LR_META:TOOL_TYPE={expected_meta})' in nc_text
+
+        simulated = client.post(
+            '/api/nc/stock',
+            json={'text':nc_text, 'grid_step':1.0, 'include_preview':True},
+            headers=csrf_headers()
+        )
+        assert simulated.status_code == 200, simulated.text[:2000]
+        result = simulated.json()
+        assert result['tool']['type'] == tool_type
+        assert result['stats']['tool']['type'] == tool_type
+        assert result['heightfield_encoding'] == 'float32-le'
+        assert result['image_png'] is not None
+        assert result['stats']['removed_volume_mm3'] > 0
+
+
 def test_nc_parse_and_stock():
     text='''(LR_META:TOOL_TYPE=VBIT)\n(LR_META:TOOL_DIAMETER=3.175)\n(LR_META:TOOL_ANGLE=120)\n(LR_META:TOOL_TIP_DIAMETER=0.2)\n(LR_META:TOOL_CUT_LENGTH=12)\n(LR_META:STOCK_X=30)\n(LR_META:STOCK_Y=20)\n(LR_META:STOCK_CENTER_X=0)\n(LR_META:STOCK_CENTER_Y=0)\n(LR_META:STOCK_THICKNESS=11)\nG21 G90 G17\nG0 Z10\nG0 X-5 Y-5\nS10000 M3\nG1 Z-1 F300\nG1 X5 Y-5 F1000\nG1 X5 Y5\nG1 X-5 Y5\nG1 X-5 Y-5\nG0 Z10\nM5\nM30'''
     r=client.post('/api/nc/parse',json={'text':text},headers=csrf_headers())
