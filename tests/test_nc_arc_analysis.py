@@ -64,3 +64,13 @@ def test_g90_1_and_g91_1_arc_center_modes_are_explained_and_exposed_in_state():
     assert absolute.lines[-1].state["arc_center_mode"] == "Absoluto (G90.1)"
     assert "desplazamientos incrementales" in incremental.lines[0].explanation
     assert incremental.lines[-1].state["arc_center_mode"] == "Incremental (G91.1)"
+
+
+
+def test_radius_defined_arc_description_does_not_claim_ij_center_values():
+    result = analyze_nc_source("G21 G90 G17\nG0 X0 Y0 Z5\nG2 X10 Y0 R5 F300")
+    arc = result.lines[-1]
+
+    assert arc.move_kind == "G2 arco XY aproximado"
+    assert "El radio R define la curva" in arc.explanation
+    assert "I/J se interpretan" not in arc.explanation
