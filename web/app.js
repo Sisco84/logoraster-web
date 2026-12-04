@@ -793,8 +793,16 @@
   }
   $('trajectory2dBtn').addEventListener('click',()=>setTrajectoryView('2d'));
   $('trajectory3dBtn').addEventListener('click',()=>setTrajectoryView('3d'));
+  function setTrajectory3DZoom(nextZoom){
+    state.trajectory3d.zoom=Math.max(.35,Math.min(12,nextZoom));
+    $('trajectory3dZoomLabel').textContent=Math.round(state.trajectory3d.zoom*100)+' %';
+    resizeTrajectory3D();
+  }
+  $('trajectory3dZoomIn').addEventListener('click',()=>setTrajectory3DZoom(state.trajectory3d.zoom*1.25));
+  $('trajectory3dZoomOut').addEventListener('click',()=>setTrajectory3DZoom(state.trajectory3d.zoom/1.25));
   $('trajectory3dReset').addEventListener('click',()=>{
-    state.trajectory3d={yaw:.72,pitch:.78,zoom:1};resizeTrajectory3D();
+    state.trajectory3d={yaw:.72,pitch:.78,zoom:1};
+    $('trajectory3dZoomLabel').textContent='100 %';resizeTrajectory3D();
   });
   const trajectory3dCanvas=$('trajectory3dCanvas');
   const trajectory3dPointers=new Map();let trajectory3dPinch=null;
@@ -814,8 +822,7 @@
     if(trajectory3dPointers.size>=2){
       const [a,b]=[...trajectory3dPointers.values()],distance=Math.max(1,pointerDistance(a,b));
       if(trajectory3dPinch){
-        state.trajectory3d.zoom=Math.max(.35,Math.min(12,state.trajectory3d.zoom*distance/trajectory3dPinch.distance));
-        resizeTrajectory3D();
+        setTrajectory3DZoom(state.trajectory3d.zoom*distance/trajectory3dPinch.distance);
       }
       trajectory3dPinch={distance};return;
     }
@@ -836,8 +843,7 @@
   trajectory3dCanvas.addEventListener('pointercancel',endTrajectory3DPointer);
   trajectory3dCanvas.addEventListener('lostpointercapture',endTrajectory3DPointer);
   trajectory3dCanvas.addEventListener('wheel',e=>{
-    e.preventDefault();state.trajectory3d.zoom=Math.max(.35,Math.min(12,state.trajectory3d.zoom*(e.deltaY<0?1.18:1/1.18)));
-    resizeTrajectory3D();
+    e.preventDefault();setTrajectory3DZoom(state.trajectory3d.zoom*(e.deltaY<0?1.18:1/1.18));
   },{passive:false});
   trajectory3dCanvas.addEventListener('dblclick',()=>{
     state.trajectory3d={yaw:.72,pitch:.78,zoom:1};resizeTrajectory3D();
