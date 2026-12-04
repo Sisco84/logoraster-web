@@ -6,7 +6,8 @@ const { moveDuration, positionAt } = require('../web/playback-core.js');
 
 test('interpolates XYZ linearly inside a move', () => {
   const move = { start: [0, 10, 2], end: [20, 30, -2], code: 1, feed: 1200 };
-  const sample = positionAt(move, 0.5);
+  const duration = moveDuration(move);
+  const sample = positionAt(move, duration * 0.5);
   assert.equal(sample.progress, 0.5);
   assert.deepEqual(sample.position, [10, 20, 0]);
   assert.equal(sample.duration, 1);
