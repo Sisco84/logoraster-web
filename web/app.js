@@ -582,6 +582,23 @@
     const sample=PlaybackCore.positionAt(move,elapsed);
     return {move,duration,progress:sample.progress,position:sample.position};
   }
+  // Resalta en cian los tramos que la herramienta ya ha recorrido. La ruta
+  // pendiente conserva sus colores originales (G0, corte y movimientos Z).
+  function drawPlayedTrajectory(ctx,project,frame,dpr){
+    const completed=Math.min(state.currentMove,state.moves.length);
+    if(!completed&&!(state.hasPlaybackTime&&frame&&frame.progress>0.0001))return;
+    ctx.save();
+    ctx.strokeStyle='#26d9f3';ctx.lineWidth=3.1*dpr;ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash([]);
+    for(let i=0;i<completed;i++){
+      const move=state.moves[i],a=project(move.start),b=project(move.end);
+      ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+    }
+    if(state.hasPlaybackTime&&frame&&frame.progress>0.0001){
+      const a=project(frame.move.start),b=project(frame.position);
+      ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+    }
+    ctx.restore();
+  }
   function drawTrajectory(frame=getPlaybackFrame()){
     const canvas=$('trajectoryCanvas');if(!canvas)return;const ctx=canvas.getContext('2d');const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
     const camera=state.trajectory2d,dpr=Math.min(2,window.devicePixelRatio||1);
@@ -594,6 +611,7 @@
     const px=x=>tr.ox+(x-tr.b.xmin)*tr.scale,py=y=>tr.h-(tr.oy+(y-tr.b.ymin)*tr.scale);
     const a=[px(m.start[0]),py(m.start[1])],b=[px(p[0]),py(p[1])];
     if(active.progress>0.0001){ctx.strokeStyle='#fff4c9';ctx.lineWidth=3*dpr;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();}
+    drawPlayedTrajectory(ctx,point=>[px(point[0]),py(point[1])],active,dpr);
     ctx.fillStyle='#20d7cf';ctx.beginPath();ctx.arc(b[0],b[1],5*dpr,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#e8ffff';ctx.lineWidth=1.5*dpr;ctx.stroke();
     ctx.restore();
     $('ncPosition').textContent=`X ${fmt(p[0],3)} · Y ${fmt(p[1],3)} · Z ${fmt(p[2],3)} mm`;
@@ -722,6 +740,7 @@
     const active=frame,project=state.trajectory3dProject;if(!active||!project)return;
     const m=active.move,p=active.position,a=project(m.start),b=project(p),dpr=Math.min(2,window.devicePixelRatio||1);
     if(active.progress>0.0001){ctx.strokeStyle='rgba(255,244,201,.98)';ctx.lineWidth=3*dpr;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();}
+    drawPlayedTrajectory(ctx,project,active,dpr);
     ctx.fillStyle='#20d7cf';ctx.beginPath();ctx.arc(b[0],b[1],5*dpr,0,Math.PI*2);ctx.fill();
     ctx.strokeStyle='#e8ffff';ctx.lineWidth=1.5*dpr;ctx.stroke();
     // Cutter-axis indicator follows the interpolated tool position, including Z.
@@ -758,7 +777,7 @@
     resizeTrajectory3D();
   });
   trajectory3dCanvas.addEventListener('wheel',e=>{
-    e.preventDefault();state.trajectory3d.zoom=Math.max(.45,Math.min(3.2,state.trajectory3d.zoom*(e.deltaY<0?1.12:.89)));
+    e.preventDefault();state.trajectory3d.zoom=Math.max(.35,Math.min(12,state.trajectory3d.zoom*(e.deltaY<0?1.18:1/1.18)));
     resizeTrajectory3D();
   },{passive:false});
   trajectory3dCanvas.addEventListener('dblclick',()=>{
@@ -818,10 +837,16 @@
     const m=state.moves[state.currentMove];if(m){state.currentSourceLine=m.line;if(autoFollow&&$('ncFollow').checked)scrollToLine(m.line);}
     updatePlaybackUI();
   }
+  function syncPlaybackButton(){
+    const button=$('playBtn');
+    button.textContent=state.playing?'Ⅱ':'▶';
+    button.setAttribute('aria-label',state.playing?'Pausar simulación':'Reproducir simulación');
+    button.title=state.playing?'Pausar simulación':'Reproducir simulación';
+  }
   function stopPlayback(){
     state.playing=false;
     if(state.timer){cancelAnimationFrame(state.timer);state.timer=null;}
-    cancelEditorFollowScroll();$('playBtn').textContent='▶';
+    cancelEditorFollowScroll();syncPlaybackButton();
   }
   function tick(timestamp){
     if(!state.playing)return;
@@ -851,9 +876,9 @@
     if(atEnd)setMove(0);
     state.playing=true;state.hasPlaybackTime=true;state.lastTick=0;
     const current=state.moves[state.currentMove];if(current&&$('ncFollow').checked)followLineIfNeeded(current.line);
-    $('playBtn').textContent='Ⅱ';state.timer=requestAnimationFrame(tick);
+    syncPlaybackButton();state.timer=requestAnimationFrame(tick);
   };
-  $('pauseBtn').onclick=()=>stopPlayback();$('prevBtn').onclick=()=>{stopPlayback();setMove(state.currentMove-1);};$('nextBtn').onclick=()=>{stopPlayback();setMove(state.currentMove+1);};$('resetBtn').onclick=()=>{stopPlayback();setMove(0);};
+  $('prevBtn').onclick=()=>{stopPlayback();setMove(state.currentMove-1);};$('nextBtn').onclick=()=>{stopPlayback();setMove(state.currentMove+1);};$('resetBtn').onclick=()=>{stopPlayback();setMove(0);};
   $('ncTimeline').addEventListener('input',e=>{stopPlayback();setMove(Number(e.target.value));});
   $('ncFollow').addEventListener('change',e=>{
     if(e.target.checked){const current=state.moves[state.currentMove];if(current){if(state.playing)followLineIfNeeded(current.line);else scrollToLine(current.line);}}
