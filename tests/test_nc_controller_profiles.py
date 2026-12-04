@@ -24,6 +24,6 @@ def test_nc_library_distinguishes_real_simulation_coverage():
     assert "G90.1" in library and "G91.1" in library and "G92.1" in library
 
 
-def test_siements_profile_is_explicitly_unverified_in_current_catalogue():
+def test_siemens_profile_is_explicitly_unverified_in_current_catalogue():
     library = Path("web/nc-library.js").read_text(encoding="utf-8")
     assert "no dispone de fichas con compatibilidad Siemens documentada" in library
