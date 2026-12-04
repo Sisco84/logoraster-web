@@ -314,3 +314,15 @@
   .nc-config-grid{grid-template-columns:1fr 1fr}
   .nc-library-header p{max-width:230px}
 }
+
+.trajectory-gesture-help{color:#7e9ab0;font-size:8px;white-space:nowrap}
+@media(max-width:620px){
+  .trajectory-view-controls{align-items:stretch;gap:6px;padding:8px;row-gap:7px}
+  .trajectory-view-tabs{flex:1 0 100%;display:grid!important;grid-template-columns:1fr 1fr}
+  .trajectory-view-btn{min-height:40px;font-size:10px}
+  .trajectory-2d-tools,.trajectory-3d-tools{width:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .trajectory-zoom-btn{width:42px;height:40px;min-width:42px;font-size:20px;touch-action:manipulation}
+  #trajectory2dFit,#trajectory3dReset{min-height:40px}
+  .trajectory-gesture-help{flex:1 0 100%;font-size:9px;text-align:center;white-space:normal}
+  #trajectoryCanvas,#trajectory3dCanvas{touch-action:none;overscroll-behavior:contain}
+}
