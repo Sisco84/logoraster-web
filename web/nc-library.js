@@ -162,9 +162,21 @@
     ...[1.5,3.175,6].map(diameter=>({id:'seed-flat-'+String(diameter).replace('.','-'),name:'Plana · Ø'+diameter,type:'flat',diameter,angle:90,tip:0,cutLength:12,shank:diameter,totalLength:38})),
     ...[1.5,3.175].map(diameter=>({id:'seed-ball-'+String(diameter).replace('.','-'),name:'Esférica · Ø'+diameter,type:'ball',diameter,angle:90,tip:diameter,cutLength:12,shank:diameter,totalLength:38}))
   ];
-  let tools=defaults.map(t=>({...t}));
-  try{const saved=JSON.parse(localStorage.getItem(key)||'null');if(Array.isArray(saved)&&saved.length)tools=saved;}catch(_){}
-  let selectedCode=0,selectedTool=tools[0]?.id||null,tab='codes';
+  let tools=defaults.map(t=>({...t,cutProfiles:{}}));
+  try{
+    const saved=JSON.parse(localStorage.getItem(key)||'null');
+    if(Array.isArray(saved)&&saved.length)tools=saved.map(t=>({...t,cutProfiles:t.cutProfiles||{}}));
+  }catch(_){}
+  const materials=[
+    {id:'birch-plywood',label:'Contrachapado de abedul'},
+    {id:'solid-hardwood',label:'Madera dura maciza'},
+    {id:'solid-softwood',label:'Madera blanda maciza'},
+    {id:'mdf',label:'MDF / DM'},
+    {id:'plastics',label:'Plásticos'},
+    {id:'aluminium',label:'Aluminio'},
+    {id:'custom',label:'Otro material'}
+  ];
+  let selectedCode=0,selectedTool=tools[0]?.id||null,tab='codes',selectedMaterial='birch-plywood',activeCutProfiles={};
   function showCode(item){
     const support=supportFor(item);
     $('ncLibraryDetail').innerHTML='<div class="nc-library-code">'+esc(item.code)+'</div><div class="nc-support-pill level-'+support.id+'">'+esc(support.label)+'</div><h3>'+esc(item.title)+'</h3><p>'+esc(item.description)+'</p><div class="nc-library-detail-label">Ejemplo</div><pre>'+esc(item.example)+'</pre><button type="button" class="btn primary nc-insert-example" data-insert-example="'+esc(item.example)+'">Insertar ejemplo en NC Studio</button><div class="nc-library-detail-label">Compatibilidad orientativa</div><p>'+esc(item.compatibility)+'</p><div class="nc-library-detail-label">En LogoRaster NC Studio</div><p>'+esc(item.simulator)+'</p><p class="nc-library-caution">Importante: un código ISO no garantiza idéntico comportamiento en todos los controles. Comprueba siempre el manual de la máquina y valida el programa en su control.</p>';
@@ -182,7 +194,7 @@
   }
   function persist(){try{localStorage.setItem(key,JSON.stringify(tools));}catch(_){alert('No se pudo guardar la biblioteca en este navegador. Comprueba el almacenamiento disponible.');}}
   function renderTools(){
-    $('ncToolLibraryList').innerHTML=tools.map(t=>'<button type="button" class="nc-tool-row'+(t.id===selectedTool?' selected':'')+'" data-id="'+esc(t.id)+'"><b>'+esc(t.name)+'</b><small>'+esc(({ 'V-bit':'Fresa en V','flat':'Plana','ball':'Esférica'}[t.type]||t.type))+' · Ø '+esc(t.diameter)+' mm</small></button>').join('')||'<p class="muted">Todavía no hay herramientas guardadas.</p>';
+    $('ncToolLibraryList').innerHTML=tools.map(t=>'<button type="button" class="nc-tool-row'+(t.id===selectedTool?' selected':'')+'" data-id="'+esc(t.id)+'"><b>'+esc(t.name)+'</b><small>'+esc(({ 'V-bit':'Fresa en V','flat':'Plana','ball':'Esférica'}[t.type]||t.type))+' · Ø '+esc(t.diameter)+' mm · '+Object.keys(t.cutProfiles||{}).length+' perfiles de material</small></button>').join('')||'<p class="muted">Todavía no hay herramientas guardadas.</p>';
     $('ncToolLibraryList').querySelectorAll('[data-id]').forEach(el=>el.addEventListener('click',()=>{selectedTool=el.dataset.id;loadToolForm();renderTools();}));
   }
   function loadToolForm(){
@@ -195,8 +207,35 @@
     $('ncToolCutLib').value=t?.cutLength??12;
     $('ncToolShankLib').value=t?.shank??3.175;
     $('ncToolTotalLib').value=t?.totalLength??38;
+    activeCutProfiles={...(t?.cutProfiles||{})};
+    $('ncToolMaterial').value=selectedMaterial;
     $('ncToolAngleLib').disabled=$('ncToolKind').value!=='V-bit';
     $('ncToolTipLib').disabled=$('ncToolKind').value==='flat';
+    loadMaterialParams();
+  }
+  function captureMaterialParams(){
+    const keys=['spindleRpm','feedXY','plunge','stepDown','stepOver'];
+    const profile={};
+    for(const key of keys){
+      const raw=$('ncParam'+key[0].toUpperCase()+key.slice(1)).value.trim();
+      if(raw!==''){
+        const value=Number(raw);
+        if(Number.isFinite(value)&&value>0)profile[key]=value;
+      }
+    }
+    const source=$('ncParamSource').value.trim();
+    if(source)profile.source=source;
+    if(Object.keys(profile).length)activeCutProfiles[selectedMaterial]=profile;
+    else delete activeCutProfiles[selectedMaterial];
+  }
+  function loadMaterialParams(){
+    const profile=activeCutProfiles[selectedMaterial]||{};
+    $('ncParamSpindleRpm').value=profile.spindleRpm??'';
+    $('ncParamFeedXY').value=profile.feedXY??'';
+    $('ncParamPlunge').value=profile.plunge??'';
+    $('ncParamStepDown').value=profile.stepDown??'';
+    $('ncParamStepOver').value=profile.stepOver??'';
+    $('ncParamSource').value=profile.source??'';
   }
   function open(which='codes'){
     tab=which;$('ncLibraryBackdrop').hidden=false;
@@ -218,13 +257,17 @@
   $('ncLibraryController').addEventListener('change',renderCodes);
   $('ncLibrarySupport').addEventListener('change',renderCodes);
   $('ncToolKind').addEventListener('change',loadToolForm);
+  $('ncToolMaterial').addEventListener('change',()=>{
+    captureMaterialParams();selectedMaterial=$('ncToolMaterial').value;loadMaterialParams();
+  });
   $('ncToolNew').addEventListener('click',()=>{selectedTool=null;loadToolForm();$('ncToolName').focus();});
   $('ncToolSave').addEventListener('click',()=>{
     const name=$('ncToolName').value.trim(),diameter=Number($('ncToolDiameter').value),cutLength=Number($('ncToolCutLib').value);
     if(!name||!Number.isFinite(diameter)||diameter<=0||!Number.isFinite(cutLength)||cutLength<=0){alert('Indica un nombre, diámetro y longitud de corte válidos.');return;}
     const type=$('ncToolKind').value,angle=Number($('ncToolAngleLib').value),tip=Number($('ncToolTipLib').value);
     if(type==='V-bit'&&(!Number.isFinite(angle)||angle<=0||angle>=180)){alert('El ángulo V debe estar entre 0° y 180°.');return;}
-    const item={id:selectedTool||('tool-'+Date.now()),name,type,diameter,angle,tip,cutLength,shank:Number($('ncToolShankLib').value)||diameter,totalLength:Number($('ncToolTotalLib').value)||cutLength};
+    captureMaterialParams();
+    const item={id:selectedTool||('tool-'+Date.now()),name,type,diameter,angle,tip,cutLength,shank:Number($('ncToolShankLib').value)||diameter,totalLength:Number($('ncToolTotalLib').value)||cutLength,cutProfiles:{...activeCutProfiles}};
     const idx=tools.findIndex(t=>t.id===item.id);if(idx>=0)tools[idx]=item;else tools.push(item);
     selectedTool=item.id;persist();renderTools();loadToolForm();
   });
@@ -241,6 +284,6 @@
     if(window.toast)window.toast('Herramienta aplicada a la simulación NC. Comprueba que coincide con la herramienta física.');
   });
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ncLibraryBackdrop').hidden)close();});
-  window.LogoRasterNCLibrary={open,entries,tools:()=>tools.map(t=>({...t}))};
+  window.LogoRasterNCLibrary={open,entries,tools:()=>tools.map(t=>({...t,cutProfiles:{...(t.cutProfiles||{})}}))};
   renderCodes();loadToolForm();renderExercise();
 })();
