@@ -130,3 +130,13 @@
 }
 
 .image-stage #vStageOverlay{top:auto;bottom:52px}
+
+/* V-Carve: workpiece overlay, metric grid and shared pan/zoom viewport */
+#vStage{touch-action:none;overscroll-behavior:contain}
+#vStage.is-panning{cursor:grabbing}
+.v-workpiece-viewport{position:relative;flex:none;transform-origin:center center;will-change:transform;cursor:grab;user-select:none}
+.v-workpiece-viewport[hidden]{display:none}
+.image-stage .v-workpiece-viewport img#vPreviewImage,
+.image-stage .v-workpiece-viewport .v-depth-canvas{position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;object-fit:fill;display:block;filter:drop-shadow(0 8px 18px rgba(0,0,0,.24))}
+.image-stage .v-workpiece-viewport .v-depth-canvas{background:#fff;image-rendering:auto}
+.v-overlay-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}

@@ -5,7 +5,7 @@
   if (!PlaybackCore) throw new Error('No se ha cargado el núcleo de reproducción de LogoRaster.');
   const state = {
     mode: 'vcarve', lastMode: 'nc', vImage: null, zImage: null, vAspect: 1, zAspect: 1,
-    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, ncText: '', ncName: '', moves: [],
+    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vCamera: {zoom:1,panX:0,panY:0,pointer:null}, ncText: '', ncName: '', moves: [],
     currentMove: 0, selectedLine: 1, playing: false, timer: null, lastTick: 0,
     moveElapsed: 0, hasPlaybackTime: false, followScrollFrame: null, followScrollTarget: null,
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
@@ -65,7 +65,7 @@
     const idx=originPoints.findIndex(p=>p[0]===selected()[0]&&p[1]===selected()[1]);
     if(idx>=0){grid.children[idx].classList.add('selected');$(labelId).textContent=originNames[idx];}
   }
-  createOriginGrid('vOriginGrid',()=>state.vOrigin,p=>{state.vOrigin=p;updateFrameReadout('v');scheduleVDepthPreview(180);},'vOriginLabel');
+  createOriginGrid('vOriginGrid',()=>state.vOrigin,p=>{state.vOrigin=p;updateFrameReadout('v');renderVWorkpiece();scheduleVDepthPreview(180);},'vOriginLabel');
   createOriginGrid('zOriginGrid',()=>state.zOrigin,p=>{state.zOrigin=p;updateFrameReadout('z');},'zOriginLabel');
 
   function updateFrameReadout(prefix) {
@@ -73,7 +73,7 @@
     const origin=prefix==='v'?state.vOrigin:state.zOrigin;
     const x0=-origin[0]*w, y0=-origin[1]*h;
     const x1=x0+w, y1=y0+h;
-    if(prefix==='v') $('vStageDimension').textContent=`${fmt(w,2)} × ${fmt(h,2)} mm`;
+    if(prefix==='v') {$('vStageDimension').textContent=`${fmt(w,2)} × ${fmt(h,2)} mm`;renderVWorkpiece();}
     else $('zCanvasInfo').textContent=`${fmt(w,2)} × ${fmt(h,2)} mm · X ${fmt(x0,1)}…${fmt(x1,1)} · Y ${fmt(y0,1)}…${fmt(y1,1)}`;
     if(prefix==='v') $('vStageOrigin').textContent=`Origen: ${originNames[originPoints.findIndex(p=>p[0]===origin[0]&&p[1]===origin[1])]}`;
   }
@@ -91,13 +91,81 @@
   $('zKeepRatio').addEventListener('change',()=>{if($('zKeepRatio').checked&&state.zAspect>0)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);updateFrameReadout('z');});
   ['vWidth','vHeight','zWidth','zHeight'].forEach(id=>$(id).addEventListener('input',()=>updateFrameReadout(id[0])));
 
+  function renderVWorkpiece(){
+    const stage=$('vStage'),wrap=$('vWorkpieceViewport'),img=$('vPreviewImage'),depth=$('vDepthCanvas'),overlay=$('vOverlayCanvas');
+    if(!stage||!wrap||!overlay)return;
+    const useDepth=state.vPreviewMode==='depth'&&state.vDepthReady;
+    const source=useDepth?depth:img;
+    if(!state.vImage||!source||(!useDepth&&(!img.naturalWidth||!img.naturalHeight))||(useDepth&&(!depth.width||!depth.height))){wrap.hidden=true;return;}
+    const width=useDepth?depth.width:img.naturalWidth,height=useDepth?depth.height:img.naturalHeight;
+    const aspect=width/Math.max(1,height),maxW=stage.clientWidth*.9,maxH=stage.clientHeight*.82;
+    let drawW=Math.min(maxW,maxH*aspect),drawH=drawW/aspect;
+    if(!Number.isFinite(drawW)||drawW<=0||drawH<=0)return;
+    wrap.hidden=false;wrap.style.width=drawW+'px';wrap.style.height=drawH+'px';
+    img.hidden=useDepth;depth.hidden=!useDepth;
+    overlay.width=width;overlay.height=height;overlay.style.width='100%';overlay.style.height='100%';
+    const ctx=overlay.getContext('2d');ctx.clearRect(0,0,width,height);
+    const crop=useDepth?(state.vDepthCrop||{x:0,y:0,width,height,sourceWidth:width,sourceHeight:height}):{x:0,y:0,width,height,sourceWidth:width,sourceHeight:height};
+    const fullW=Math.max(.001,num('vWidth')),fullH=Math.max(.001,num('vHeight'));
+    const fx=state.vOrigin[0],fy=state.vOrigin[1],step=10;
+    if($('vGrid').checked){
+      ctx.lineWidth=Math.max(1,width/1200);ctx.strokeStyle='rgba(16,190,196,.38)';ctx.beginPath();
+      const pxPerMm=crop.sourceWidth/fullW,pyPerMm=crop.sourceHeight/fullH;
+      const originX=fx*crop.sourceWidth-crop.x,originY=fy*crop.sourceHeight-crop.y;
+      const sx=step*pxPerMm,sy=step*pyPerMm;
+      if(sx>2)for(let x=originX-Math.ceil(originX/sx)*sx;x<=width;x+=sx){if(x>=0){ctx.moveTo(x,0);ctx.lineTo(x,height);}}
+      if(sy>2)for(let y=originY-Math.ceil(originY/sy)*sy;y<=height;y+=sy){if(y>=0){ctx.moveTo(0,y);ctx.lineTo(width,y);}}
+      ctx.stroke();
+      ctx.strokeStyle='rgba(16,190,196,.72)';ctx.lineWidth=Math.max(1.2,width/900);ctx.beginPath();
+      const majorX=step*5*pxPerMm,majorY=step*5*pyPerMm;
+      if(majorX>2)for(let x=originX-Math.ceil(originX/majorX)*majorX;x<=width;x+=majorX){if(x>=0){ctx.moveTo(x,0);ctx.lineTo(x,height);}}
+      if(majorY>2)for(let y=originY-Math.ceil(originY/majorY)*majorY;y<=height;y+=majorY){if(y>=0){ctx.moveTo(0,y);ctx.lineTo(width,y);}}
+      ctx.stroke();
+    }
+    const ox=fx*crop.sourceWidth-crop.x,oy=fy*crop.sourceHeight-crop.y;
+    if(ox>=0&&ox<=width&&oy>=0&&oy<=height){
+      const r=Math.max(7,width*.008);ctx.save();ctx.strokeStyle='#ffcf70';ctx.fillStyle='rgba(7,18,29,.78)';ctx.lineWidth=Math.max(2,width/650);
+      ctx.beginPath();ctx.arc(ox,oy,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.moveTo(ox-r*1.8,oy);ctx.lineTo(ox+r*1.8,oy);ctx.moveTo(ox,oy-r*1.8);ctx.lineTo(ox,oy+r*1.8);ctx.stroke();
+      ctx.font='bold '+Math.max(10,width*.012)+'px sans-serif';ctx.fillStyle='#ffcf70';ctx.fillText('X0 Y0',Math.min(width-45,ox+r*2),Math.max(13,oy-r*1.5));ctx.restore();
+    }
+    const cx=crop.sourceWidth*.5-crop.x,cy=crop.sourceHeight*.5-crop.y;
+    if(cx>=0&&cx<=width&&cy>=0&&cy<=height){
+      const r=Math.max(4,width*.004);ctx.save();ctx.strokeStyle='rgba(245,249,255,.9)';ctx.lineWidth=Math.max(1.5,width/900);
+      ctx.beginPath();ctx.moveTo(cx-r*2,cy);ctx.lineTo(cx+r*2,cy);ctx.moveTo(cx,cy-r*2);ctx.lineTo(cx,cy+r*2);ctx.stroke();ctx.restore();
+    }
+    wrap.style.transform='translate('+state.vCamera.panX+'px,'+state.vCamera.panY+'px) scale('+state.vCamera.zoom+')';
+  }
+  function resetVView(){state.vCamera.zoom=1;state.vCamera.panX=0;state.vCamera.panY=0;renderVWorkpiece();}
+  (function initVNavigation(){
+    const stage=$('vStage');
+    stage.addEventListener('pointerdown',e=>{
+      if(!state.vImage||e.target.closest('.v-preview-switch')||e.target.closest('.v-depth-legend'))return;
+      state.vCamera.pointer={x:e.clientX,y:e.clientY};stage.setPointerCapture(e.pointerId);stage.classList.add('is-panning');
+    });
+    stage.addEventListener('pointermove',e=>{
+      const p=state.vCamera.pointer;if(!p)return;
+      state.vCamera.panX+=e.clientX-p.x;state.vCamera.panY+=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+      renderVWorkpiece();
+    });
+    const stop=()=>{state.vCamera.pointer=null;stage.classList.remove('is-panning');};
+    stage.addEventListener('pointerup',stop);stage.addEventListener('pointercancel',stop);stage.addEventListener('lostpointercapture',stop);
+    stage.addEventListener('wheel',e=>{
+      if(!state.vImage)return;e.preventDefault();
+      const old=state.vCamera.zoom,next=Math.max(.25,Math.min(8,old*Math.exp(-e.deltaY*.001)));
+      const rect=stage.getBoundingClientRect(),px=e.clientX-rect.left-stage.clientWidth/2,py=e.clientY-rect.top-stage.clientHeight/2;
+      state.vCamera.panX=px-(px-state.vCamera.panX)*next/old;state.vCamera.panY=py-(py-state.vCamera.panY)*next/old;state.vCamera.zoom=next;renderVWorkpiece();
+    },{passive:false});
+    stage.addEventListener('dblclick',e=>{if(e.target.closest('.v-preview-switch'))return;resetVView();});
+    if(window.ResizeObserver)new ResizeObserver(()=>renderVWorkpiece()).observe(stage);
+  })();
   function loadImage(prefix,file) {
     if(!file)return Promise.resolve(false);
     return new Promise(resolve=>{
       const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
       const previousUrl=img.dataset.objectUrl;
       img.onload=()=>{
-        if(prefix==='v') {state.vImage=file;state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
+        if(prefix==='v') {state.vImage=file;state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
         else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
         img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
         if(previousUrl)URL.revokeObjectURL(previousUrl);
@@ -113,7 +181,9 @@
     $('vPreviewDepthBtn').classList.toggle('active',state.vPreviewMode==='depth');
     $('vPreviewImage').hidden=state.vPreviewMode!=='image';
     $('vDepthCanvas').hidden=state.vPreviewMode!=='depth'||!state.vDepthReady;
+    $('vPreviewImage').hidden=state.vPreviewMode!=='image';
     $('vDepthLegend').hidden=state.vPreviewMode!=='depth'||!state.vDepthReady;
+    renderVWorkpiece();
     if(state.vPreviewMode==='depth'&&!state.vDepthReady){
       $('vDepthStatus').textContent='Calculando la geometría real de la fresa V…';
       if(state.vImage)scheduleVDepthPreview(80);
@@ -123,12 +193,24 @@
     const image=new Image();
     image.onload=()=>{
       if(token!==null&&token!==state.vPreviewToken)return;
+      const source=document.createElement('canvas');source.width=image.naturalWidth;source.height=image.naturalHeight;
+      const sourceCtx=source.getContext('2d',{willReadFrequently:true});sourceCtx.drawImage(image,0,0);
+      const pixels=sourceCtx.getImageData(0,0,source.width,source.height).data;
+      let minX=source.width,minY=source.height,maxX=-1,maxY=-1;
+      for(let y=0;y<source.height;y++)for(let x=0;x<source.width;x++){
+        const k=(y*source.width+x)*4;
+        if(pixels[k]<255||pixels[k+1]<255||pixels[k+2]<255){if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;}
+      }
+      if(maxX<minX||maxY<minY){minX=0;minY=0;maxX=source.width-1;maxY=source.height-1;}
+      const crop={x:minX,y:minY,width:maxX-minX+1,height:maxY-minY+1,sourceWidth:source.width,sourceHeight:source.height};
+      state.vDepthCrop=crop;
       const canvas=$('vDepthCanvas'),ctx=canvas.getContext('2d');
-      canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
-      ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0);
+      canvas.width=crop.width;canvas.height=crop.height;
+      ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(source,minX,minY,crop.width,crop.height,0,0,crop.width,crop.height);
       state.vDepthReady=true;
       $('vDepthCanvas').hidden=state.vPreviewMode!=='depth';
       $('vDepthLegend').hidden=state.vPreviewMode!=='depth';
+      renderVWorkpiece();
       if(info.tool){
         const t=info.tool;
         const resolution=info.resolution?(' · '+info.resolution[0]+'×'+info.resolution[1]):'';
@@ -176,7 +258,7 @@
   $('vImageAlt').addEventListener('change',e=>loadImage('v',e.target.files[0]));
   $('zImage').addEventListener('change',e=>loadImage('z',e.target.files[0]));
   $('zImageAlt').addEventListener('change',e=>loadImage('z',e.target.files[0]));
-  $('vGrid').addEventListener('change',()=> $('vStage').classList.toggle('no-grid',!$('vGrid').checked));
+  $('vGrid').addEventListener('change',()=>{$('vStage').classList.toggle('no-grid',!$('vGrid').checked);renderVWorkpiece();});
   document.querySelectorAll('#vAngles button').forEach(b=>b.addEventListener('click',()=>{
     document.querySelectorAll('#vAngles button').forEach(x=>x.classList.toggle('selected',x===b));$('vAngle').value=b.dataset.angle;scheduleVDepthPreview(120);
   }));

@@ -44,8 +44,11 @@
                 </div>
                 <span id="vDepthStatus" role="status">Carga una imagen para calcular el mapa geométrico.</span>
               </div>
-              <img id="vPreviewImage" alt="Imagen original cargada" hidden />
-              <canvas id="vDepthCanvas" class="v-depth-canvas" aria-label="Mapa geométrico de profundidad V-bit en escala de grises" hidden></canvas>
+              <div class="v-workpiece-viewport" id="vWorkpieceViewport" hidden>
+                <img id="vPreviewImage" alt="Imagen original cargada" hidden />
+                <canvas id="vDepthCanvas" class="v-depth-canvas" aria-label="Mapa geométrico de profundidad V-bit en escala de grises" hidden></canvas>
+                <canvas id="vOverlayCanvas" class="v-overlay-canvas" aria-hidden="true"></canvas>
+              </div>
               <div class="v-depth-legend" id="vDepthLegend" hidden>
                 <span><i class="depth-swatch deep"></i> Negro · más profundidad</span>
                 <div class="depth-gradient"></div>
