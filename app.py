@@ -227,7 +227,6 @@ def vcarve(
                     z_safe=float(z_safe), z_travel=float(z_travel), spindle=int(spindle),
                     origin=_origin(fx, fy), planner=str(planner),
                 )
-            selected_tool = _normalise_tool_type(tool_type)
             E.embed_logoraster_metadata(out, {
                 "tool_type": selected_tool, "diameter": tool_diameter, "angle": tool_angle,
                 "tip_diameter": tool_tip_diameter, "cut_length": tool_cut_length,
@@ -277,6 +276,7 @@ def zdepth(
         out = Path(temp) / "output.nc"
         src.write_bytes(data)
         try:
+            selected_tool = _normalise_tool_type(tool_type)
             with CAM_SEMAPHORE:
                 result = Z.generate_zdepth_gcode(
                     str(src), str(out), size_x_mm=float(size_x_mm), size_y_mm=float(size_y_mm),
@@ -285,7 +285,7 @@ def zdepth(
                     invert=bool(invert), keep_ratio=bool(keep_ratio), crop_black=bool(crop_black),
                     black_threshold=int(black_threshold), step_mm=float(step_mm), feed_cut=float(feed_cut),
                     feed_plunge=float(feed_plunge), rapid=float(rapid), z_safe=float(z_safe),
-                    z_travel=float(z_travel), spindle=int(spindle), tool_type=_normalise_tool_type(tool_type),
+                    z_travel=float(z_travel), spindle=int(spindle), tool_type=selected_tool,
                     tool_diameter=float(tool_diameter), tool_angle=float(tool_angle),
                     tool_tip_diameter=float(tool_tip_diameter), tool_cut_length=float(tool_cut_length),
                     origin=_origin(fx, fy), optimize_paths=True,
