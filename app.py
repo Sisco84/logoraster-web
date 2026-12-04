@@ -49,7 +49,7 @@ async def lifespan(application):
     yield
 
 
-app = FastAPI(title="LogoRaster Web", version="2.0.0", docs_url=None if APP_ENV == "production" else "/api/docs",
+app = FastAPI(title="LogoRaster Web", version="3.1.0", docs_url=None if APP_ENV == "production" else "/api/docs",
               redoc_url=None if APP_ENV == "production" else "/api/redoc", lifespan=lifespan)
 app.include_router(accounts_router)
 
@@ -57,7 +57,7 @@ app.include_router(accounts_router)
 @app.middleware("http")
 async def csrf_guard(request: Request, call_next):
     if request.url.path.startswith("/api/") and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
-        if request.url.path not in {"/api/auth/login", "/api/auth/register", "/api/auth/setup"}:
+        if request.url.path not in {"/api/auth/login", "/api/auth/register", "/api/auth/setup", "/api/auth/guest"}:
             cookie_token = request.cookies.get("lr_csrf", "")
             header_token = request.headers.get("x-csrf-token", "")
             session_token = request.cookies.get("lr_session", "")
@@ -192,7 +192,7 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": "2.0.0", "engine": "LogoRaster V8.6.0", "modes": ["vcarve", "zdepth", "nc"]}
+    return {"ok": True, "version": "3.1.0", "engine": "LogoRaster V8.6.0", "modes": ["vcarve", "zdepth", "nc"]}
 
 
 @app.post("/api/vcarve")
