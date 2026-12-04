@@ -570,7 +570,7 @@
   $('ncCode').addEventListener('input',()=>{
     if(state.skipInput)return;
     if(state.ncText===$('ncCode').value)return;
-    state.ncText=$('ncCode').value;state.currentSourceLine=0;state.analysis=null;setDirty(true);updateCursorReadout();updateExecutionMarker();clearTimeout(state.decorTimer);state.decorTimer=setTimeout(refreshEditorDecorations,160);scheduleParse();
+    state.ncText=$('ncCode').value;state.currentSourceLine=0;state.analysis=null;setDirty(true);refreshNcSearchAfterEdit();updateCursorReadout();updateExecutionMarker();clearTimeout(state.decorTimer);state.decorTimer=setTimeout(refreshEditorDecorations,160);scheduleParse();
   });
   $('ncCode').addEventListener('keyup',updateCursorReadout);$('ncCode').addEventListener('click',updateCursorReadout);$('ncCode').addEventListener('select',updateCursorReadout);
   $('ncCode').addEventListener('scroll',syncEditorScroll);
@@ -634,7 +634,63 @@
   };
   $('ncExplain').onclick=async()=>{const line=state.selectedLine||1;try{if(!state.analysis)state.analysis=await api('/api/nc/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value})});const item=state.analysis.lines.find(x=>x.line_number===line);if(!item){toast('No hay información para esa línea.',true);return;}const st=item.state||{};$('inspectorBody').hidden=false;$('inspectorToggle').textContent='− Inspector CNC · abierto';$('ncInsight').innerHTML=`<b>LÍNEA ${line} · ${escapeHtml(item.move_kind||'INSTRUCCIÓN')}</b><br>${escapeHtml(item.explanation||'Sin explicación disponible.')}<br><br><span class="muted">XYZ: ${item.position?.map(v=>fmt(v,3)).join(' · ')||'—'} mm · Distancia: ${fmt(item.distance_mm,3)} mm</span>`;$('ncStates').innerHTML=Object.entries(st).map(([k,v])=>`<div><b>${escapeHtml(k)}</b>: ${escapeHtml(String(v))}</div>`).join('')||'Sin estados modales disponibles.';switchInspectorTab('line');}catch(e){toast(e.message,true);}};
   $('inspectorToggle').onclick=()=>{const body=$('inspectorBody');body.hidden=!body.hidden;$('inspectorToggle').textContent=body.hidden?'＋ Inspector CNC · bajo demanda':'− Inspector CNC · abierto';};
-  $('ncFind').onclick=()=>{const query=prompt('Buscar en el programa NC');if(!query)return;const t=$('ncCode'),idx=t.value.toLowerCase().indexOf(query.toLowerCase(),t.selectionStart);const found=idx>=0?idx:t.value.toLowerCase().indexOf(query.toLowerCase());if(found<0){toast('Texto no encontrado.');return;}t.focus();t.setSelectionRange(found,found+query.length);const line=t.value.slice(0,found).split('\n').length;t.scrollTop=(line-3)*19;refreshEditorDecorations();};
+  let ncSearchMatches=[],ncSearchIndex=-1,ncLastSearch='';
+  function updateNcSearch(){
+    const query=$('ncSearchInput').value;
+    ncLastSearch=query;
+    ncSearchMatches=[];ncSearchIndex=-1;
+    if(query){
+      const source=$('ncCode').value,needle=query.toLocaleLowerCase(),haystack=source.toLocaleLowerCase();
+      let from=0,index;
+      while((index=haystack.indexOf(needle,from))!==-1){
+        ncSearchMatches.push(index);from=index+Math.max(1,needle.length);
+      }
+    }
+    const count=$('ncSearchCount');
+    if(!query)count.textContent='Escribe para buscar';
+    else if(!ncSearchMatches.length)count.textContent='0 coincidencias';
+    else count.textContent=ncSearchMatches.length+' coincidencias';
+    return ncSearchMatches.length;
+  }
+  function selectNcSearchMatch(direction=1){
+    if(!ncSearchMatches.length){$('ncSearchInput').focus();return;}
+    if(ncSearchIndex<0){
+      const cursor=$('ncCode').selectionStart;
+      const next=ncSearchMatches.findIndex(index=>direction>0?index>=cursor:index<cursor);
+      ncSearchIndex=next<0?(direction>0?0:ncSearchMatches.length-1):next;
+    }else{
+      ncSearchIndex=(ncSearchIndex+direction+ncSearchMatches.length)%ncSearchMatches.length;
+    }
+    const t=$('ncCode'),start=ncSearchMatches[ncSearchIndex],end=start+ncLastSearch.length;
+    t.focus();t.setSelectionRange(start,end);
+    const line=t.value.slice(0,start).split('\n').length;
+    t.scrollTop=Math.max(0,(line-4)*19);
+    $('ncSearchCount').textContent=(ncSearchIndex+1)+' / '+ncSearchMatches.length+' coincidencias';
+    updateCursorReadout();syncEditorScroll();refreshEditorDecorations();
+  }
+  function refreshNcSearchAfterEdit(){
+    if($('ncInlineSearch').hidden||!$('ncSearchInput').value)return;
+    const oldIndex=ncSearchIndex;
+    updateNcSearch();
+    if(oldIndex>=0&&ncSearchMatches.length)ncSearchIndex=Math.min(oldIndex,ncSearchMatches.length-1);
+  }
+  $('ncFind').onclick=()=>{
+    const bar=$('ncInlineSearch'),open=bar.hidden;
+    bar.hidden=!open;$('ncFind').setAttribute('aria-expanded',String(open));
+    if(open){updateNcSearch();$('ncSearchInput').focus();}
+    else{$('ncSearchInput').value='';ncSearchMatches=[];ncSearchIndex=-1;$('ncSearchCount').textContent='Escribe para buscar';$('ncCode').focus();}
+  };
+  $('ncSearchInput').addEventListener('input',updateNcSearch);
+  $('ncSearchNext').addEventListener('click',()=>selectNcSearchMatch(1));
+  $('ncSearchPrev').addEventListener('click',()=>selectNcSearchMatch(-1));
+  $('ncSearchClose').addEventListener('click',()=>$('ncFind').click());
+  $('ncSearchInput').addEventListener('keydown',e=>{
+    if(e.key==='Enter'){e.preventDefault();selectNcSearchMatch(e.shiftKey?-1:1);}
+    if(e.key==='Escape'){e.preventDefault();$('ncFind').click();}
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!$('ncInlineSearch').hidden&&document.activeElement!==$('ncSearchInput'))$('ncFind').click();
+  });
   $('ncUndo').onclick=()=>{document.execCommand('undo');};$('ncRedo').onclick=()=>{document.execCommand('redo');};
 
   function buildTrajectoryCache(){
