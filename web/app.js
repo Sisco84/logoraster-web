@@ -1267,7 +1267,43 @@
     toast('Proyecto CAM restaurado. Revisa herramienta, material y origen antes de mecanizar.');
     return true;
   }
+  function applyCutProfileToCam(payload){
+    const tool=payload?.tool||{},profile=payload?.profile||{};
+    const preferred=state.mode==='v'||state.mode==='z'?state.mode:(state.lastMode==='v'||state.lastMode==='z'?state.lastMode:null);
+    const mode=preferred||(tool.type==='V-bit'?'v':'z');
+    if(mode==='v'&&tool.type!=='V-bit')return {ok:false,message:'V-Carve requiere una fresa en V. Cambia a Z-Depth para aplicar una fresa plana o esférica.'};
+    const applied=[],skipped=[];
+    const setField=(id,value,kind='number')=>{
+      const element=$(id);
+      if(!element||value===undefined||value===null||value===''||!Number.isFinite(Number(value)))return false;
+      element.value=String(value);
+      element.dispatchEvent(new Event(kind==='select'?'change':'input',{bubbles:true}));
+      if(kind!=='select')element.dispatchEvent(new Event('change',{bubbles:true}));
+      applied.push(id);return true;
+    };
+    if(mode==='v'){
+      setField('vAngle',tool.angle);setField('vDiameter',tool.diameter);setField('vTip',tool.tip);setField('vCutLength',tool.cutLength);
+      if(!setField('vFeed',profile.feedXY))skipped.push('avance XY');
+      if(!setField('vPlunge',profile.plunge))skipped.push('penetración Z');
+      if(!setField('vStep',profile.stepOver))skipped.push('paso lateral');
+      if(!setField('vSpindle',profile.spindleRpm))skipped.push('rpm de husillo');
+      if(profile.stepDown!==undefined)skipped.push('profundidad de pasada (sin campo equivalente en V-Carve)');
+    }else{
+      setField('zToolType',tool.type,'select');setField('zDiameter',tool.diameter);setField('zAngle',tool.angle,'select');
+      setField('zTip',tool.tip);setField('zCutLength',tool.cutLength);
+      if(!setField('zFeed',profile.feedXY))skipped.push('avance XY');
+      if(!setField('zPlunge',profile.plunge))skipped.push('penetración Z');
+      if(!setField('zStep',profile.stepOver))skipped.push('paso lateral');
+      if(profile.spindleRpm!==undefined)skipped.push('rpm de husillo (sin campo en Z-Depth)');
+      if(profile.stepDown!==undefined)skipped.push('profundidad de pasada (sin campo equivalente en Z-Depth)');
+    }
+    setMode(mode);
+    const missing=skipped.length?' No aplicados: '+skipped.join(', ')+'.':'';
+    toast('Perfil de '+String(payload.materialLabel||payload.material||'material')+' aplicado a '+(mode==='v'?'V-Carve':'Z-Depth')+'. Revisa valores y herramienta; pulsa Generar para crear el NC.'+missing);
+    return {ok:true,mode,applied,skipped};
+  }
   window.LogoRasterApp={
+    applyCutProfile:applyCutProfileToCam,
     insertSnippet:(snippet)=>{const t=$('ncCode'),start=t.selectionStart,end=t.selectionEnd,before=t.value.slice(0,start),after=t.value.slice(end);const prefix=before&&!before.endsWith('\n')?'\n':'';const suffix=after&&!after.startsWith('\n')?'\n':'';const value=String(snippet||'').trim();if(!value)return false;t.value=before+prefix+value+suffix+after;const cursor=before.length+prefix.length+value.length;t.focus();t.setSelectionRange(cursor,cursor);t.dispatchEvent(new Event('input',{bubbles:true}));updateCursorReadout();refreshEditorDecorations();toast('Ejemplo insertado. Revisa unidades, origen, herramienta y seguridad antes de simular.');return true;},
     getCurrentNc:()=>$('ncCode').value,
     getCurrentFilename:()=>state.ncName||'programa.nc',
