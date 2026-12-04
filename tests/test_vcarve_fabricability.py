@@ -65,3 +65,20 @@ def test_fabricability_report_flags_an_image_with_no_machinable_region():
     assert report["machined_cells"] == 0
     assert any("No hay zonas" in alert for alert in report["geometry_alerts"])
 
+
+
+
+def test_web_cam_tool_diameter_defaults_to_18mm_and_diagnostics_are_collapsed():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    app = (root / "app.py").read_text(encoding="utf-8")
+
+    assert 'id="vDiameter" value="18"' in html
+    assert 'id="zDiameter" value="18"' in html
+    assert app.count("tool_diameter: float = Form(18.0)") == 3
+
+    assert '<details class="v-fabricability" id="vFabricability" hidden>' in html
+    assert '<summary class="v-fabricability-summary">' in html
+    assert 'id="vFabricability" open' not in html
+    assert 'id="vDepthLegend"' not in html
+    assert 'v-depth-legend' not in html
