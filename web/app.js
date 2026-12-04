@@ -644,7 +644,7 @@
     trajectory2dPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(trajectory2dPointers.size===2){
       const [a,b]=[...trajectory2dPointers.values()];
-      trajectory2dPinch={distance:Math.max(1,pointerDistance(a,b))};
+      trajectory2dPinch={distance:Math.max(1,pointerDistance(a,b)),midpoint:pointerMidpoint(a,b)};
     }else{
       trajectory2dCanvas.dataset.panX=String(e.clientX);trajectory2dCanvas.dataset.panY=String(e.clientY);
     }
@@ -654,8 +654,13 @@
     trajectory2dPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(trajectory2dPointers.size>=2){
       const [a,b]=[...trajectory2dPointers.values()],distance=Math.max(1,pointerDistance(a,b)),mid=pointerMidpoint(a,b);
-      if(trajectory2dPinch)zoomTrajectory2D(state.trajectory2d.zoom*distance/trajectory2dPinch.distance,mid.x,mid.y);
-      trajectory2dPinch={distance};
+      if(trajectory2dPinch){
+        const dpr=Math.min(2,window.devicePixelRatio||1);
+        state.trajectory2d.panX+=(mid.x-trajectory2dPinch.midpoint.x)*dpr;
+        state.trajectory2d.panY+=(mid.y-trajectory2dPinch.midpoint.y)*dpr;
+        zoomTrajectory2D(state.trajectory2d.zoom*distance/trajectory2dPinch.distance,mid.x,mid.y);
+      }
+      trajectory2dPinch={distance,midpoint:mid};
       return;
     }
     const dx=e.clientX-Number(trajectory2dCanvas.dataset.panX||e.clientX);
