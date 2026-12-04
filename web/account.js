@@ -34,18 +34,24 @@
   }
   function setSignedIn(user) {
     me = user;
+    const guest = user.role === 'guest';
     $('authGate').hidden = true; $('appShell').hidden = false;
-    $('accountName').textContent = `${user.name} · ${user.role === 'teacher' ? 'PROFESOR' : 'ALUMNO'}`;
-    $('accountName').title = user.email;
-    $('dashboardRole').textContent = user.is_admin ? 'ADMINISTRADOR' : user.role === 'teacher' ? 'PROFESOR' : 'ALUMNO';
-    $('dashboardWelcome').textContent = `${user.name} · ${user.email}`;
-    $('createClassForm').hidden = user.role !== 'teacher';
-    $('adminSection').hidden = !user.is_admin;
-    $('joinClassForm').hidden = user.role !== 'student';
-    $('classSectionTitle').textContent = user.role === 'teacher' ? 'Mis clases' : 'Mis clases';
+    $('accountName').textContent = guest ? 'INVITADO · MODO PRUEBA' : `${user.name} · ${user.role === 'teacher' ? 'PROFESOR' : 'ALUMNO'}`;
+    $('accountName').title = guest ? 'Sesión temporal de invitado' : user.email;
+    $('dashboardOpen').hidden = guest;
+    $('saveProjectTop').hidden = guest;
+    $('signOutBtn').textContent = guest ? 'Salir del modo invitado' : 'Salir';
+    $('dashboardRole').textContent = user.is_admin ? 'ADMINISTRADOR' : guest ? 'INVITADO' : user.role === 'teacher' ? 'PROFESOR' : 'ALUMNO';
+    $('dashboardWelcome').textContent = guest ? 'Modo de prueba temporal. No necesitas crear una cuenta.' : `${user.name} · ${user.email}`;
+    $('createClassForm').hidden = guest || user.role !== 'teacher';
+    $('adminSection').hidden = guest || !user.is_admin;
+    $('joinClassForm').hidden = guest || user.role !== 'student';
+    $('classSectionTitle').textContent = 'Mis clases';
     $('exerciseSectionTitle').textContent = user.role === 'teacher' ? 'Actividades creadas' : 'Actividades asignadas';
     $('dashboardOverlay').hidden = true;
-    $('authGate').hidden = true;
+    const passwordSection = $('changePasswordForm')?.closest('.password-section');
+    if (passwordSection) passwordSection.hidden = guest;
+    if (guest) return;
     loadDashboard().catch(err => dashboardMessage(err.message));
   }
   function dashboardMessage(message) { $('dashboardFeedback').textContent = message; }
@@ -162,6 +168,12 @@
     $('showLogin').addEventListener('click',()=>setAuthTab('login'));
     $('showRegister').addEventListener('click',()=>setAuthTab('register'));
     $('registerRole').addEventListener('change',updateRegisterRole);
+    $('guestBtn').addEventListener('click',async()=>{
+      $('authError').hidden=true;$('guestBtn').disabled=true;
+      try{const result=await req('/api/auth/guest',{method:'POST'});setSignedIn(result.user);}
+      catch(err){authError(err.message);}
+      finally{$('guestBtn').disabled=false;}
+    });
     $('loginForm').addEventListener('submit',async e=>{e.preventDefault();$('authError').hidden=true;$('loginSubmit').disabled=true;try{const result=await req('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:$('loginEmail').value,password:$('loginPassword').value})});setSignedIn(result.user);}catch(err){authError(err.message);}finally{$('loginSubmit').disabled=false;}});
     $('setupForm').addEventListener('submit',async e=>{e.preventDefault();$('authError').hidden=true;$('setupSubmit').disabled=true;try{const result=await req('/api/auth/setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('setupName').value,email:$('setupEmail').value,password:$('setupPassword').value})});setSignedIn(result.user);}catch(err){authError(err.message);}finally{$('setupSubmit').disabled=false;}});
     $('registerForm').addEventListener('submit',async e=>{e.preventDefault();$('authError').hidden=true;if($('registerPassword').value!==$('registerPasswordConfirm').value){authError('Las contraseñas no coinciden.');return;}$('registerSubmit').disabled=true;try{const result=await req('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('registerName').value,email:$('registerEmail').value,password:$('registerPassword').value,class_code:$('registerClassCode').value||null,teacher_code:$('registerTeacherCode').value||null,role:$('registerRole').value})});setSignedIn(result.user);}catch(err){authError(err.message);}finally{$('registerSubmit').disabled=false;}});
