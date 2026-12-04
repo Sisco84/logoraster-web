@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import json
+import io
 import os
 import re
 import secrets
@@ -20,6 +21,7 @@ from sqlalchemy import (Boolean, DateTime, ForeignKey, Integer, LargeBinary, Str
                         UniqueConstraint, create_engine, select, func, update, inspect, text)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
 from sqlalchemy.exc import IntegrityError
+from PIL import Image, UnidentifiedImageError
 
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("LOGORASTER_DATA_DIR", ROOT / "data")).resolve()
@@ -521,6 +523,20 @@ def _decode_project_image(encoded: str | None, mime_type: str | None) -> tuple[b
     signature_check = _PROJECT_IMAGE_SIGNATURES.get(mime)
     if signature_check is None or not signature_check(raw):
         raise HTTPException(415, "Formato de imagen no admitido para guardar proyectos. Usa PNG, JPEG, WEBP, BMP o TIFF.")
+    try:
+        with Image.open(io.BytesIO(raw)) as image:
+            if image.width < 1 or image.height < 1 or image.width * image.height > 64_000_000:
+                raise HTTPException(413, "La imagen del proyecto supera el límite de 64 megapíxeles.")
+            detected_format = (image.format or "").upper()
+            expected_format = {"image/png":"PNG", "image/jpeg":"JPEG", "image/webp":"WEBP",
+                               "image/bmp":"BMP", "image/tiff":"TIFF"}[mime]
+            if detected_format != expected_format:
+                raise HTTPException(415, "El tipo MIME de la imagen no coincide con su contenido.")
+            image.verify()
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, OSError, ValueError):
+        raise HTTPException(415, "El archivo de imagen está dañado o no se puede validar.")
     return raw, mime
 
 
