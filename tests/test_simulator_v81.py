@@ -75,7 +75,7 @@ def test_parser_approximates_g17_ij_arcs_clockwise_and_counterclockwise():
             "G21 G90 G17\\nG0 X10 Y0 Z5\\n" + block
         )
         arc_moves = [move for move in program.moves if move.source_motion == source_motion]
-        assert len(arc_moves) > 10
+        assert len(arc_moves) > 10, program.warnings
         assert all(move.code == 1 for move in arc_moves)
         assert arc_moves[0].start == pytest.approx((10.0, 0.0, 5.0))
         assert arc_moves[-1].end == pytest.approx((0.0, 10.0 if source_motion == 3 else -10.0, 5.0))
@@ -92,7 +92,7 @@ def test_parser_supports_r_arcs_minor_and_major_solutions():
         arc_moves = [move for move in program.moves if move.source_motion == 3]
         paths.append(sum(move.length for move in arc_moves))
         assert arc_moves[-1].end == pytest.approx((0.0, 10.0, 5.0))
-        assert paths[-1] == pytest.approx(10.0 * expected_angle, rel=5e-4)
+        assert paths[-1] == pytest.approx(10.0 * expected_angle, rel=5e-4), program.warnings
     assert paths[1] > paths[0] * 2.9
 
 
@@ -107,7 +107,7 @@ def test_parser_supports_incremental_and_absolute_arc_centres():
     )
     for program in (incremental, absolute):
         arc_moves = [move for move in program.moves if move.source_motion == 3]
-        assert len(arc_moves) > 10
+        assert len(arc_moves) > 10, program.warnings
         assert arc_moves[-1].end == pytest.approx((0.0, 10.0, 5.0))
         assert sum(move.length for move in arc_moves) == pytest.approx(10.0 * np.pi / 2.0, rel=5e-4)
 
@@ -117,7 +117,7 @@ def test_parser_supports_full_circle_and_helical_arc_interpolation():
         "G21 G90 G17\\nG0 X10 Y0 Z5\\nG3 I-10 J0 F600"
     )
     full = [move for move in full_circle.moves if move.source_motion == 3]
-    assert len(full) > 60
+    assert len(full) > 60, full_circle.warnings
     assert full[-1].end == pytest.approx((10.0, 0.0, 5.0))
     assert sum(move.length for move in full) == pytest.approx(20.0 * np.pi, rel=5e-4)
 
