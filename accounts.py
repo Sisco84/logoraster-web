@@ -1,21 +1,23 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
+import json
 import os
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 from uuid import uuid4
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import (Boolean, DateTime, ForeignKey, Integer, String, Text,
-                        UniqueConstraint, create_engine, select, func, update)
+from sqlalchemy import (Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text,
+                        UniqueConstraint, create_engine, select, func, update, inspect, text)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
 from sqlalchemy.exc import IntegrityError
 
@@ -107,6 +109,11 @@ class Project(Base):
     mode: Mapped[str] = mapped_column(String(20), default="nc")
     filename: Mapped[str] = mapped_column(String(255), default="programa.nc")
     content: Mapped[str] = mapped_column(Text)
+    snapshot_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_image: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
+    source_image_mime_type: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    source_image_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    source_image_sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -183,6 +190,11 @@ class ProjectPayload(BaseModel):
     mode: str = Field(default="nc", pattern="^(vcarve|zdepth|nc)$")
     filename: str = Field(default="programa.nc", max_length=255)
     content: str = Field(min_length=1, max_length=15_000_000)
+    project_id: str | None = Field(default=None, max_length=36)
+    snapshot: dict[str, Any] | None = None
+    source_image_base64: str | None = Field(default=None, max_length=16_777_216)
+    source_image_mime_type: str | None = Field(default=None, max_length=80)
+    source_image_name: str | None = Field(default=None, max_length=255)
 
 
 class ClassroomPayload(BaseModel):
@@ -217,8 +229,40 @@ def get_db():
         db.close()
 
 
+def migrate_schema() -> None:
+    """Apply idempotent, additive schema migrations for existing classroom databases."""
+    with engine.begin() as conn:
+        conn.execute(text(
+            "CREATE TABLE IF NOT EXISTS schema_migrations ("
+            "version VARCHAR(64) PRIMARY KEY, "
+            "applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+        ))
+        applied = conn.execute(
+            text("SELECT version FROM schema_migrations WHERE version=:version"),
+            {"version": "001_project_snapshots"},
+        ).first()
+        if not applied:
+            existing = {column["name"] for column in inspect(conn).get_columns("projects")}
+            binary_type = str(LargeBinary().compile(dialect=conn.dialect))
+            columns = (
+                ("snapshot_json", "TEXT"),
+                ("source_image", binary_type),
+                ("source_image_mime_type", "VARCHAR(80)"),
+                ("source_image_name", "VARCHAR(255)"),
+                ("source_image_sha256", "VARCHAR(64)"),
+            )
+            for name, sql_type in columns:
+                if name not in existing:
+                    conn.execute(text(f'ALTER TABLE projects ADD COLUMN "{name}" {sql_type}'))
+            conn.execute(
+                text("INSERT INTO schema_migrations (version) VALUES (:version)"),
+                {"version": "001_project_snapshots"},
+            )
+
+
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)
+    migrate_schema()
     with SessionLocal() as db:
         db.query(UserSession).filter(UserSession.expires_at < utcnow()).delete(synchronize_session=False)
         email = os.getenv("BOOTSTRAP_TEACHER_EMAIL", "").strip().lower()
@@ -453,25 +497,86 @@ def me(user: User = Depends(current_user)):
     return {"ok": True, "user": user_public(user)}
 
 
+MAX_PROJECT_IMAGE_BYTES = 12 * 1024 * 1024
+MAX_ACCOUNT_IMAGE_BYTES = 100 * 1024 * 1024
+_PROJECT_IMAGE_SIGNATURES = {
+    "image/png": lambda data: data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+    "image/jpeg": lambda data: data.startswith(b"\\xff\\xd8\\xff"),
+    "image/webp": lambda data: data.startswith(b"RIFF") and data[8:12] == b"WEBP",
+    "image/bmp": lambda data: data.startswith(b"BM"),
+    "image/tiff": lambda data: data.startswith((b"II*\\x00", b"MM\\x00*")),
+}
+
+
+def _decode_project_image(encoded: str | None, mime_type: str | None) -> tuple[bytes | None, str | None]:
+    if not encoded:
+        return None, None
+    try:
+        raw = base64.b64decode(encoded, validate=True)
+    except (ValueError, TypeError):
+        raise HTTPException(400, "La imagen del proyecto no contiene datos base64 válidos.")
+    if not raw or len(raw) > MAX_PROJECT_IMAGE_BYTES:
+        raise HTTPException(413, "La imagen del proyecto debe ocupar como máximo 12 MB. Reduce su tamaño y vuelve a guardarlo.")
+    mime = (mime_type or "").strip().lower()
+    signature_check = _PROJECT_IMAGE_SIGNATURES.get(mime)
+    if signature_check is None or not signature_check(raw):
+        raise HTTPException(415, "Formato de imagen no admitido para guardar proyectos. Usa PNG, JPEG, WEBP, BMP o TIFF.")
+    return raw, mime
+
+
 @router.get("/projects")
 def list_projects(user: User = Depends(current_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(Project).where(Project.owner_id == user.id).order_by(Project.updated_at.desc()).limit(200)).all()
     return {"projects": [{"id": p.id, "title": p.title, "mode": p.mode, "filename": p.filename,
+                           "has_snapshot": bool(p.snapshot_json), "has_source_image": p.source_image is not None,
                            "updated_at": p.updated_at.isoformat()} for p in rows]}
 
 
 @router.post("/projects")
 def save_project(payload: ProjectPayload, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    p = db.get(Project, payload.project_id) if payload.project_id else None
+    if payload.project_id and (not p or p.owner_id != user.id):
+        raise HTTPException(404, "Proyecto no encontrado.")
+    image_bytes, image_mime = _decode_project_image(payload.source_image_base64, payload.source_image_mime_type)
+    snapshot_json = json.dumps(payload.snapshot or {}, ensure_ascii=False, separators=(",", ":"))
+    if len(snapshot_json.encode("utf-8")) > 1_000_000:
+        raise HTTPException(413, "Los parámetros guardados del proyecto superan el límite de 1 MB.")
+
     count = db.scalar(select(func.count(Project.id)).where(Project.owner_id == user.id)) or 0
-    stored_chars = db.scalar(select(func.coalesce(func.sum(func.length(Project.content)), 0)).where(Project.owner_id == user.id)) or 0
-    if count >= 200:
+    if p is None and count >= 200:
         raise HTTPException(413, "Has alcanzado el límite de 200 proyectos guardados. Borra alguno antes de añadir más.")
-    if stored_chars + len(payload.content) > 100_000_000:
+    stored_chars = db.scalar(select(func.coalesce(func.sum(func.length(Project.content)), 0)).where(Project.owner_id == user.id)) or 0
+    previous_chars = len(p.content or "") if p else 0
+    if stored_chars - previous_chars + len(payload.content) > 100_000_000:
         raise HTTPException(413, "El espacio de proyectos de esta cuenta está lleno (100 MB de texto NC).")
-    p = Project(owner_id=user.id, title=payload.title.strip(), mode=payload.mode,
-                filename=Path(payload.filename.replace("\\", "/")).name[:255], content=payload.content)
-    db.add(p); db.commit()
-    return {"ok": True, "project": {"id": p.id, "title": p.title, "mode": p.mode, "filename": p.filename}}
+
+    if image_bytes is not None:
+        stored_image_bytes = db.scalar(select(func.coalesce(func.sum(func.length(Project.source_image)), 0)).where(Project.owner_id == user.id)) or 0
+        previous_image_bytes = len(p.source_image or b"") if p else 0
+        if stored_image_bytes - previous_image_bytes + len(image_bytes) > MAX_ACCOUNT_IMAGE_BYTES:
+            raise HTTPException(413, "El espacio de imágenes de esta cuenta está lleno (100 MB). Borra proyectos antiguos antes de continuar.")
+
+    if p is None:
+        p = Project(owner_id=user.id, title=payload.title.strip(), mode=payload.mode,
+                    filename=Path(payload.filename.replace("\\", "/")).name[:255], content=payload.content)
+        db.add(p)
+    else:
+        p.title = payload.title.strip()
+        p.mode = payload.mode
+        p.filename = Path(payload.filename.replace("\\", "/")).name[:255]
+        p.content = payload.content
+        p.updated_at = utcnow()
+
+    p.snapshot_json = snapshot_json
+    if image_bytes is not None:
+        p.source_image = image_bytes
+        p.source_image_mime_type = image_mime
+        p.source_image_name = Path((payload.source_image_name or payload.filename).replace("\\", "/")).name[:255]
+        p.source_image_sha256 = hashlib.sha256(image_bytes).hexdigest()
+    db.commit()
+    return {"ok": True, "project": {"id": p.id, "title": p.title, "mode": p.mode, "filename": p.filename,
+                                    "has_snapshot": bool(p.snapshot_json), "has_source_image": p.source_image is not None,
+                                    "source_image_sha256": p.source_image_sha256}}
 
 
 @router.get("/projects/{project_id}")
@@ -479,7 +584,15 @@ def get_project(project_id: str, user: User = Depends(current_user), db: Session
     p = db.get(Project, project_id)
     if not p or p.owner_id != user.id:
         raise HTTPException(404, "Proyecto no encontrado.")
-    return {"id": p.id, "title": p.title, "mode": p.mode, "filename": p.filename, "content": p.content}
+    try:
+        snapshot = json.loads(p.snapshot_json) if p.snapshot_json else {}
+    except (ValueError, TypeError):
+        snapshot = {}
+    return {"id": p.id, "title": p.title, "mode": p.mode, "filename": p.filename, "content": p.content,
+            "snapshot": snapshot,
+            "source_image_base64": base64.b64encode(p.source_image).decode("ascii") if p.source_image is not None else None,
+            "source_image_mime_type": p.source_image_mime_type,
+            "source_image_name": p.source_image_name, "source_image_sha256": p.source_image_sha256}
 
 
 @router.delete("/projects/{project_id}")
