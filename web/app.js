@@ -227,7 +227,8 @@
   function syncEditorScroll(){const t=$('ncCode'),p=$('ncHighlight'),g=$('ncGutter');p.scrollTop=t.scrollTop;p.scrollLeft=t.scrollLeft;g.scrollTop=t.scrollTop;if(state.editorFastMode)renderVirtualEditor(false);updateExecutionMarker();}
   function setDirty(dirty){state.dirty=dirty;$('ncDirty').textContent=dirty?'● Sin guardar':'Guardado';$('ncDirty').style.color=dirty?'#e7bb72':'#6e879c';}
   function openNcText(text,name,parsedResult=null,dirty=false){
-    stopPlayback();state.ncText=text;state.ncName=name||'programa.nc';state.lastMode='nc';state.currentMove=0;state.currentSourceLine=0;state.analysis=null;
+    stopPlayback();state.currentProjectId=null;state.currentProjectTitle='';
+    state.ncText=text;state.ncName=name||'programa.nc';state.lastMode='nc';state.currentMove=0;state.currentSourceLine=0;state.analysis=null;
     $('ncCode').value=text;$('ncFilename').textContent=state.ncName;$('ncSimName').textContent=state.ncName;
     $('ncStock').disabled=false;$('ncValidate').disabled=false;$('ncDownload').disabled=false;
     setDirty(dirty);refreshEditorDecorations();
@@ -499,6 +500,7 @@
     getCurrentFilename:()=>state.ncName||'programa.nc',
     getCurrentMode:()=>state.lastMode||'nc',
     getCurrentProjectId:()=>state.currentProjectId,
+    getCurrentProjectTitle:()=>state.currentProjectTitle,
     exportProject,
     loadProject,
     projectSaved:(project)=>{state.currentProjectId=project.id;state.currentProjectTitle=project.title||state.currentProjectTitle;setDirty(false);},
