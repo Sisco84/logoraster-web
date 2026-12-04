@@ -624,7 +624,8 @@
     renderPlaybackFrame();
   }
   function renderPlaybackFrame(){
-    const frame=getPlaybackFrame();if(!frame)return;
+    const frame=getPlaybackFrame();
+    if(!frame){if(state.trajectoryView==='3d')drawTrajectory3D(null);else drawTrajectory(null);return;}
     if(state.trajectoryView==='3d')drawTrajectory3D(frame);else drawTrajectory(frame);
     if(window.Stock3D&&state.simTab==='stock')window.Stock3D.updateTool(frame.position);
   }
