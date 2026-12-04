@@ -1,8 +1,9 @@
 """Didactic NC analysis: modal state, per-line explanations and diagnostics.
 
 This module deliberately does not pretend to be a complete CNC interpreter.
-It describes the common ISO/GRBL subset supported by LogoRaster's simulator
-and flags arcs, canned cycles and controller-specific blocks explicitly.
+It describes the common ISO/GRBL subset supported by LogoRaster's simulator,
+including sampled G17 XY arcs, and flags unsupported planes, canned cycles
+and controller-specific blocks explicitly.
 """
 from __future__ import annotations
 
@@ -16,8 +17,8 @@ _COMMENT_PARENS_RE = re.compile(r"\([^)]*\)")
 G_DESCRIPTIONS = {
     0: "Movimiento rápido (G0): posicionamiento sin avance programado; no debe cortar material.",
     1: "Interpolación lineal (G1): movimiento controlado por el avance F activo.",
-    2: "Interpolación circular horaria (G2). La geometría del arco no está simulada todavía.",
-    3: "Interpolación circular antihoraria (G3). La geometría del arco no está simulada todavía.",
+    2: "Interpolación circular horaria (G2). En G17 con I/J o R, la simulación aproxima el arco con segmentos lineales; el NC original no se modifica.",
+    3: "Interpolación circular antihoraria (G3). En G17 con I/J o R, la simulación aproxima el arco con segmentos lineales; el NC original no se modifica.",
     17: "Selecciona el plano XY.", 18: "Selecciona el plano XZ.", 19: "Selecciona el plano YZ.",
     20: "Programa las dimensiones en pulgadas.", 21: "Programa las dimensiones en milímetros.",
     40: "Cancela la compensación de radio de herramienta.",
