@@ -1,0 +1,22 @@
+from pathlib import Path
+
+
+def test_stock_3d_quality_presets_and_effective_resolution_feedback():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    backend = Path("app.py").read_text(encoding="utf-8")
+    engine = Path("engine/gcode_simulator.py").read_text(encoding="utf-8")
+
+    assert 'id="ncGridPreset"' in html
+    assert 'value="1.2">Rápida' in html
+    assert 'value="0.8" selected>Equilibrada' in html
+    assert 'value="0.4">Detalle fino' in html
+    assert 'value="custom">Personalizada' in html
+    assert "gridPresets={'1.2':1.2,'0.8':.8,'0.4':.4}" in app
+    assert "effectiveStep=Number(s.grid_step||result.heightfield_frame?.step||requestedStep)" in app
+    assert 'id="ncGridResolutionNote"' in html
+    assert "límite de 150.000 celdas aumentó el paso solicitado" in app
+    assert '"grid_step": result.step' in backend
+    assert "grid_step=float(payload.grid_step), max_cells=150_000" in backend
+    assert "math.sqrt(width_nominal*height_nominal/int(max_cells))" in engine
+    assert "'ncGridPreset','ncGridStep','ncToolType'" in app
