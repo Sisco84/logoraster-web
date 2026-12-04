@@ -5,7 +5,7 @@
   if (!PlaybackCore) throw new Error('No se ha cargado el núcleo de reproducción de LogoRaster.');
   const state = {
     mode: 'vcarve', lastMode: 'nc', vImage: null, zImage: null, vAspect: 1, zAspect: 1,
-    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vCamera: {zoom:1,panX:0,panY:0,pointer:null}, ncText: '', ncName: '', moves: [],
+    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vCamera: {zoom:1,panX:0,panY:0,pointer:null}, ncText: '', ncName: '', moves: [],
     currentMove: 0, selectedLine: 1, playing: false, timer: null, lastTick: 0,
     moveElapsed: 0, hasPlaybackTime: false, followScrollFrame: null, followScrollTarget: null,
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
@@ -137,17 +137,43 @@
     wrap.style.transform='translate('+state.vCamera.panX+'px,'+state.vCamera.panY+'px) scale('+state.vCamera.zoom+')';
   }
   function resetVView(){state.vCamera.zoom=1;state.vCamera.panX=0;state.vCamera.panY=0;renderVWorkpiece();}
+  function updateVDepthHover(event){
+    const readout=$('vDepthReadout'),wrap=$('vWorkpieceViewport'),crop=state.vDepthCrop;
+    if(state.vPreviewMode!=='depth'||!state.vDepthReady||!state.vDepthGray||!crop||!wrap||wrap.hidden){
+      readout.hidden=true;return;
+    }
+    const rect=wrap.getBoundingClientRect();
+    if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom){
+      readout.hidden=true;return;
+    }
+    const px=Math.max(0,Math.min(crop.width-1,Math.floor((event.clientX-rect.left)/Math.max(1,rect.width)*crop.width)));
+    const py=Math.max(0,Math.min(crop.height-1,Math.floor((event.clientY-rect.top)/Math.max(1,rect.height)*crop.height)));
+    const sourceX=crop.x+px+0.5,sourceY=crop.y+py+0.5;
+    const width=Math.max(0.001,num('vWidth')),height=Math.max(0.001,num('vHeight'));
+    const x=-state.vOrigin[0]*width+(sourceX/crop.sourceWidth)*width;
+    const y=-state.vOrigin[1]*height+(1-sourceY/crop.sourceHeight)*height;
+    const gray=state.vDepthGray[py*crop.width+px];
+    const z=-state.vDepthMax*(1-gray/255);
+    $('vDepthReadout').textContent='X '+fmt(x,2)+' mm   Y '+fmt(y,2)+' mm   Z '+fmt(z,3)+' mm';
+    const stageRect=$('vStage').getBoundingClientRect();
+    readout.style.left=Math.max(8,Math.min($('vStage').clientWidth-250,event.clientX-stageRect.left+14))+'px';
+    readout.style.top=Math.max(52,Math.min($('vStage').clientHeight-42,event.clientY-stageRect.top+14))+'px';
+    readout.hidden=false;
+  }
   (function initVNavigation(){
     const stage=$('vStage');
     stage.addEventListener('pointerdown',e=>{
       if(!state.vImage||e.target.closest('.v-preview-switch')||e.target.closest('.v-depth-legend'))return;
-      state.vCamera.pointer={x:e.clientX,y:e.clientY};stage.setPointerCapture(e.pointerId);stage.classList.add('is-panning');
+      $('vDepthReadout').hidden=true;state.vCamera.pointer={x:e.clientX,y:e.clientY};stage.setPointerCapture(e.pointerId);stage.classList.add('is-panning');
     });
     stage.addEventListener('pointermove',e=>{
-      const p=state.vCamera.pointer;if(!p)return;
+      const p=state.vCamera.pointer;
+      if(!p){updateVDepthHover(e);return;}
+      $('vDepthReadout').hidden=true;
       state.vCamera.panX+=e.clientX-p.x;state.vCamera.panY+=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
       renderVWorkpiece();
     });
+    stage.addEventListener('pointerleave',()=>{$('vDepthReadout').hidden=true;});
     const stop=()=>{state.vCamera.pointer=null;stage.classList.remove('is-panning');};
     stage.addEventListener('pointerup',stop);stage.addEventListener('pointercancel',stop);stage.addEventListener('lostpointercapture',stop);
     stage.addEventListener('wheel',e=>{
@@ -195,28 +221,49 @@
       if(token!==null&&token!==state.vPreviewToken)return;
       const source=document.createElement('canvas');source.width=image.naturalWidth;source.height=image.naturalHeight;
       const sourceCtx=source.getContext('2d',{willReadFrequently:true});sourceCtx.drawImage(image,0,0);
-      const pixels=sourceCtx.getImageData(0,0,source.width,source.height).data;
-      let minX=source.width,minY=source.height,maxX=-1,maxY=-1;
+      const imageData=sourceCtx.getImageData(0,0,source.width,source.height),pixels=imageData.data;
+      let minX=source.width,minY=source.height,maxX=-1,maxY=-1,minGray=255;
       for(let y=0;y<source.height;y++)for(let x=0;x<source.width;x++){
         const k=(y*source.width+x)*4;
-        if(pixels[k]<255||pixels[k+1]<255||pixels[k+2]<255){if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;}
+        const gray=Math.round((pixels[k]+pixels[k+1]+pixels[k+2])/3);
+        if(gray<255){
+          if(x<minX)minX=x;if(x>maxX)maxX=x;if(y<minY)minY=y;if(y>maxY)maxY=y;
+          if(gray<minGray)minGray=gray;
+        }
       }
       if(maxX<minX||maxY<minY){minX=0;minY=0;maxX=source.width-1;maxY=source.height-1;}
+      // Normaliza el rango REAL mecanizado: Z máxima/superficie = blanco y
+      // Z mínima (punto más profundo del mapa) = negro, con escala lineal.
+      if(minGray<255){
+        const range=255-minGray;
+        for(let i=0;i<pixels.length;i+=4){
+          const gray=Math.round((pixels[i]+pixels[i+1]+pixels[i+2])/3);
+          const normalized=gray>=255?255:Math.round(255*(gray-minGray)/range);
+          pixels[i]=pixels[i+1]=pixels[i+2]=normalized;
+        }
+        sourceCtx.putImageData(imageData,0,0);
+      }
       const crop={x:minX,y:minY,width:maxX-minX+1,height:maxY-minY+1,sourceWidth:source.width,sourceHeight:source.height};
       state.vDepthCrop=crop;
-      const canvas=$('vDepthCanvas'),ctx=canvas.getContext('2d');
+      const canvas=$('vDepthCanvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
       canvas.width=crop.width;canvas.height=crop.height;
       ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(source,minX,minY,crop.width,crop.height,0,0,crop.width,crop.height);
+      const croppedPixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+      state.vDepthGray=new Uint8Array(canvas.width*canvas.height);
+      for(let i=0,j=0;i<croppedPixels.length;i+=4,j++)state.vDepthGray[j]=croppedPixels[i];
+      const effective=Number(info.effective_max_depth)||0;
+      state.vDepthMax=Number(info.deepest_depth)>0?Number(info.deepest_depth):effective*(1-minGray/255);
       state.vDepthReady=true;
       $('vDepthCanvas').hidden=state.vPreviewMode!=='depth';
       $('vDepthLegend').hidden=state.vPreviewMode!=='depth';
+      $('vDepthReadout').hidden=true;
       renderVWorkpiece();
       if(info.tool){
         const t=info.tool;
         const resolution=info.resolution?(' · '+info.resolution[0]+'×'+info.resolution[1]):'';
-        $('vDepthStatus').textContent='V '+fmt(t.angle,0)+'° · punta Ø'+fmt(t.tip_diameter,2)+' · máximo Z '+fmt(info.effective_max_depth,3)+' mm'+resolution;
+        $('vDepthStatus').textContent='V '+fmt(t.angle,0)+'° · punta Ø'+fmt(t.tip_diameter,2)+' · Z mín. '+fmt(-state.vDepthMax,3)+' mm'+resolution;
       }else{
-        $('vDepthStatus').textContent='Mapa calculado con el campo de distancias de la V-bit.';
+        $('vDepthStatus').textContent='Mapa geométrico: blanco = Z máxima · negro = Z mínima.';
       }
     };
     image.onerror=()=>{
