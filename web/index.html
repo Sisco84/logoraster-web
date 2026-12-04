@@ -151,7 +151,10 @@
               </div>
               <div class="trajectory-3d-tools" id="trajectory3dTools" hidden>
                 <span>Arrastrar: orbitar · pinza: zoom</span>
-                <button class="btn small secondary" id="trajectory3dReset" type="button">Restablecer vista</button>
+                <button class="trajectory-zoom-btn" id="trajectory3dZoomOut" type="button" aria-label="Alejar 3D">−</button>
+                <button class="trajectory-zoom-btn" id="trajectory3dZoomIn" type="button" aria-label="Acercar 3D">+</button>
+                <span id="trajectory3dZoomLabel">100 %</span>
+                <button class="btn small secondary" id="trajectory3dReset" type="button">Restablecer</button>
               </div>
             </div>
             <details class="nc-config" id="ncConfig">
