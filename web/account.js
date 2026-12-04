@@ -67,7 +67,7 @@
     if (!rows.length) { host.innerHTML = '<p class="muted">Aún no has guardado proyectos. Desde NC Studio utiliza «Guardar proyecto».</p>'; return; }
     host.innerHTML = rows.map(p => `<div class="dash-item"><div class="dash-item-main"><strong>${escapeHtml(p.title)}</strong><small>${escapeHtml(p.mode.toUpperCase())} · ${escapeHtml(p.filename)} · ${new Date(p.updated_at).toLocaleString('es-ES')}</small></div><div class="dash-item-actions"><button class="btn primary small" data-project-open="${escapeHtml(p.id)}">Abrir</button><button class="btn secondary small" data-project-delete="${escapeHtml(p.id)}">Borrar</button></div></div>`).join('');
     host.querySelectorAll('[data-project-open]').forEach(btn => btn.addEventListener('click', async () => {
-      try { const p = await req(`/api/projects/${btn.dataset.projectOpen}`); window.LogoRasterApp?.loadNc(p.content, p.filename); $('dashboardOverlay').hidden = true; }
+      try { const p = await req(`/api/projects/${btn.dataset.projectOpen}`); await window.LogoRasterApp?.loadProject(p); $('dashboardOverlay').hidden = true; }
       catch (e) { dashboardMessage(e.message); }
     }));
     host.querySelectorAll('[data-project-delete]').forEach(btn => btn.addEventListener('click', async () => {
@@ -134,13 +134,22 @@
     $('dashboardOverlay').addEventListener('click', e => { if(e.target === $('dashboardOverlay')) $('dashboardOverlay').hidden = true; });
     $('signOutBtn').addEventListener('click', async () => { try { await req('/api/auth/logout',{method:'POST'}); location.reload(); } catch(e) { dashboardMessage(e.message); } });
     $('saveProjectTop').addEventListener('click', async () => {
-      const content = window.LogoRasterApp?.getCurrentNc() || '';
-      if (!content.trim()) { dashboardMessage('Primero genera o abre un programa NC.'); $('dashboardOverlay').hidden = false; return; }
       const suggested = (window.LogoRasterApp?.getCurrentFilename() || 'programa.nc').replace(/\.nc$/i,'');
-      const title = prompt('Nombre del proyecto:', suggested);
+      const title = prompt('Nombre del proyecto:', window.LogoRasterApp?.getCurrentProjectTitle?.() || suggested);
       if (!title) return;
-      try { await req('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,mode:window.LogoRasterApp?.getCurrentMode()||'nc',filename:window.LogoRasterApp?.getCurrentFilename()||'programa.nc',content})}); dashboardMessage('Proyecto guardado en tu cuenta.'); await loadDashboard(); }
-      catch(e) { dashboardMessage(e.message); $('dashboardOverlay').hidden = false; }
+      const button=$('saveProjectTop');button.disabled=true;
+      try {
+        const payload=await window.LogoRasterApp?.exportProject();
+        if(!payload)throw new Error('No se pudo preparar el proyecto para guardarlo.');
+        payload.title=title.trim();
+        const result=await req('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+        window.LogoRasterApp?.projectSaved(result.project);
+        dashboardMessage(result.project.has_source_image
+          ? 'Proyecto completo guardado: imagen original, parámetros CAM y programa NC.'
+          : 'Proyecto guardado: parámetros CAM y programa NC.');
+        await loadDashboard();
+      } catch(e) { dashboardMessage(e.message); $('dashboardOverlay').hidden = false; }
+      finally {button.disabled=false;}
     });
     $('createClassForm').addEventListener('submit', async e => { e.preventDefault(); try { const result=await req('/api/classrooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('className').value})}); $('className').value=''; await loadDashboard(); dashboardMessage(`Clase creada. Comparte este código con tus alumnos: ${result.classroom.join_code}`); } catch(err){dashboardMessage(err.message);} });
     $('createTeacherInvite').addEventListener('click',showTeacherInvite);
