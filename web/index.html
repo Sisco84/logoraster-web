@@ -12,7 +12,7 @@
     <header class="top-header">
       <div class="brand-lockup">
         <div class="brand-mark">◇</div>
-        <div><div class="brand-name">LOGORASTER</div><div class="brand-sub">AETHER · WEB V2.0</div></div>
+        <div><div class="brand-name">LOGORASTER</div><div class="brand-sub">AETHER · WEB 3.0</div></div>
       </div>
       <div class="header-center"><span class="step done">01 <b>PREPARAR</b></span><i></i><span class="step active">02 <b>CALCULAR</b></span><i></i><span class="step">03 <b>SIMULAR</b></span></div>
       <div class="header-right"><span class="server-state"><i></i> MOTOR WEB</span><span class="account-name" id="accountName">—</span><button class="btn ghost small" id="dashboardOpen">Aula</button><button class="btn ghost small" id="saveProjectTop">Guardar proyecto</button><button class="btn ghost small" id="signOutBtn">Salir</button><button class="btn ghost small" id="aboutBtn">Acerca de</button></div>
@@ -37,7 +37,8 @@
             <div class="panel-head"><div><span class="panel-kicker">01 / DISEÑO</span><h2>Área de trabajo</h2></div><div class="head-tags"><span class="live-dot"></span><span id="vCanvasInfo">Esperando imagen</span></div></div>
             <div class="image-stage" id="vStage">
               <div class="stage-empty" id="vEmpty"><div class="upload-symbol">↑</div><b>Importa una imagen para comenzar</b><span>PNG, JPG, WEBP · Máximo 25 MB</span><label class="btn secondary">Seleccionar imagen<input type="file" accept="image/*" id="vImageAlt"></label></div>
-              <img id="vPreviewImage" alt="Previsualización de imagen" hidden />
+              <img id="vPreviewImage" alt="Imagen original" hidden />
+              <div class="cam-preview-grid" id="vCamPreviewGrid" hidden><section class="cam-preview-card"><header><b>DISEÑO · UMBRAL</b><span>Vista binaria ajustable</span></header><canvas id="vThresholdCanvas" aria-label="Vista del diseño según umbral"></canvas></section><section class="cam-preview-card"><header><b>PROFUNDIDAD Z · GRISES</b><span>Estimación tonal previa al cálculo CAM</span></header><canvas id="vDepthCanvas" aria-label="Mapa estimado de profundidad Z en escala de grises"></canvas><div class="depth-legend"><span>Sin mecanizar · Z0</span><span>Profundidad máxima</span></div></section></div>
               <div class="stage-overlay" id="vStageOverlay" hidden><span class="stage-dimension" id="vStageDimension">250 × 250 mm</span><span class="stage-origin" id="vStageOrigin">Origen: centro</span></div>
             </div>
             <div class="preview-footer"><div class="toggle-line"><label><input type="checkbox" id="vGrid" checked> Rejilla</label><label><input type="checkbox" id="vKeepRatio" checked> Mantener proporción</label><label><input type="checkbox" id="vCrop" checked> Recortar márgenes</label></div><div class="scale-label" id="vImageDimensions">—</div></div>
@@ -198,7 +199,8 @@
   </section>
 
   <div class="toast" id="toast" role="status"></div>
-  <div class="modal-backdrop" id="modalBackdrop" hidden><div class="modal panel"><div class="panel-head"><div><span class="panel-kicker">LOGORASTER WEB</span><h2>LogoRaster Web V1.1 · Aether</h2></div><button class="icon-btn" id="closeModal">×</button></div><p>Esta aplicación se ejecuta en tu ordenador. Los motores de cálculo proceden del código Python de LogoRaster V8.6. Los archivos no se envían a ningún servidor externo.</p><p class="muted">El simulador de material usa el modelo 2.5D de campo de alturas de V8.6. No sustituye una comprobación de fijaciones, colisiones o seguridad en máquina.</p><button class="btn primary" id="modalOk">Entendido</button></div></div>
+  <div class="calc-overlay" id="calcOverlay" hidden role="status" aria-live="polite"><div class="calc-card panel"><div class="calc-spinner"></div><h2 id="calcTitle">Calculando trayectorias CNC…</h2><p id="calcMessage">Procesando imagen y geometría de herramienta. Puedes seguir viendo el progreso aquí.</p><div class="calc-progress"><span></span></div><small>El tiempo depende de la resolución, el detalle y la estrategia seleccionada.</small></div></div>
+  <div class="modal-backdrop" id="modalBackdrop" hidden><div class="modal panel"><div class="panel-head"><div><span class="panel-kicker">LOGORASTER WEB</span><h2>LogoRaster Web 3.0 · Aether</h2></div><button class="icon-btn" id="closeModal">×</button></div><p>Esta aplicación se ejecuta en tu ordenador. Los motores de cálculo proceden del código Python de LogoRaster V8.6. Los archivos no se envían a ningún servidor externo.</p><p class="muted">El simulador de material usa el modelo 2.5D de campo de alturas de V8.6. No sustituye una comprobación de fijaciones, colisiones o seguridad en máquina.</p><button class="btn primary" id="modalOk">Entendido</button></div></div>
   <script src="/assets/stock3d.js"></script>
   <script src="/assets/account.js"></script>
   <script src="/assets/app.js"></script>
