@@ -204,7 +204,7 @@ def vcarve_preview(
     size_x_mm: float = Form(250.0), size_y_mm: float = Form(250.0),
     keep_ratio: bool = Form(True), threshold: int = Form(128), invert: bool = Form(False), crop: bool = Form(True),
     depth_mm: float = Form(1.0), step_mm: float = Form(0.6), tool_angle: float = Form(120.0),
-    tool_diameter: float = Form(3.175), tool_tip_diameter: float = Form(0.2), tool_cut_length: float = Form(12.0),
+    tool_diameter: float = Form(18.0), tool_tip_diameter: float = Form(0.2), tool_cut_length: float = Form(12.0),
     fx: float = Form(0.5), fy: float = Form(0.5),
     user: User = Depends(current_user),
 ):
