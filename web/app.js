@@ -8,7 +8,7 @@
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory',
     cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [],
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
-    undo: [], redo: [], skipInput: false,
+    undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '',
   };
   const originNames = [
     'Esquina superior izquierda','Centro superior','Esquina superior derecha',
@@ -89,14 +89,20 @@
   ['vWidth','vHeight','zWidth','zHeight'].forEach(id=>$(id).addEventListener('input',()=>updateFrameReadout(id[0])));
 
   function loadImage(prefix,file) {
-    if(!file)return;
-    const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
-    img.onload=()=>{
-      if(prefix==='v') {state.vImage=file;state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;updateFrameReadout('v');}
-      else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
-      img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
-    };
-    img.onerror=()=>toast('No se pudo abrir la imagen.',true); img.src=url;
+    if(!file)return Promise.resolve(false);
+    return new Promise(resolve=>{
+      const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
+      const previousUrl=img.dataset.objectUrl;
+      img.onload=()=>{
+        if(prefix==='v') {state.vImage=file;state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;updateFrameReadout('v');}
+        else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
+        img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
+        if(previousUrl)URL.revokeObjectURL(previousUrl);
+        resolve(true);
+      };
+      img.onerror=()=>{URL.revokeObjectURL(url);img.onload=null;img.onerror=null;toast('No se pudo abrir la imagen.',true);resolve(false);};
+      img.src=url;
+    });
   }
   $('vImage').addEventListener('change',e=>loadImage('v',e.target.files[0]));
   $('vImageAlt').addEventListener('change',e=>loadImage('v',e.target.files[0]));
@@ -415,11 +421,88 @@
   // Initial editor defaults and quick start sample.
   openNcText('', 'sin-programa.nc', {moves:[],metadata:{},warnings:[],line_count:0,stats:{moves:0}}, false);
   updateFrameReadout('v');updateFrameReadout('z');
+  const PROJECT_PARAM_IDS = [
+    'vWidth','vHeight','vKeepRatio','vThreshold','vInvert','vCrop','vGrid','vStep','vAngle','vDiameter','vTip','vCutLength','vDepth','vFeed','vPlunge','vRapid','vSpindle','vPlanner',
+    'zWidth','zHeight','zKeepRatio','zCrop','zInvert','zResolution','zStep','zDepth','zOffset','zGamma','zContrast','zToolType','zAngle','zDiameter','zTip','zCutLength','zFeed','zPlunge',
+    'ncGridStep','ncToolType','ncStockX','ncStockY','ncStockCX','ncStockCY','ncStockZ','ncToolD','ncToolA','ncToolTip','ncToolCut'
+  ];
+  function readProjectParams(){
+    const values={};
+    for(const id of PROJECT_PARAM_IDS){const el=$(id);if(!el)continue;values[id]=el.type==='checkbox'?el.checked:el.value;}
+    return values;
+  }
+  async function fileToBase64(file){
+    if(!file)return null;
+    if(file.size>12*1024*1024)throw new Error('La imagen original supera 12 MB. Reduce su tamaño antes de guardar el proyecto en la nube.');
+    const bytes=new Uint8Array(await file.arrayBuffer());let binary='';
+    for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));
+    return btoa(binary);
+  }
+  async function exportProject(){
+    const content=$('ncCode').value;
+    if(!content.trim())throw new Error('Genera o abre un programa NC antes de guardar el proyecto.');
+    const mode=state.lastMode||'nc';
+    const image=mode==='zdepth'?state.zImage:mode==='vcarve'?state.vImage:null;
+    const imageBase64=await fileToBase64(image);
+    const snapshot={
+      schema_version:1,mode,params:readProjectParams(),
+      origins:{v:state.vOrigin.slice(),z:state.zOrigin.slice()},
+      image_role:mode==='zdepth'?'heightmap':mode==='vcarve'?'design':'none',
+      metrics:state.lastNcResult?.metrics||null,
+      saved_at:new Date().toISOString()
+    };
+    return {project_id:state.currentProjectId||null,mode,filename:state.ncName||'programa.nc',
+      content,snapshot,source_image_base64:imageBase64,source_image_mime_type:image?.type||null,
+      source_image_name:image?.name||null};
+  }
+  async function loadProject(project){
+    if(!project||!project.content)throw new Error('El proyecto no contiene un programa NC.');
+    const snapshot=project.snapshot||{};
+    const params=snapshot.params||{};
+    for(const [id,value] of Object.entries(params)){
+      const el=$(id);if(!el)continue;
+      if(el.type==='checkbox')el.checked=!!value;else if(value!==undefined&&value!==null)el.value=String(value);
+    }
+    const origins=snapshot.origins||{};
+    for(const [prefix,key] of [['v','v'],['z','z']]){
+      const point=Array.isArray(origins[key])?origins[key]:[0.5,0.5];
+      const grid=$(prefix==='v'?'vOriginGrid':'zOriginGrid');
+      const index=originPoints.findIndex(p=>Math.abs(p[0]-Number(point[0]))<1e-6&&Math.abs(p[1]-Number(point[1]))<1e-6);
+      if(index>=0&&grid.children[index])grid.children[index].click();
+    }
+    updateZToolFields();updateNCToolFields();updateFrameReadout('v');updateFrameReadout('z');
+    if(project.source_image_base64){
+      const binary=atob(project.source_image_base64),bytes=new Uint8Array(binary.length);
+      for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      const mode=project.mode==='zdepth'?'z':'v';
+      const name=project.source_image_name||project.filename||'source-image';
+      const mime=project.source_image_mime_type||'application/octet-stream';
+      const restoredFile=new File([bytes],name,{type:mime});
+      const opened=await loadImage(mode,restoredFile);
+      if(!opened)throw new Error('No se pudo restaurar la imagen original del proyecto.');
+    }else if(project.mode==='vcarve'||project.mode==='zdepth'){
+      toast('Este proyecto no contiene una imagen original; se abrirá el NC y los parámetros guardados.');
+    }
+    if(snapshot.params?.vAngle){
+      document.querySelectorAll('#vAngles button').forEach(button=>button.classList.toggle('selected',Number(button.dataset.angle)===Number(snapshot.params.vAngle)));
+    }
+    openNcText(project.content,project.filename||'programa.nc',null,false);
+    state.lastOutput=project.content;state.lastMode=project.mode||'nc';
+    state.currentProjectId=project.id||null;state.currentProjectTitle=project.title||'';
+    setMode(state.lastMode);
+    state.currentProjectTitle=project.title||'';
+    toast('Proyecto CAM restaurado. Revisa herramienta, material y origen antes de mecanizar.');
+    return true;
+  }
   window.LogoRasterApp={
     getCurrentNc:()=>$('ncCode').value,
     getCurrentFilename:()=>state.ncName||'programa.nc',
     getCurrentMode:()=>state.lastMode||'nc',
-    loadNc:(text,name='programa.nc')=>{openNcText(text,name,null,false);setMode('nc');},
+    getCurrentProjectId:()=>state.currentProjectId,
+    exportProject,
+    loadProject,
+    projectSaved:(project)=>{state.currentProjectId=project.id;state.currentProjectTitle=project.title||state.currentProjectTitle;setDirty(false);},
+    loadNc:(text,name='programa.nc')=>{openNcText(text,name,null,false);state.currentProjectId=null;state.currentProjectTitle='';setMode('nc');},
     setMode:(mode)=>setMode(mode),
   };
   api('/api/health').then(()=>document.querySelector('.server-state').innerHTML='<i></i> SERVIDOR CONECTADO').catch(()=>document.querySelector('.server-state').innerHTML='<i style="background:#ff7c84"></i> MOTOR SIN CONEXIÓN');
