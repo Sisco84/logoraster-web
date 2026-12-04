@@ -12,5 +12,6 @@ def test_vcarve_threshold_is_a_live_slider_with_numeric_feedback():
     assert 'id="vThresholdValue" for="vThreshold">128</output>' in html
     assert "vThresholdValue').textContent=$('vThreshold').value" in app
     assert "scheduleVDepthPreview()" in app
+    assert "$('vThresholdValue').textContent=$('vThreshold').value" in app
     assert ".threshold-range::-webkit-slider-thumb" in css
     assert ".threshold-range::-moz-range-thumb" in css
