@@ -72,7 +72,7 @@ def test_parser_approximates_g17_ij_arcs_clockwise_and_counterclockwise():
     ]
     for block, source_motion, expected_length in cases:
         program = G.parse_gcode_text(
-            "G21 G90 G17\\nG0 X10 Y0 Z5\\n" + block
+            "G21 G90 G17\nG0 X10 Y0 Z5\n" + block
         )
         arc_moves = [move for move in program.moves if move.source_motion == source_motion]
         assert len(arc_moves) > 10, program.warnings
@@ -87,7 +87,7 @@ def test_parser_supports_r_arcs_minor_and_major_solutions():
     paths = []
     for radius_word, expected_angle in ((10.0, np.pi / 2.0), (-10.0, 3.0 * np.pi / 2.0)):
         program = G.parse_gcode_text(
-            f"G21 G90 G17\\nG0 X10 Y0 Z5\\nG3 X0 Y10 R{radius_word:g} F600"
+            f"G21 G90 G17\nG0 X10 Y0 Z5\nG3 X0 Y10 R{radius_word:g} F600"
         )
         arc_moves = [move for move in program.moves if move.source_motion == 3]
         paths.append(sum(move.length for move in arc_moves))
@@ -98,11 +98,11 @@ def test_parser_supports_r_arcs_minor_and_major_solutions():
 
 def test_parser_supports_incremental_and_absolute_arc_centres():
     incremental = G.parse_gcode_text(
-        "G21 G90 G17\\nG0 X10 Y0 Z5\\nG91 G91.1\\n"
+        "G21 G90 G17\nG0 X10 Y0 Z5\nG91 G91.1\n"
         "G3 X-10 Y10 I-10 J0 F600"
     )
     absolute = G.parse_gcode_text(
-        "G21 G90 G17 G90.1\\nG0 X10 Y0 Z5\\n"
+        "G21 G90 G17 G90.1\nG0 X10 Y0 Z5\n"
         "G3 X0 Y10 I0 J0 F600"
     )
     for program in (incremental, absolute):
@@ -114,7 +114,7 @@ def test_parser_supports_incremental_and_absolute_arc_centres():
 
 def test_parser_supports_full_circle_and_helical_arc_interpolation():
     full_circle = G.parse_gcode_text(
-        "G21 G90 G17\\nG0 X10 Y0 Z5\\nG3 I-10 J0 F600"
+        "G21 G90 G17\nG0 X10 Y0 Z5\nG3 I-10 J0 F600"
     )
     full = [move for move in full_circle.moves if move.source_motion == 3]
     assert len(full) > 60, full_circle.warnings
@@ -122,7 +122,7 @@ def test_parser_supports_full_circle_and_helical_arc_interpolation():
     assert sum(move.length for move in full) == pytest.approx(20.0 * np.pi, rel=5e-4)
 
     helix = G.parse_gcode_text(
-        "G21 G90 G17\\nG0 X10 Y0 Z5\\nG1 Z-0.8 F300\\n"
+        "G21 G90 G17\nG0 X10 Y0 Z5\nG1 Z-0.8 F300\n"
         "G3 X0 Y10 Z-1.8 I-10 J0 F600"
     )
     helical = [move for move in helix.moves if move.source_motion == 3]
@@ -134,14 +134,14 @@ def test_parser_supports_full_circle_and_helical_arc_interpolation():
 
 def test_parser_warns_and_retains_endpoint_for_invalid_or_non_xy_arcs():
     invalid = G.parse_gcode_text(
-        "G21 G90 G17\\nG0 X10 Y0 Z5\\nG2 X0 Y10 R1 F600\\nG1 X-5 Y10 F300"
+        "G21 G90 G17\nG0 X10 Y0 Z5\nG2 X0 Y10 R1 F600\nG1 X-5 Y10 F300"
     )
     assert any("cuerda" in warning for warning in invalid.warnings)
     assert invalid.moves[-1].start == pytest.approx((0.0, 10.0, 5.0))
     assert invalid.moves[-1].end == pytest.approx((-5.0, 10.0, 5.0))
 
     xz_arc = G.parse_gcode_text(
-        "G21 G90 G18\\nG0 X10 Y0 Z5\\nG2 X0 Z-1 I-10 K0 F600\\nG1 Y5 F300"
+        "G21 G90 G18\nG0 X10 Y0 Z5\nG2 X0 Z-1 I-10 K0 F600\nG1 Y5 F300"
     )
     assert any("G18" in warning for warning in xz_arc.warnings)
     assert xz_arc.moves[-1].start == pytest.approx((0.0, 0.0, -1.0))
@@ -150,8 +150,8 @@ def test_parser_warns_and_retains_endpoint_for_invalid_or_non_xy_arcs():
 
 def test_arc_segments_are_used_by_the_stock_removal_solver():
     program = G.parse_gcode_text(
-        "G21 G90 G17\\nG0 X10 Y0 Z5\\nG1 Z-0.8 F300\\n"
-        "G3 X0 Y10 I-10 J0 F100\\nG0 Z5"
+        "G21 G90 G17\nG0 X10 Y0 Z5\nG1 Z-0.8 F300\n"
+        "G3 X0 Y10 I-10 J0 F100\nG0 Z5"
     )
     arc_moves = [move for move in program.moves if move.source_motion == 3]
     assert arc_moves and all(move.cutting for move in arc_moves)
