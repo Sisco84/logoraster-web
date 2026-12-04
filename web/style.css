@@ -169,7 +169,7 @@
 .nc-library-tabs button{border:1px solid #2b435a;border-bottom:0;border-radius:5px 5px 0 0;padding:9px 13px;background:#15273b;color:#91a8ba;font-size:10px;font-weight:800}
 .nc-library-tabs button.active{background:#1bbfbd;color:#06212a;border-color:#1bbfbd}
 .nc-library-pane{display:flex;flex:1;min-height:0;flex-direction:column;padding:12px 15px}
-.nc-library-search{display:grid;grid-template-columns:minmax(180px,1fr) 220px auto;gap:8px;align-items:center;margin-bottom:10px}
+.nc-library-search{display:grid;grid-template-columns:minmax(150px,1fr) 150px 190px 180px auto;gap:7px;align-items:center;margin-bottom:6px}
 .nc-library-search input,.nc-library-search select,.nc-tool-form input,.nc-tool-form select{min-width:0;height:35px;border:1px solid #30475f;border-radius:5px;background:#0b1725;color:#e5edf5;padding:0 9px;font:11px var(--mono)}
 #ncLibraryCount{font-size:9px;color:#7f9ab0;white-space:nowrap}
 .nc-library-browser{display:grid;grid-template-columns:minmax(250px,.8fr) minmax(0,1.2fr);gap:10px;flex:1;min-height:0}
@@ -365,3 +365,16 @@
   .bottom-dock{gap:12px;padding:9px;position:sticky}
   .header-right #saveProjectTop{display:inline-flex;max-width:66px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-inline:5px;font-size:8px;min-height:34px}
 }
+
+
+/* CNC classroom: controller dialect filters and explicit simulator coverage. */
+.nc-library-profile-note{margin:0 0 9px;padding:8px 10px;border-left:2px solid #5b97a4;background:rgba(22,61,79,.24);color:#89a7b9;font-size:9px;line-height:1.45}
+.nc-support-pill{display:inline-flex;align-items:center;margin:3px 0 5px;padding:4px 7px;border:1px solid #39556a;border-radius:4px;color:#a8c5d3;background:#132638;font-size:9px;font-weight:800;letter-spacing:.02em}
+.nc-support-pill.level-trajectory{border-color:#277d78;color:#78dfd2;background:rgba(22,140,130,.13)}
+.nc-support-pill.level-partial{border-color:#8b7442;color:#e3c37e;background:rgba(173,133,48,.12)}
+.nc-support-pill.level-recognised{border-color:#536b7d;color:#abc0d0}
+.nc-support-pill.level-warning{border-color:#9a6745;color:#e9ad82;background:rgba(168,94,49,.12)}
+.nc-support-pill.level-reference{border-color:#46566c;color:#98a8bb}
+.nc-code-row small{line-height:1.35}
+@media(max-width:1050px){.nc-library-search{grid-template-columns:minmax(0,1fr) minmax(145px,.8fr) minmax(165px,.9fr)}.nc-library-search input{grid-column:span 2}}
+@media(max-width:720px){.nc-library-search{grid-template-columns:1fr}.nc-library-search input{grid-column:auto}.nc-library-profile-note{font-size:10px}}
