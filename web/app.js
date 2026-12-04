@@ -9,6 +9,9 @@
     cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [],
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
     undo: [], redo: [], skipInput: false,
+    vGeometryToken: 0, vGeometryTimer: null, stockToken: 0, stockRequests: 0,
+    trajectoryCamera: { yaw: 0.78, pitch: 0.58, zoom: 1, panX: 0, panY: 0 },
+    trajectoryPointer: null,
   };
   const originNames = [
     'Esquina superior izquierda','Centro superior','Esquina superior derecha',
@@ -88,16 +91,53 @@
   $('zKeepRatio').addEventListener('change',()=>{if($('zKeepRatio').checked&&state.zAspect>0)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);updateFrameReadout('z');});
   ['vWidth','vHeight','zWidth','zHeight'].forEach(id=>$(id).addEventListener('input',()=>updateFrameReadout(id[0])));
 
+  async function refreshVGeometry() {
+    if(!state.vImage)return;
+    const token=++state.vGeometryToken, fd=new FormData();
+    fd.append('file',state.vImage);fd.append('threshold',String(num('vThreshold')));
+    fd.append('invert',String($('vInvert').checked));fd.append('crop',String($('vCrop').checked));
+    try{
+      const result=await api('/api/vcarve/geometry',{method:'POST',body:fd});
+      if(token!==state.vGeometryToken||!state.vImage)return;
+      state.vAspect=result.width_px/Math.max(1,result.height_px);updateVAspect();
+      if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);
+      const img=$('vPreviewImage'),oldUrl=img.dataset.objectUrl;
+      img.src=`data:image/png;base64,${result.preview_png}`;
+      if(oldUrl){URL.revokeObjectURL(oldUrl);delete img.dataset.objectUrl;}
+      $('vImageDimensions').textContent=`${fmt(result.width_px,0)} × ${fmt(result.height_px,0)} px efectivos`;
+      updateFrameReadout('v');
+    }catch(err){if(token===state.vGeometryToken)toast(`No se pudo actualizar la geometría: ${err.message}`,true);}
+  }
+  function scheduleVGeometryRefresh(){
+    clearTimeout(state.vGeometryTimer);
+    state.vGeometryTimer=setTimeout(refreshVGeometry,180);
+  }
   function loadImage(prefix,file) {
     if(!file)return;
-    const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
+    if(prefix==='v'){state.vImage=file;state.vGeometryToken++;clearTimeout(state.vGeometryTimer);}
+    const url=URL.createObjectURL(file),img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
     img.onload=()=>{
-      if(prefix==='v') {state.vImage=file;state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;updateFrameReadout('v');}
-      else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
-      img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
+      if(prefix==='v'){
+        state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();
+        if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);
+        $('vFilename').textContent=file.name;
+        $('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;
+        $('vEmpty').hidden=true;$('vStageOverlay').hidden=false;updateFrameReadout('v');
+        refreshVGeometry();
+      }else{
+        state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();
+        if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);
+        $('zFilename').textContent=file.name;
+        $('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;
+        $('zEmpty').hidden=true;updateFrameReadout('z');
+      }
+      img.hidden=false;img.dataset.objectUrl=url;img.onload=null;
     };
-    img.onerror=()=>toast('No se pudo abrir la imagen.',true); img.src=url;
+    img.onerror=()=>toast('No se pudo abrir la imagen.',true);img.src=url;
   }
+  $('vThreshold').addEventListener('input',scheduleVGeometryRefresh);
+  $('vInvert').addEventListener('change',scheduleVGeometryRefresh);
+  $('vCrop').addEventListener('change',scheduleVGeometryRefresh);
   $('vImage').addEventListener('change',e=>loadImage('v',e.target.files[0]));
   $('vImageAlt').addEventListener('change',e=>loadImage('v',e.target.files[0]));
   $('zImage').addEventListener('change',e=>loadImage('z',e.target.files[0]));
@@ -212,6 +252,7 @@
   function syncEditorScroll(){const t=$('ncCode'),p=$('ncHighlight'),g=$('ncGutter');p.scrollTop=t.scrollTop;p.scrollLeft=t.scrollLeft;g.scrollTop=t.scrollTop;if(state.editorFastMode)renderVirtualEditor(false);updateExecutionMarker();}
   function setDirty(dirty){state.dirty=dirty;$('ncDirty').textContent=dirty?'● Sin guardar':'Guardado';$('ncDirty').style.color=dirty?'#e7bb72':'#6e879c';}
   function openNcText(text,name,parsedResult=null,dirty=false){
+    state.stockToken++;
     stopPlayback();state.ncText=text;state.ncName=name||'programa.nc';state.lastMode='nc';state.currentMove=0;state.currentSourceLine=0;state.analysis=null;
     $('ncCode').value=text;$('ncFilename').textContent=state.ncName;$('ncSimName').textContent=state.ncName;
     $('ncStock').disabled=false;$('ncValidate').disabled=false;$('ncDownload').disabled=false;
@@ -285,6 +326,7 @@
   $('ncCode').addEventListener('input',()=>{
     if(state.skipInput)return;
     if(state.ncText===$('ncCode').value)return;
+    state.stockToken++;
     state.ncText=$('ncCode').value;state.currentSourceLine=0;state.analysis=null;setDirty(true);updateCursorReadout();updateExecutionMarker();clearTimeout(state.decorTimer);state.decorTimer=setTimeout(refreshEditorDecorations,160);scheduleParse();
   });
   $('ncCode').addEventListener('keyup',updateCursorReadout);$('ncCode').addEventListener('click',updateCursorReadout);$('ncCode').addEventListener('select',updateCursorReadout);
@@ -306,45 +348,133 @@
 
   function buildTrajectoryCache(){
     const canvas=$('trajectoryCanvas');if(!canvas)return;
-    const rect=canvas.getBoundingClientRect();const dpr=Math.min(2,window.devicePixelRatio||1);const w=Math.max(320,Math.round(rect.width*dpr)),h=Math.max(240,Math.round(rect.height*dpr));
-    canvas.width=w;canvas.height=h;const c=document.createElement('canvas');c.width=w;c.height=h;const ctx=c.getContext('2d');
-    ctx.clearRect(0,0,w,h);const moves=state.moves;if(!moves.length){state.cachedCanvas=c;return;}
-    let b=state.bounds;if(!b){let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity;for(const m of moves){for(const p of [m.start,m.end]){xmin=Math.min(xmin,p[0]);xmax=Math.max(xmax,p[0]);ymin=Math.min(ymin,p[1]);ymax=Math.max(ymax,p[1]);}}b={xmin,xmax,ymin,ymax};}
-    const spanX=Math.max(1e-4,b.xmax-b.xmin),spanY=Math.max(1e-4,b.ymax-b.ymin);const pad=38*dpr;const scale=Math.min((w-2*pad)/spanX,(h-2*pad)/spanY);const ox=(w-spanX*scale)/2,oy=(h-spanY*scale)/2;
-    state.plotTransform={scale,ox,oy,b,w,h};
-    const project=p=>[ox+(p[0]-b.xmin)*scale,h-(oy+(p[1]-b.ymin)*scale)];
-    // Group only contiguous blocks of the same movement class: never invent
-    // a connecting segment between distant G0/G1 moves while colouring layers.
-    const classes=[
-      {name:'rapid',test:m=>m.code===0,color:'rgba(75,190,228,.58)',width:1.0,dash:[4*dpr,4*dpr]},
-      {name:'cut',test:m=>m.code===1&&m.cutting,color:'rgba(246,184,76,.92)',width:1.75,dash:[]},
-      {name:'feed-noncut',test:m=>m.code===1&&!m.cutting,color:'rgba(229,105,177,.75)',width:1.1,dash:[]},
-    ];
-    for(const cls of classes){
-      ctx.lineWidth=cls.width*dpr;ctx.strokeStyle=cls.color;ctx.setLineDash(cls.dash);ctx.beginPath();let prev=-2;
-      for(const m of moves){if(!cls.test(m)){prev=-2;continue;}const a=project(m.start),z=project(m.end);if(m.index!==prev+1)ctx.moveTo(a[0],a[1]);else ctx.lineTo(a[0],a[1]);ctx.lineTo(z[0],z[1]);prev=m.index;}
-      ctx.stroke();
+    const rect=canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
+    const w=Math.max(320,Math.round(rect.width*dpr)),h=Math.max(240,Math.round(rect.height*dpr));
+    canvas.width=w;canvas.height=h;
+    const c=document.createElement('canvas');c.width=w;c.height=h;
+    const ctx=c.getContext('2d'),moves=state.moves;
+    ctx.clearRect(0,0,w,h);
+    if(!moves.length){state.cachedCanvas=c;state.plotTransform=null;return;}
+    let b=state.bounds;
+    if(!b){
+      let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity,zmin=Infinity,zmax=-Infinity;
+      for(const m of moves)for(const p of [m.start,m.end]){
+        xmin=Math.min(xmin,p[0]);xmax=Math.max(xmax,p[0]);
+        ymin=Math.min(ymin,p[1]);ymax=Math.max(ymax,p[1]);
+        zmin=Math.min(zmin,p[2]);zmax=Math.max(zmax,p[2]);
+      }
+      b={xmin,xmax,ymin,ymax,zmin,zmax};
     }
-    ctx.setLineDash([]);
-    // Material-area rectangle from stock metadata, when available.
-    const m=state.ncMetadata||{};const sx=Number(m.STOCK_X),sy=Number(m.STOCK_Y),cx=Number(m.STOCK_CENTER_X||0),cy=Number(m.STOCK_CENTER_Y||0);
-    if(sx>0&&sy>0){const p1=project([cx-sx/2,cy-sy/2]),p2=project([cx+sx/2,cy+sy/2]);ctx.strokeStyle='rgba(78,215,205,.38)';ctx.setLineDash([6*dpr,5*dpr]);ctx.lineWidth=1*dpr;ctx.strokeRect(p1[0],p2[1],p2[0]-p1[0],p1[1]-p2[1]);ctx.setLineDash([]);}
-    // Origin crosshair
-    const o=project([0,0]);ctx.strokeStyle='rgba(69,201,197,.45)';ctx.lineWidth=1*dpr;ctx.beginPath();ctx.moveTo(o[0],0);ctx.lineTo(o[0],h);ctx.moveTo(0,o[1]);ctx.lineTo(w,o[1]);ctx.stroke();
+    const spanX=Math.max(1e-4,b.xmax-b.xmin),spanY=Math.max(1e-4,b.ymax-b.ymin);
+    const zmin=Number.isFinite(b.zmin)?b.zmin:0,zmax=Number.isFinite(b.zmax)?b.zmax:0;
+    const spanZ=Math.max(.1,zmax-zmin),cx=(b.xmin+b.xmax)/2,cy=(b.ymin+b.ymax)/2,cz=(zmin+zmax)/2;
+    const cam=state.trajectoryCamera,cosY=Math.cos(cam.yaw),sinY=Math.sin(cam.yaw);
+    const sinP=Math.sin(cam.pitch),cosP=Math.cos(cam.pitch);
+    const zExag=Math.max(1,Math.min(4,Math.max(spanX,spanY)*.18/spanZ));
+    const rotate=p=>{
+      const dx=p[0]-cx,dy=p[1]-cy,dz=(p[2]-cz)*zExag;
+      const u=dx*cosY-dy*sinY,v=dx*sinY+dy*cosY;
+      return [u,v*sinP+dz*cosP];
+    };
+    const corners=[];
+    for(const x of [b.xmin,b.xmax])for(const y of [b.ymin,b.ymax])for(const z of [zmin,zmax])corners.push(rotate([x,y,z]));
+    const minU=Math.min(...corners.map(p=>p[0])),maxU=Math.max(...corners.map(p=>p[0]));
+    const minV=Math.min(...corners.map(p=>p[1])),maxV=Math.max(...corners.map(p=>p[1]));
+    const pad=42*dpr,baseScale=Math.min((w-2*pad)/Math.max(1e-4,maxU-minU),(h-2*pad)/Math.max(1e-4,maxV-minV));
+    const scale=baseScale*cam.zoom,ox=w/2+cam.panX*dpr,oy=h/2+cam.panY*dpr;
+    const project=p=>{const q=rotate(p);return [ox+q[0]*scale,oy-q[1]*scale];};
+    state.plotTransform={project,scale,b,w,h,dpr};
+
+    // Stock footprint and floor grid at Z0.
+    const meta=state.ncMetadata||{},sx=Number(meta.STOCK_X),sy=Number(meta.STOCK_Y);
+    const stockCx=Number(meta.STOCK_CENTER_X||0),stockCy=Number(meta.STOCK_CENTER_Y||0);
+    const x0=sx>0?stockCx-sx/2:b.xmin,x1=sx>0?stockCx+sx/2:b.xmax;
+    const y0=sy>0?stockCy-sy/2:b.ymin,y1=sy>0?stockCy+sy/2:b.ymax;
+    ctx.lineWidth=1*dpr;ctx.strokeStyle='rgba(78,215,205,.18)';
+    ctx.beginPath();
+    for(let i=0;i<=10;i++){
+      const tx=x0+(x1-x0)*i/10,ty=y0+(y1-y0)*i/10;
+      let a=project([tx,y0,0]),z=project([tx,y1,0]);ctx.moveTo(a[0],a[1]);ctx.lineTo(z[0],z[1]);
+      a=project([x0,ty,0]);z=project([x1,ty,0]);ctx.moveTo(a[0],a[1]);ctx.lineTo(z[0],z[1]);
+    }
+    ctx.stroke();
+    ctx.strokeStyle='rgba(78,215,205,.65)';ctx.setLineDash([6*dpr,5*dpr]);
+    const p1=project([x0,y0,0]),p2=project([x1,y0,0]),p3=project([x1,y1,0]),p4=project([x0,y1,0]);
+    ctx.beginPath();ctx.moveTo(...p1);ctx.lineTo(...p2);ctx.lineTo(...p3);ctx.lineTo(...p4);ctx.closePath();ctx.stroke();ctx.setLineDash([]);
+
+    const classes={
+      rapid:{test:m=>m.code===0,color:'rgba(75,190,228,.72)',width:1.05,dash:[4*dpr,4*dpr]},
+      cut:{test:m=>m.code===1&&m.cutting,color:'rgba(246,184,76,.96)',width:1.8,dash:[]},
+      feed:{test:m=>m.code===1&&!m.cutting,color:'rgba(229,105,177,.82)',width:1.2,dash:[]}
+    };
+    let activeClass=null,previous=-2;
+    const flush=()=>{if(activeClass)ctx.stroke();activeClass=null;previous=-2;};
+    for(let i=0;i<moves.length;i++){
+      const m=moves[i],kind=classes.rapid.test(m)?'rapid':(classes.cut.test(m)?'cut':(classes.feed.test(m)?'feed':null));
+      if(!kind){flush();continue;}
+      if(kind!==activeClass){
+        flush();activeClass=kind;ctx.strokeStyle=classes[kind].color;ctx.lineWidth=classes[kind].width*dpr;
+        ctx.setLineDash(classes[kind].dash);ctx.beginPath();
+      }
+      const index=Number.isFinite(m.index)?m.index:i,a=project(m.start),z=project(m.end);
+      if(index!==previous+1)ctx.moveTo(a[0],a[1]);else ctx.lineTo(a[0],a[1]);
+      ctx.lineTo(z[0],z[1]);previous=index;
+    }
+    flush();ctx.setLineDash([]);
+
+    const origin=project([0,0,0]);ctx.lineWidth=2*dpr;
+    for(const [end,color] of [
+      [[Math.max(10,spanX*.16),0,0],'rgba(239,105,105,.9)'],
+      [[0,Math.max(10,spanY*.16),0],'rgba(91,204,143,.9)'],
+      [[0,0,Math.max(5,spanZ*.38)],'rgba(100,166,255,.95)']
+    ]){
+      const p=project(end);ctx.strokeStyle=color;ctx.beginPath();ctx.moveTo(origin[0],origin[1]);ctx.lineTo(p[0],p[1]);ctx.stroke();
+    }
     state.cachedCanvas=c;
   }
   function drawTrajectory(){
-    const canvas=$('trajectoryCanvas');if(!canvas)return;const ctx=canvas.getContext('2d');const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
-    if(state.cachedCanvas)ctx.drawImage(state.cachedCanvas,0,0);
+    const canvas=$('trajectoryCanvas');if(!canvas)return;
+    const ctx=canvas.getContext('2d');
+    ctx.clearRect(0,0,canvas.width,canvas.height);if(state.cachedCanvas)ctx.drawImage(state.cachedCanvas,0,0);
     if(!state.moves.length){$('ncStageHelp').hidden=false;return;}
     $('ncStageHelp').hidden=true;
-    const tr=state.plotTransform;if(!tr)return;const m=state.moves[Math.min(state.currentMove,state.moves.length-1)];if(!m)return;
-    const px=x=>tr.ox+(x-tr.b.xmin)*tr.scale,py=y=>tr.h-(tr.oy+(y-tr.b.ymin)*tr.scale);
-    const a=[px(m.start[0]),py(m.start[1])],b=[px(m.end[0]),py(m.end[1])];
-    ctx.strokeStyle='#fff4c9';ctx.lineWidth=3*(window.devicePixelRatio||1);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
-    ctx.fillStyle='#20d7cf';ctx.beginPath();ctx.arc(b[0],b[1],5*(window.devicePixelRatio||1),0,Math.PI*2);ctx.fill();ctx.strokeStyle='#e8ffff';ctx.lineWidth=1.5;ctx.stroke();
+    const tr=state.plotTransform,m=state.moves[Math.min(state.currentMove,state.moves.length-1)];
+    if(!tr||!m)return;
+    const a=tr.project(m.start),b=tr.project(m.end),dpr=tr.dpr||1;
+    ctx.strokeStyle='#fff4c9';ctx.lineWidth=3*dpr;ctx.setLineDash([]);
+    ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+    ctx.fillStyle='#20d7cf';ctx.beginPath();ctx.arc(b[0],b[1],5*dpr,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#e8ffff';ctx.lineWidth=1.5*dpr;ctx.stroke();
     $('ncPosition').textContent=`X ${fmt(m.end[0],3)} · Y ${fmt(m.end[1],3)} · Z ${fmt(m.end[2],3)} mm`;
   }
+  function initTrajectoryControls(){
+    const canvas=$('trajectoryCanvas');if(!canvas||canvas.dataset.controlsReady)return;
+    canvas.dataset.controlsReady='1';canvas.style.touchAction='none';
+    canvas.title='Arrastra para orbitar · Mayús o botón derecho para desplazar · rueda para zoom · doble clic para restablecer';
+    canvas.addEventListener('contextmenu',e=>e.preventDefault());
+    canvas.addEventListener('pointerdown',e=>{
+      if(e.button!==0&&e.button!==1&&e.button!==2)return;
+      state.trajectoryPointer={x:e.clientX,y:e.clientY,pan:e.button===1||e.button===2||e.shiftKey};
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove',e=>{
+      const p=state.trajectoryPointer;if(!p)return;
+      const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+      if(p.pan){state.trajectoryCamera.panX+=dx;state.trajectoryCamera.panY+=dy;}
+      else {state.trajectoryCamera.yaw+=dx*.008;state.trajectoryCamera.pitch=Math.max(.08,Math.min(1.42,state.trajectoryCamera.pitch+dy*.006));}
+      resizeTrajectory();
+    });
+    const end=()=>{state.trajectoryPointer=null;};
+    canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);canvas.addEventListener('lostpointercapture',end);
+    canvas.addEventListener('wheel',e=>{
+      e.preventDefault();state.trajectoryCamera.zoom=Math.max(.25,Math.min(8,state.trajectoryCamera.zoom*Math.exp(-e.deltaY*.001)));
+      resizeTrajectory();
+    },{passive:false});
+    canvas.addEventListener('dblclick',()=>{
+      state.trajectoryCamera={yaw:.78,pitch:.58,zoom:1,panX:0,panY:0};resizeTrajectory();
+    });
+  }
+  initTrajectoryControls();
   function resizeTrajectory(){buildTrajectoryCache();drawTrajectory();}
   window.addEventListener('resize',()=>{if(state.mode==='nc')resizeTrajectory();});
   function updatePlaybackUI(){
@@ -375,21 +505,48 @@
   $('ncFollow').addEventListener('change',e=>{if(e.target.checked){const m=state.moves[state.currentMove];if(m)scrollToLine(m.line);}});
   function switchSimTab(tab){state.simTab=tab;document.querySelectorAll('.sim-tab').forEach(b=>b.classList.toggle('active',b.dataset.simtab===tab));$('trajectoryStage').hidden=tab!=='trajectory';$('stockStage').hidden=tab!=='stock';if(tab==='trajectory')resizeTrajectory();else if(window.Stock3D)requestAnimationFrame(()=>window.Stock3D.resize());}
   document.querySelectorAll('.sim-tab').forEach(b=>b.addEventListener('click',()=>switchSimTab(b.dataset.simtab)));
-  async function calculateStock(){if(!$('ncCode').value.trim()){toast('No hay un programa NC cargado.',true);return;}const btn=$('ncStock');btn.disabled=true;btn.textContent='Calculando…';
-    const readOptional=(id)=>$(id).value.trim()===''?null:Number($(id).value);
-    try{const result=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      text:$('ncCode').value,grid_step:readOptional('ncGridStep')||.8,
-      stock_x:readOptional('ncStockX'),stock_y:readOptional('ncStockY'),stock_center_x:readOptional('ncStockCX'),stock_center_y:readOptional('ncStockCY'),stock_thickness:readOptional('ncStockZ'),
-      diameter:readOptional('ncToolD'),angle:readOptional('ncToolA'),tip_diameter:readOptional('ncToolTip'),cut_length:readOptional('ncToolCut'),include_preview:!(window.Stock3D&&window.Stock3D.supported())})});
+  async function calculateStock(){
+    const sourceText=$('ncCode').value;
+    if(!sourceText.trim()){toast('No hay un programa NC cargado.',true);return;}
+    const requestId=++state.stockToken,isLatest=()=>requestId===state.stockToken&&$('ncCode').value===sourceText;
+    const btn=$('ncStock');state.stockRequests++;btn.disabled=true;btn.textContent='Calculando…';
+    const readOptional=id=>$(id).value.trim()===''?null:Number($(id).value);
+    const payload={
+      text:sourceText,grid_step:readOptional('ncGridStep')||.8,
+      stock_x:readOptional('ncStockX'),stock_y:readOptional('ncStockY'),
+      stock_center_x:readOptional('ncStockCX'),stock_center_y:readOptional('ncStockCY'),
+      stock_thickness:readOptional('ncStockZ'),diameter:readOptional('ncToolD'),
+      angle:readOptional('ncToolA'),tip_diameter:readOptional('ncToolTip'),cut_length:readOptional('ncToolCut')
+    };
+    try{
+      const result=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({...payload,include_preview:!(window.Stock3D&&window.Stock3D.supported())})});
+      if(!isLatest())return;
       $('stockEmpty').hidden=true;
-      let webglReady=window.Stock3D&&window.Stock3D.load(result);
-      if(!webglReady&&!result.image_png){const fallback=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value,grid_step:readOptional('ncGridStep')||.8,stock_x:readOptional('ncStockX'),stock_y:readOptional('ncStockY'),stock_center_x:readOptional('ncStockCX'),stock_center_y:readOptional('ncStockCY'),stock_thickness:readOptional('ncStockZ'),diameter:readOptional('ncToolD'),angle:readOptional('ncToolA'),tip_diameter:readOptional('ncToolTip'),cut_length:readOptional('ncToolCut'),include_preview:true})});result.image_png=fallback.image_png;}
+      const webglReady=window.Stock3D&&window.Stock3D.load(result);
+      if(!webglReady&&!result.image_png){
+        const fallback=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({...payload,include_preview:true})});
+        if(!isLatest())return;
+        result.image_png=fallback.image_png;
+      }
+      if(!isLatest())return;
       $('stock3dCanvas').hidden=!webglReady;$('stockViewTools').hidden=!webglReady;$('stockWebglFallback').hidden=!!webglReady;
-      if(!webglReady){if(result.image_png){$('stockImage').src=`data:image/png;base64,${result.image_png}`;$('stockImage').hidden=false;}else toast('No se pudo crear el modelo 3D ni la vista de respaldo.',true);}
-      const s=result.stats;$('stockStats').textContent=`Retirada estimada: ${fmt(s.removed_volume_mm3,1)} mm³ · Z mínima: ${fmt(s.minimum_z,3)} mm · Malla: ${s.grid.join(' × ')}`;
-      if(result.warnings?.length)toast(result.warnings[0]);else toast(webglReady?'Modelo 3D interactivo preparado.':'WebGL no disponible; se muestra la vista estática.');switchSimTab('stock');
-    }catch(e){toast(e.message,true);}finally{btn.disabled=false;btn.textContent='Calcular material 3D';}}
-  $('ncStock').onclick=$('stockCalcAgain').onclick=calculateStock;
+      if(!webglReady){
+        if(result.image_png){$('stockImage').src=`data:image/png;base64,${result.image_png}`;$('stockImage').hidden=false;}
+        else toast('No se pudo crear el modelo 3D ni la vista de respaldo.',true);
+      }
+      const s=result.stats;
+      $('stockStats').textContent=`Retirada estimada: ${fmt(s.removed_volume_mm3,1)} mm³ · Z mínima: ${fmt(s.minimum_z,3)} mm · Malla: ${s.grid.join(' × ')}`;
+      if(result.warnings?.length)toast(result.warnings[0]);
+      else toast(webglReady?'Modelo 3D interactivo preparado.':'WebGL no disponible; se muestra la vista estática.');
+      switchSimTab('stock');
+    }catch(e){if(isLatest())toast(e.message,true);}
+    finally{
+      state.stockRequests=Math.max(0,state.stockRequests-1);
+      if(state.stockRequests===0){btn.disabled=false;btn.textContent='Calcular material 3D';}
+    }
+  }  $('ncStock').onclick=$('stockCalcAgain').onclick=calculateStock;
   $('ncBlockToggle').onclick=()=>{$('ncConfig').open=true;$('ncStockX').focus();};
   $('stockCameraReset').onclick=()=>window.Stock3D?.resetCamera();
   $('stockShowTool').addEventListener('change',e=>window.Stock3D?.setShowTool(e.target.checked));
