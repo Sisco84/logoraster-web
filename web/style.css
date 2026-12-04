@@ -474,3 +474,9 @@
 .v-toolpath-legend .path-rapid{background:#ffbe5c;background-image:linear-gradient(90deg,#ffbe5c 55%,transparent 55%);background-size:6px 3px}
 .v-toolpath-note{display:block;color:#718da1;font-size:8px;text-align:right}
 @media(max-width:720px){.v-toolpath-toggle{width:100%;margin-left:0;justify-content:flex-start;min-height:36px}.v-toolpath-note{font-size:9px;text-align:left}}
+
+
+/* Stock 3D mesh quality selector and effective-resolution feedback. */
+#ncGridPreset{width:100%;min-height:34px;padding:0 9px;border:1px solid #30475f;border-radius:5px;background:#0d1928;color:#e5edf5;font:10px var(--mono)}
+.nc-grid-resolution-note{grid-column:1/-1;margin:-3px 0 0;color:#829caf;font-size:9px;line-height:1.5}
+@media(max-width:720px){.nc-grid-resolution-note{font-size:10px}}
