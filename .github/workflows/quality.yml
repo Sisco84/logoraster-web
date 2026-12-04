@@ -54,6 +54,7 @@ jobs:
         run: |
           node --check web/playback-core.js
           node --check web/app.js
+          node --check web/nc-library.js
           node --check web/account.js
           node --check web/stock3d.js
           node --test tests/test_playback.js

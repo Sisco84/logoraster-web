@@ -1,0 +1,181 @@
+/* NC Studio learning reference and user tool library. The catalogue is a teaching aid,
+   not a claim that every control implements every listed ISO/controller code. */
+(()=>{
+  const $=id=>document.getElementById(id);
+  const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const entries=[];
+  const add=(code,family,title,description,example,compatibility,simulator='Referencia didáctica; no garantiza ejecución ni simulación.')=>entries.push({code,family,title,description,example,compatibility,simulator});
+  const g=[
+    [0,'Movimiento rápido','Posicionamiento rápido de los ejes. No debe utilizarse para cortar.','G0 X0 Y0 Z5','ISO/Fanuc; GRBL; LinuxCNC; Fagor, con diferencias de trayectoria.','Se interpola como rápido; comprobar movimientos por encima de la pieza.'],
+    [1,'Interpolación lineal','Movimiento recto al avance F activo.','G1 X25 Y10 Z-1 F500','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado por el simulador.'],
+    [2,'Arco horario','Interpolación circular en sentido horario, según el plano activo.','G2 X20 Y0 I-5 J0 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos XY G17; otros planos pueden no estar soportados.'],
+    [3,'Arco antihorario','Interpolación circular en sentido antihorario.','G3 X0 Y20 I0 J10 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos XY G17; otros planos pueden no estar soportados.'],
+    [4,'Pausa temporizada','Pausa durante un tiempo P, cuando el control admite esta variante.','G4 P2','La unidad de P depende del control.','No simula el tiempo de espera como trayectoria.'],
+    [5,'Movimiento rápido suavizado','Variante de spline presente en algunos controles.','G5 X20 Y10 I2 J0 P2 Q0','LinuxCNC y controles concretos; no universal.','No interpretado como spline.'],
+    [10,'Ajuste de datos','Define datos/offsets mediante parámetros dependientes del control.','G10 L2 P1 X0 Y0 Z0','Fanuc/LinuxCNC y variantes; sintaxis no universal.','Requiere offsets del control.'],
+    [17,'Plano XY','Selecciona el plano XY, habitual para arcos en fresado.','G17','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Plano usado por la aproximación de arcos XY.'],
+    [18,'Plano XZ','Selecciona el plano XZ.','G18','ISO/Fanuc; LinuxCNC; Fagor; soporte variable en GRBL.','No se representa como arco real en la vista actual.'],
+    [19,'Plano YZ','Selecciona el plano YZ.','G19','ISO/Fanuc; LinuxCNC; Fagor; soporte variable en GRBL.','No se representa como arco real en la vista actual.'],
+    [20,'Unidades en pulgadas','Interpreta las cotas lineales en pulgadas.','G20','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','El análisis educativo convierte a mm; verificar el intérprete de trayectoria.'],
+    [21,'Unidades en milímetros','Interpreta las cotas lineales en milímetros.','G21','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado en el análisis y CAM de LogoRaster.'],
+    [28,'Retorno a referencia','Ordena retorno a posición de referencia; la secuencia depende del control.','G28 G91 Z0 G90','Fanuc/LinuxCNC/controles industriales; no universal.','No se simula la referencia física de máquina.'],
+    [30,'Segundo retorno de referencia','Retorno a una segunda posición de referencia.','G30','Controles industriales; sintaxis variable.','No se simula la referencia física.'],
+    [40,'Cancelar compensación de radio','Cancela G41/G42.','G40','ISO/Fanuc; GRBL/LinuxCNC con diferencias.','No aplica compensación de radio en el trazado.'],
+    [41,'Compensación izquierda','Compensa el radio de herramienta a la izquierda del contorno programado.','G41 D01','ISO/Fanuc; activación y entrada dependen del control.','No calcula compensación de radio en NC Studio.'],
+    [42,'Compensación derecha','Compensa el radio de herramienta a la derecha del contorno.','G42 D01','ISO/Fanuc; activación y entrada dependen del control.','No calcula compensación de radio en NC Studio.'],
+    [43,'Compensación longitud positiva','Aplica longitud de herramienta desde un corrector H.','G43 H01 Z50','ISO/Fanuc; LinuxCNC y Fagor con sintaxis propia.','Necesita tabla de herramientas y offsets reales.'],
+    ['43.1','Compensación dinámica de longitud','Compensación dinámica de longitud en controles que la implementan.','G43.1 Z-120.0','GRBL (configuración concreta), LinuxCNC y otros; verificar versión.','No modela longitud dinámica.'],
+    [49,'Cancelar longitud herramienta','Cancela la compensación de longitud activa.','G49','ISO/Fanuc; soporte variable.','No altera la geometría de herramienta del simulador.'],
+    [53,'Coordenadas máquina','Ordena un movimiento en el sistema de coordenadas máquina.','G53 G0 Z0','Fanuc/LinuxCNC y controles compatibles.','Requiere conocer el origen máquina; no se reconstruye.'],
+    [54,'Origen de trabajo 1','Selecciona el sistema de coordenadas de trabajo G54.','G54','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','El simulador muestra coordenadas programadas, no offsets físicos reales.'],
+    [55,'Origen de trabajo 2','Selecciona el sistema de coordenadas G55.','G55','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Offsets reales no disponibles automáticamente.'],
+    [56,'Origen de trabajo 3','Selecciona el sistema de coordenadas G56.','G56','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Offsets reales no disponibles automáticamente.'],
+    [57,'Origen de trabajo 4','Selecciona el sistema de coordenadas G57.','G57','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Offsets reales no disponibles automáticamente.'],
+    [58,'Origen de trabajo 5','Selecciona el sistema de coordenadas G58.','G58','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Offsets reales no disponibles automáticamente.'],
+    [59,'Origen de trabajo 6','Selecciona el sistema de coordenadas G59.','G59','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Offsets reales no disponibles automáticamente.'],
+    [61,'Modo de parada exacta','Obliga a completar el movimiento con precisión antes del siguiente bloque.','G61','LinuxCNC/Fanuc y variantes.','No modela aceleraciones ni exact-stop del control.'],
+    [64,'Modo trayectoria continua','Permite suavizar la unión entre movimientos.','G64 P0.05','LinuxCNC y controles concretos; no universal.','No simula la dinámica ni el blending del control.'],
+    [68,'Rotación de coordenadas','Activa una transformación de rotación del sistema de coordenadas.','G68 X0 Y0 R30','Fanuc y controles compatibles; sintaxis variable.','Transformaciones no aplicadas a la trayectoria.'],
+    [69,'Cancelar rotación','Cancela la rotación de coordenadas.','G69','Fanuc y controles compatibles.','Transformaciones no aplicadas.'],
+    [73,'Taladrado a alta velocidad','Ciclo fijo de taladrado con picoteo, disponible en ciertos controles.','G73 X10 Y10 Z-12 R2 Q2 F120','Fanuc y controles compatibles; parámetros varían.','Los ciclos fijos no se expanden en la simulación actual.'],
+    [80,'Cancelar ciclos fijos','Cancela un ciclo de mecanizado fijo activo.','G80','ISO/Fanuc; LinuxCNC; controles compatibles.','Reconocido por el análisis.'],
+    [81,'Taladrado simple','Taladrado a profundidad y retorno según plano R.','G81 X10 Y10 Z-8 R2 F100','ISO/Fanuc; parámetros y retorno varían.','Ciclo no expandido; no se dibuja una trayectoria ficticia.'],
+    [82,'Taladrado con pausa','Taladrado con permanencia en el fondo.','G82 X10 Y10 Z-8 R2 P1 F100','ISO/Fanuc; sintaxis variable.','Ciclo no expandido.'],
+    [83,'Taladrado profundo','Taladrado con picoteo para evacuar viruta.','G83 X10 Y10 Z-15 R2 Q2 F100','ISO/Fanuc; Q y retorno dependen del control.','Ciclo no expandido.'],
+    [84,'Roscado rígido','Ciclo de roscado sincronizado con el husillo.','G84 X10 Y10 Z-10 R2 F1.25','Fanuc y controles compatibles; requiere sincronización.','Ciclo no expandido ni sincronizado.'],
+    [85,'Escariado','Ciclo de escariado; el comportamiento de retorno depende del control.','G85 X10 Y10 Z-8 R2 F80','ISO/Fanuc; variantes de retorno.','Ciclo no expandido.'],
+    [86,'Mandrinado con parada','Ciclo de mandrinado con parada de husillo según control.','G86 X10 Y10 Z-8 R2 F80','Fanuc y controles compatibles.','Ciclo no expandido.'],
+    [87,'Mandrinado de retroceso','Ciclo de mandrinado con retroceso especial.','G87 X10 Y10 Z-8 R2 F80','Controles industriales; sintaxis variable.','Ciclo no expandido.'],
+    [88,'Mandrinado con pausa','Ciclo de mandrinado con permanencia.','G88 X10 Y10 Z-8 R2 P1 F80','Fanuc y controles compatibles.','Ciclo no expandido.'],
+    [89,'Mandrinado con retorno','Ciclo de mandrinado con permanencia y retorno programado.','G89 X10 Y10 Z-8 R2 P1 F80','Fanuc y controles compatibles.','Ciclo no expandido.'],
+    [90,'Programación absoluta','Las coordenadas se miden desde el origen activo.','G90 G1 X20 Y10','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado por el analizador y simulador.'],
+    [91,'Programación incremental','Las coordenadas representan desplazamientos desde la posición actual.','G91 G1 X5 Y0','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado por el analizador y simulador.'],
+    [92,'Desplazamiento de origen','Establece un desplazamiento lógico de coordenadas; su semántica varía.','G92 X0 Y0 Z0','ISO/Fanuc; GRBL; LinuxCNC; Fagor con diferencias.','Se advierte; requiere conocer el estado previo del control.'],
+    [93,'Avance inverso','Interpreta F como inverso del tiempo de movimiento, no como mm/min.','G93 G1 X10 Y0 F2','Fanuc/LinuxCNC y controles compatibles.','La estimación simple de tiempo no lo convierte.'],
+    [94,'Avance por minuto','F se expresa como unidades lineales por minuto.','G94 G1 X10 F500','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado como modo de avance habitual.'],
+    [95,'Avance por revolución','F se expresa por revolución del husillo.','G95 G1 Z-10 F0.2','Fanuc/LinuxCNC y controles compatibles.','Requiere sincronización RPM para estimar tiempo.'],
+    [96,'Velocidad superficial constante','S se interpreta como velocidad de corte superficial.','G96 S180','Tornos CNC y controles que lo admiten.','No se calcula velocidad variable del husillo.'],
+    [97,'RPM constantes','S se interpreta como revoluciones por minuto.','G97 S8000','Tornos/Fanuc y controles compatibles.','S se muestra como RPM declaradas.'],
+    [98,'Retorno a nivel inicial','En ciclos fijos, retorna al nivel inicial; en otros controles puede tener otro uso.','G98 G81 X10 Y10 Z-5 R2 F100','Fanuc/LinuxCNC; depende del ciclo y control.','No expande ciclos.'],
+    [99,'Retorno a plano R','En ciclos fijos, retorna al plano R; semántica dependiente del control.','G99 G81 X10 Y10 Z-5 R2 F100','Fanuc/LinuxCNC; depende del ciclo y control.','No expande ciclos.']
+  ];
+  g.forEach(([n,t,d,e,c,s])=>add('G'+n,'G · Preparación',t,d,e,c,s));
+  const m=[
+    [0,'Parada obligatoria','Detiene el programa y espera intervención del operador.','M0','ISO/Fanuc; GRBL/LinuxCNC según firmware.'],
+    [1,'Parada opcional','Se detiene solo si la parada opcional está habilitada.','M1','ISO/Fanuc; implementación del control.'],
+    [2,'Fin de programa','Finaliza el programa.','M2','ISO/Fanuc; GRBL/LinuxCNC con diferencias.'],
+    [3,'Husillo horario','Activa el husillo en sentido horario.','M3 S10000','ISO/Fanuc; GRBL; LinuxCNC; Fagor.'],
+    [4,'Husillo antihorario','Activa el husillo en sentido antihorario.','M4 S10000','ISO/Fanuc; GRBL; LinuxCNC; Fagor.'],
+    [5,'Parar husillo','Desactiva el husillo.','M5','ISO/Fanuc; GRBL; LinuxCNC; Fagor.'],
+    [6,'Cambio de herramienta','Solicita cambio de herramienta; puede requerir parada y macro.','T2 M6','Fanuc/LinuxCNC/Fagor; GRBL depende de firmware/macros.'],
+    [7,'Refrigerante niebla','Activa refrigeración tipo niebla.','M7','Fanuc/LinuxCNC; GRBL según configuración.'],
+    [8,'Refrigerante','Activa refrigeración por inundación.','M8','Fanuc/LinuxCNC; GRBL según configuración.'],
+    [9,'Parar refrigerante','Desactiva refrigeración.','M9','ISO/Fanuc; GRBL; LinuxCNC.'],
+    [19,'Orientar husillo','Orienta el husillo a un ángulo definido por el control.','M19','Fanuc y controles industriales; parámetros varían.'],
+    [30,'Fin y reinicio','Finaliza y rebobina/reinicia el programa.','M30','ISO/Fanuc; GRBL; LinuxCNC; Fagor.'],
+    [48,'Habilitar overrides','Habilita overrides de avance/velocidad en controles que lo admiten.','M48','LinuxCNC/Fanuc y variantes.'],
+    [49,'Deshabilitar overrides','Deshabilita overrides de avance/velocidad en ciertos controles.','M49','LinuxCNC/Fanuc y variantes.'],
+    [98,'Llamada a subprograma','Llama a un subprograma; sintaxis y repetición dependen del control.','M98 P1000 L2','Fanuc y controles compatibles.'],
+    [99,'Retorno de subprograma','Retorna desde el subprograma llamado.','M99','Fanuc y controles compatibles.']
+  ];
+  m.forEach(([n,t,d,e,c])=>add('M'+n,'M · Miscelánea',t,d,e,c,'El simulador puede no ejecutar la función auxiliar ni su hardware asociado.'));
+  const words=[
+    ['X','Dirección del eje X','Posición o desplazamiento del eje X.','G1 X25 F500'],
+    ['Y','Dirección del eje Y','Posición o desplazamiento del eje Y.','G1 Y12'],
+    ['Z','Dirección del eje Z','Posición o desplazamiento del eje Z. En fresado suele ser el eje de profundidad.','G1 Z-1 F200'],
+    ['A/B/C','Ejes rotativos','Direcciones angulares; unidades y cinemática dependen del control.','G1 A90'],
+    ['I/J/K','Centro de arco','Desplazamientos al centro del arco desde el inicio, según plano y modo de centro.','G2 X10 Y0 I5 J0'],
+    ['R','Radio de arco','Define radio de arco en controles que admiten esta sintaxis; signo puede seleccionar arco mayor/menor.','G2 X10 Y0 R5'],
+    ['F','Avance','Velocidad de avance; su unidad depende de G93/G94/G95 y del control.','G1 X20 F600'],
+    ['S','Husillo','Velocidad o consigna del husillo; depende de G96/G97 y del control.','M3 S10000'],
+    ['T','Herramienta','Número de herramienta solicitado.','T1 M6'],
+    ['N','Número de bloque','Identificador de línea o bloque, útil para referencias y saltos.','N120 G1 X10'],
+    ['P','Parámetro','Tiempo, número de subprograma u otro parámetro según instrucción.','G4 P1'],
+    ['Q','Parámetro Q','Profundidad de picoteo u otro parámetro de ciclo/control.','G83 Z-12 Q2'],
+    ['L','Repeticiones','Número de repeticiones en ciclos o subprogramas, según control.','M98 P1000 L3'],
+    ['D/H','Correctores','Índices de corrector de radio (D) o longitud (H), según control.','G43 H1'],
+    ['O','Número de programa','Identificador de programa en controles que usan formato O.','O1001']
+  ];
+  words.forEach(([code,t,d,e])=>add(code,'Direcciones · palabras',t,d,e,'Palabra ISO común; interpretación dependiente del bloque y del control.','El visor puede mostrar la palabra, pero no implica que la función esté implementada.'));
+  const key='logoraster.nc.tools.v1';
+  const defaults=[
+    ...[30,60,90,120].map(angle=>({id:'seed-v'+angle,name:'V-bit '+angle+'° · Ø3.175',type:'V-bit',diameter:3.175,angle,tip:0.2,cutLength:12,shank:3.175,totalLength:38})),
+    ...[1.5,3.175,6].map(diameter=>({id:'seed-flat-'+String(diameter).replace('.','-'),name:'Plana · Ø'+diameter,type:'flat',diameter,angle:90,tip:0,cutLength:12,shank:diameter,totalLength:38})),
+    ...[1.5,3.175].map(diameter=>({id:'seed-ball-'+String(diameter).replace('.','-'),name:'Esférica · Ø'+diameter,type:'ball',diameter,angle:90,tip:diameter,cutLength:12,shank:diameter,totalLength:38}))
+  ];
+  let tools=defaults.map(t=>({...t}));
+  try{const saved=JSON.parse(localStorage.getItem(key)||'null');if(Array.isArray(saved)&&saved.length)tools=saved;}catch(_){}
+  let selectedCode=0,selectedTool=tools[0]?.id||null,tab='codes';
+  function showCode(item){
+    $('ncLibraryDetail').innerHTML='<div class="nc-library-code">'+esc(item.code)+'</div><h3>'+esc(item.title)+'</h3><p>'+esc(item.description)+'</p><div class="nc-library-detail-label">Ejemplo</div><pre>'+esc(item.example)+'</pre><div class="nc-library-detail-label">Compatibilidad orientativa</div><p>'+esc(item.compatibility)+'</p><div class="nc-library-detail-label">En LogoRaster NC Studio</div><p>'+esc(item.simulator)+'</p><p class="nc-library-caution">Importante: un código ISO no garantiza idéntico comportamiento en todos los controles. Comprueba siempre el manual de la máquina y valida el programa en su control.</p>';
+  }
+  function renderCodes(){
+    const q=$('ncLibrarySearch').value.trim().toLowerCase(),family=$('ncLibraryFilter').value;
+    const filtered=entries.map((item,index)=>({...item,index})).filter(item=>(family==='all'||item.family===family)&&(!q||[item.code,item.title,item.description,item.example,item.compatibility].join(' ').toLowerCase().includes(q)));
+    $('ncLibraryCount').textContent=filtered.length+' de '+entries.length+' referencias';
+    $('ncLibraryList').innerHTML=filtered.map(item=>'<button type="button" class="nc-code-row'+(item.index===selectedCode?' selected':'')+'" data-index="'+item.index+'"><b>'+esc(item.code)+'</b><span>'+esc(item.title)+'</span><small>'+esc(item.family)+'</small></button>').join('')||'<p class="muted">No hay códigos que coincidan.</p>';
+    $('ncLibraryList').querySelectorAll('[data-index]').forEach(el=>el.addEventListener('click',()=>{selectedCode=Number(el.dataset.index);showCode(entries[selectedCode]);renderCodes();}));
+    if(filtered.length){if(!filtered.some(item=>item.index===selectedCode))selectedCode=filtered[0].index;showCode(entries[selectedCode]);}
+    if(!filtered.length)$('ncLibraryDetail').innerHTML='<p class="muted">Selecciona otra categoría o modifica la búsqueda.</p>';
+  }
+  function persist(){try{localStorage.setItem(key,JSON.stringify(tools));}catch(_){alert('No se pudo guardar la biblioteca en este navegador. Comprueba el almacenamiento disponible.');}}
+  function renderTools(){
+    $('ncToolLibraryList').innerHTML=tools.map(t=>'<button type="button" class="nc-tool-row'+(t.id===selectedTool?' selected':'')+'" data-id="'+esc(t.id)+'"><b>'+esc(t.name)+'</b><small>'+esc(({ 'V-bit':'Fresa en V','flat':'Plana','ball':'Esférica'}[t.type]||t.type))+' · Ø '+esc(t.diameter)+' mm</small></button>').join('')||'<p class="muted">Todavía no hay herramientas guardadas.</p>';
+    $('ncToolLibraryList').querySelectorAll('[data-id]').forEach(el=>el.addEventListener('click',()=>{selectedTool=el.dataset.id;loadToolForm();renderTools();}));
+  }
+  function loadToolForm(){
+    const t=tools.find(item=>item.id===selectedTool);
+    $('ncToolName').value=t?.name||'';
+    $('ncToolKind').value=t?.type||'V-bit';
+    $('ncToolDiameter').value=t?.diameter??3.175;
+    $('ncToolAngleLib').value=t?.angle??120;
+    $('ncToolTipLib').value=t?.tip??0.2;
+    $('ncToolCutLib').value=t?.cutLength??12;
+    $('ncToolShankLib').value=t?.shank??3.175;
+    $('ncToolTotalLib').value=t?.totalLength??38;
+    $('ncToolAngleLib').disabled=$('ncToolKind').value!=='V-bit';
+    $('ncToolTipLib').disabled=$('ncToolKind').value==='flat';
+  }
+  function open(which='codes'){
+    tab=which;$('ncLibraryBackdrop').hidden=false;
+    $('ncLibraryBackdrop').dataset.tab=which;
+    document.querySelectorAll('[data-nc-library-tab]').forEach(b=>b.classList.toggle('active',b.dataset.ncLibraryTab===which));
+    $('ncCodesPane').hidden=which!=='codes';$('ncToolsPane').hidden=which!=='tools';
+    if(which==='codes'){renderCodes();$('ncLibrarySearch').focus();}
+    else{if(!selectedTool&&tools.length)selectedTool=tools[0].id;renderTools();loadToolForm();}
+  }
+  function close(){$('ncLibraryBackdrop').hidden=true;}
+  $('ncLibraryOpen').addEventListener('click',()=>open('codes'));
+  $('ncToolToggle').addEventListener('click',()=>open('tools'));
+  $('ncLibraryClose').addEventListener('click',close);
+  $('ncLibraryBackdrop').addEventListener('click',e=>{if(e.target===$('ncLibraryBackdrop'))close();});
+  document.querySelectorAll('[data-nc-library-tab]').forEach(b=>b.addEventListener('click',()=>open(b.dataset.ncLibraryTab)));
+  $('ncLibrarySearch').addEventListener('input',renderCodes);
+  $('ncLibraryFilter').addEventListener('change',renderCodes);
+  $('ncToolKind').addEventListener('change',loadToolForm);
+  $('ncToolNew').addEventListener('click',()=>{selectedTool=null;loadToolForm();$('ncToolName').focus();});
+  $('ncToolSave').addEventListener('click',()=>{
+    const name=$('ncToolName').value.trim(),diameter=Number($('ncToolDiameter').value),cutLength=Number($('ncToolCutLib').value);
+    if(!name||!Number.isFinite(diameter)||diameter<=0||!Number.isFinite(cutLength)||cutLength<=0){alert('Indica un nombre, diámetro y longitud de corte válidos.');return;}
+    const type=$('ncToolKind').value,angle=Number($('ncToolAngleLib').value),tip=Number($('ncToolTipLib').value);
+    if(type==='V-bit'&&(!Number.isFinite(angle)||angle<=0||angle>=180)){alert('El ángulo V debe estar entre 0° y 180°.');return;}
+    const item={id:selectedTool||('tool-'+Date.now()),name,type,diameter,angle,tip,cutLength,shank:Number($('ncToolShankLib').value)||diameter,totalLength:Number($('ncToolTotalLib').value)||cutLength};
+    const idx=tools.findIndex(t=>t.id===item.id);if(idx>=0)tools[idx]=item;else tools.push(item);
+    selectedTool=item.id;persist();renderTools();loadToolForm();
+  });
+  $('ncToolDelete').addEventListener('click',()=>{
+    if(!selectedTool)return;
+    const item=tools.find(t=>t.id===selectedTool);if(!item)return;
+    if(item.id.startsWith('seed-')){alert('Las herramientas iniciales no se pueden borrar; puedes editarlas o crear una copia.');return;}
+    tools=tools.filter(t=>t.id!==selectedTool);selectedTool=tools[0]?.id||null;persist();renderTools();loadToolForm();
+  });
+  $('ncToolApply').addEventListener('click',()=>{
+    const t=tools.find(item=>item.id===selectedTool);if(!t){alert('Selecciona o guarda una herramienta primero.');return;}
+    $('ncToolType').value=t.type;$('ncToolD').value=t.diameter;$('ncToolA').value=t.angle;$('ncToolTip').value=t.tip;$('ncToolCut').value=t.cutLength;
+    $('ncToolType').dispatchEvent(new Event('change',{bubbles:true}));close();
+    if(window.toast)window.toast('Herramienta aplicada a la simulación NC. Comprueba que coincide con la herramienta física.');
+  });
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ncLibraryBackdrop').hidden)close();});
+  window.LogoRasterNCLibrary={open,entries,tools:()=>tools.map(t=>({...t}))};
+  renderCodes();loadToolForm();
+})();

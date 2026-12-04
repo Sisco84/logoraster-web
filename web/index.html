@@ -122,7 +122,7 @@
 
       <!-- NC STUDIO -->
       <section class="mode-view" id="mode-nc">
-        <div class="mode-toolbar nc-toolbar"><div class="mode-heading"><span class="eyebrow">NC WORKSPACE</span><h1>NC Studio <span>Editor CNC · G-code</span></h1></div><div class="toolbar-actions"><label class="btn secondary file-btn">Abrir .NC<input type="file" id="ncFile" accept=".nc,.gcode,.tap,.ngc,.cnc,.txt"></label><button class="btn secondary" id="ncSave">Guardar</button><button class="btn secondary" id="ncDownload">Guardar como</button><button class="btn secondary" id="ncValidate">Validar</button><button class="btn secondary" id="ncBlockToggle">Bloque</button><button class="btn secondary" id="ncToolToggle">V-Bit</button><button class="btn primary" id="ncStock">Calcular material 3D</button><span class="filename" id="ncFilename">Sin programa</span></div></div>
+        <div class="mode-toolbar nc-toolbar"><div class="mode-heading"><span class="eyebrow">NC WORKSPACE</span><h1>NC Studio <span>Editor CNC · G-code</span></h1></div><div class="toolbar-actions"><label class="btn secondary file-btn">Abrir .NC<input type="file" id="ncFile" accept=".nc,.gcode,.tap,.ngc,.cnc,.txt"></label><button class="btn secondary" id="ncSave">Guardar</button><button class="btn secondary" id="ncDownload">Guardar como</button><button class="btn secondary" id="ncValidate">Validar</button><button class="btn secondary" id="ncLibraryOpen">Códigos CNC</button><button class="btn secondary" id="ncBlockToggle">Bloque</button><button class="btn secondary" id="ncToolToggle">Biblioteca herramientas</button><button class="btn primary" id="ncStock">Calcular material 3D</button><span class="filename" id="ncFilename">Sin programa</span></div></div>
         <div class="nc-layout">
           <section class="editor-panel panel"><div class="panel-head editor-head"><div><span class="panel-kicker">01 / PROGRAMA</span><h2>Editor NC</h2></div><div class="editor-head-right"><span id="ncLineCount">0 líneas</span><label class="follow-label"><input id="ncFollow" type="checkbox" checked> Seguir simulación</label></div></div>
             <div class="editor-tools"><button id="ncUndo" title="Deshacer">↶</button><button id="ncRedo" title="Rehacer">↷</button><button id="ncFind" title="Buscar">⌕ Buscar</button><button id="ncExplain" title="Explicar línea seleccionada">? Explicar línea</button><span class="editor-status" id="ncDirty">Sin cambios</span></div>
@@ -246,12 +246,45 @@
     </div>
   </section>
 
+
+      <div class="nc-library-backdrop" id="ncLibraryBackdrop" hidden>
+        <section class="nc-library-modal panel" role="dialog" aria-modal="true" aria-labelledby="ncLibraryTitle">
+          <div class="nc-library-header"><div><span class="panel-kicker">NC STUDIO · AULA CNC</span><h2 id="ncLibraryTitle">Biblioteca CNC</h2><p>Consulta códigos, aprende su función y gestiona las herramientas de simulación.</p></div><button class="icon-btn" id="ncLibraryClose" type="button" aria-label="Cerrar biblioteca">×</button></div>
+          <div class="nc-library-tabs"><button type="button" data-nc-library-tab="codes" class="active">Códigos CNC</button><button type="button" data-nc-library-tab="tools">Herramientas</button></div>
+          <div id="ncCodesPane" class="nc-library-pane">
+            <div class="nc-library-search"><input id="ncLibrarySearch" type="search" placeholder="Buscar G1, M3, avance, arco, herramienta…"><select id="ncLibraryFilter"><option value="all">Todas las familias</option><option>G · Preparación</option><option>M · Miscelánea</option><option>Direcciones · palabras</option></select><span id="ncLibraryCount"></span></div>
+            <div class="nc-library-browser"><div class="nc-library-list" id="ncLibraryList"></div><article class="nc-library-detail" id="ncLibraryDetail"></article></div>
+            <p class="nc-library-footnote">Catálogo didáctico de códigos ISO habituales y extensiones frecuentes. La disponibilidad y sintaxis dependen del control (Fagor, Fanuc, GRBL, LinuxCNC, Siemens, etc.). El simulador avisa cuando una instrucción no está implementada; esta biblioteca no convierte automáticamente ciclos, macros o transformaciones en trayectorias.</p>
+          </div>
+          <div id="ncToolsPane" class="nc-library-pane" hidden>
+            <div class="nc-tool-library-layout">
+              <div><div class="nc-library-list nc-tool-list" id="ncToolLibraryList"></div><div class="nc-tool-list-actions"><button class="btn secondary" id="ncToolNew" type="button">Nueva herramienta</button><button class="btn secondary" id="ncToolDelete" type="button">Eliminar</button></div></div>
+              <div class="nc-tool-form">
+                <label class="field"><span>Nombre de herramienta</span><input id="ncToolName" maxlength="80" placeholder="Ej. V-bit 90° para grabado"></label>
+                <label class="field"><span>Geometría</span><select id="ncToolKind"><option value="V-bit">Fresa en V</option><option value="flat">Fresa plana</option><option value="ball">Fresa esférica</option></select></label>
+                <div class="nc-tool-fields">
+                  <label class="field"><span>Diámetro máximo (mm)</span><input id="ncToolDiameter" type="number" min="0.05" step="0.025"></label>
+                  <label class="field"><span>Ángulo V (°)</span><input id="ncToolAngleLib" type="number" min="1" max="179" step="1"></label>
+                  <label class="field"><span>Diámetro punta (mm)</span><input id="ncToolTipLib" type="number" min="0" step="0.025"></label>
+                  <label class="field"><span>Longitud de corte (mm)</span><input id="ncToolCutLib" type="number" min="0.1" step="0.5"></label>
+                  <label class="field"><span>Diámetro mango (mm)</span><input id="ncToolShankLib" type="number" min="0.05" step="0.025"></label>
+                  <label class="field"><span>Longitud total (mm)</span><input id="ncToolTotalLib" type="number" min="0.1" step="0.5"></label>
+                </div>
+                <p class="nc-library-footnote">La biblioteca guarda los perfiles en el almacenamiento de este navegador. La geometría se aplica a la simulación de material 3D; no modifica el G-code ni sustituye la verificación física de la herramienta y su montaje.</p>
+                <div class="nc-tool-form-actions"><button class="btn secondary" id="ncToolSave" type="button">Guardar herramienta</button><button class="btn primary" id="ncToolApply" type="button">Aplicar a NC Studio</button></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
   <div class="toast" id="toast" role="status"></div>
   <div class="calc-overlay" id="calcOverlay" hidden role="status" aria-live="polite"><div class="calc-card panel"><div class="calc-spinner"></div><h2 id="calcTitle">Calculando trayectorias CNC…</h2><p id="calcMessage">Procesando imagen y geometría de herramienta. Puedes seguir viendo el progreso aquí.</p><div class="calc-progress"><span></span></div><small>El tiempo depende de la resolución, el detalle y la estrategia seleccionada.</small></div></div>
   <div class="modal-backdrop" id="modalBackdrop" hidden><div class="modal panel"><div class="panel-head"><div><span class="panel-kicker">LOGORASTER WEB</span><h2>LogoRaster Web 3.1 · Aether</h2></div><button class="icon-btn" id="closeModal">×</button></div><p>LogoRaster Web 3.1 ejecuta los cálculos CAM en el servidor y permite guardar proyectos en tu espacio de trabajo.</p><p class="muted">El simulador de material utiliza un modelo de campo de alturas. Comprueba siempre el programa y la configuración antes de mecanizar. No sustituye una comprobación de fijaciones, colisiones o seguridad en máquina.</p><button class="btn primary" id="modalOk">Entendido</button></div></div>
   <script src="/assets/stock3d.js"></script>
   <script src="/assets/account.js"></script>
   <script src="/assets/playback-core.js"></script>
+  <script src="/assets/nc-library.js"></script>
   <script src="/assets/app.js"></script>
 </body>
 </html>

@@ -177,6 +177,7 @@ def test_frontend_served():
     css=client.get('/assets/style.css')
     stock3d=client.get('/assets/stock3d.js')
     playback=client.get('/assets/playback-core.js')
+    nc_library=client.get('/assets/nc-library.js')
     assert page.status_code==200 and 'LogoRaster Web' in page.text and 'data-inspector-tab=\"operations\"' in page.text
     assert js.status_code==200 and 'function drawTrajectory' in js.text and 'editorFastMode' in js.text
     assert 'vPreviewDepthBtn' in page.text and 'trajectory2dZoomIn' in page.text
@@ -184,6 +185,10 @@ def test_frontend_served():
     assert stock3d.status_code==200 and 'pointerdown' in stock3d.text and 'cameraMatrix' in stock3d.text
     assert 'source_motion' in js.text and 'ARCO G2' in js.text and 'ARCO G3' in js.text
     assert playback.status_code==200 and 'positionAt' in playback.text
+    assert nc_library.status_code==200
+    assert all(code in nc_library.text for code in ('G0','G1','G2','G3','G17','G21','G54','G90','G91','G94','M3','M5','M6','M30','M98','M99'))
+    assert 'localStorage' in nc_library.text and 'ncToolApply' in nc_library.text
+    assert 'ncLibraryOpen' in page.text and 'ncToolToggle' in page.text and 'data-nc-library-tab' in page.text
     assert '<script src="/assets/playback-core.js"></script>' in page.text
     assert 'renderPlaybackFrame' in js.text and 'followLineIfNeeded' in js.text
     assert css.status_code==200 and '--cyan' in css.text

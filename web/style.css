@@ -158,3 +158,41 @@
 .v-fabricability p{margin:9px 0 0;color:#a8bac9;font-size:9px;line-height:1.45}
 @media(max-width:900px){.v-fabricability-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .legend-played{background:#26d9f3;box-shadow:0 0 7px rgba(38,217,243,.45)}
+
+/* NC Studio teaching library */
+.nc-library-backdrop{position:fixed;inset:0;z-index:60;background:rgba(2,7,14,.82);display:grid;place-items:center;padding:clamp(8px,2vw,24px)}
+.nc-library-backdrop[hidden]{display:none}
+.nc-library-modal{width:min(1120px,96vw);height:min(820px,94vh);display:flex;flex-direction:column;overflow:hidden;background:#101d2d;border-color:#34516a;box-shadow:0 24px 90px rgba(0,0,0,.55)}
+.nc-library-header{display:flex;justify-content:space-between;align-items:flex-start;padding:17px 20px 12px;border-bottom:1px solid #293f55}
+.nc-library-header h2{margin:0;font-size:19px}.nc-library-header p{margin:6px 0 0;color:#829bb0;font-size:11px}
+.nc-library-tabs{display:flex;gap:5px;padding:9px 16px 0;background:#0d1928;border-bottom:1px solid #293f55}
+.nc-library-tabs button{border:1px solid #2b435a;border-bottom:0;border-radius:5px 5px 0 0;padding:9px 13px;background:#15273b;color:#91a8ba;font-size:10px;font-weight:800}
+.nc-library-tabs button.active{background:#1bbfbd;color:#06212a;border-color:#1bbfbd}
+.nc-library-pane{display:flex;flex:1;min-height:0;flex-direction:column;padding:12px 15px}
+.nc-library-search{display:grid;grid-template-columns:minmax(180px,1fr) 220px auto;gap:8px;align-items:center;margin-bottom:10px}
+.nc-library-search input,.nc-library-search select,.nc-tool-form input,.nc-tool-form select{min-width:0;height:35px;border:1px solid #30475f;border-radius:5px;background:#0b1725;color:#e5edf5;padding:0 9px;font:11px var(--mono)}
+#ncLibraryCount{font-size:9px;color:#7f9ab0;white-space:nowrap}
+.nc-library-browser{display:grid;grid-template-columns:minmax(250px,.8fr) minmax(0,1.2fr);gap:10px;flex:1;min-height:0}
+.nc-library-list{overflow:auto;min-height:0;border:1px solid #263d55;border-radius:6px;background:#0b1725;padding:4px}
+.nc-code-row,.nc-tool-row{display:grid;grid-template-columns:58px 1fr;gap:3px 8px;width:100%;text-align:left;padding:8px;border:0;border-bottom:1px solid #1c3045;background:transparent;color:#cbd9e5}
+.nc-code-row b{grid-row:span 2;color:#57d4d0;font:12px var(--mono)}
+.nc-code-row span,.nc-tool-row b{font-size:10px;font-weight:700}
+.nc-code-row small,.nc-tool-row small{color:#718ba1;font-size:8px}
+.nc-code-row:hover,.nc-tool-row:hover,.nc-code-row.selected,.nc-tool-row.selected{background:#163046}
+.nc-library-detail{overflow:auto;border:1px solid #263d55;border-radius:6px;background:#0c1928;padding:17px;color:#b8c9d8;font-size:11px;line-height:1.65}
+.nc-library-detail h3{margin:5px 0 8px;color:#e6f0f7;font-size:17px}
+.nc-library-detail p{margin:6px 0 13px}
+.nc-library-code{color:#55d5d0;font:700 22px var(--mono)}
+.nc-library-detail-label{margin-top:13px;color:#75a9b5;font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+.nc-library-detail pre{padding:10px;border:1px solid #2b4359;border-radius:4px;background:#07111d;color:#b5e1b5;font:12px var(--mono)}
+.nc-library-caution{padding:10px;border-left:2px solid #d5a45e;background:rgba(213,164,94,.08);color:#e4c28e}
+.nc-library-footnote{margin:10px 0 0;color:#748da3;font-size:9px;line-height:1.5}
+.nc-tool-library-layout{display:grid;grid-template-columns:minmax(220px,.7fr) minmax(0,1.3fr);gap:12px;flex:1;min-height:0}
+.nc-tool-list{max-height:100%;}.nc-tool-row{grid-template-columns:1fr;gap:4px}
+.nc-tool-list-actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.nc-tool-form{overflow:auto;padding:5px 3px;color:#b8c9d8}
+.nc-tool-form>.field{margin-bottom:10px}
+.nc-tool-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.nc-tool-form .field>span{font-size:9px;color:#91a8bb}
+.nc-tool-form-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+@media(max-width:720px){.nc-library-modal{width:100%;height:96vh}.nc-library-header{padding:12px}.nc-library-pane{padding:8px}.nc-library-search{grid-template-columns:1fr}.nc-library-search select{width:100%}.nc-library-browser{grid-template-columns:1fr;grid-template-rows:minmax(140px,.8fr) minmax(180px,1.2fr)}.nc-tool-library-layout{grid-template-columns:1fr;grid-template-rows:minmax(120px,.7fr) minmax(0,1.3fr)}.nc-tool-fields{gap:7px}.nc-library-detail{padding:12px}}
