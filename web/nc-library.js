@@ -277,6 +277,19 @@
     if(item.id.startsWith('seed-')){alert('Las herramientas iniciales no se pueden borrar; puedes editarlas o crear una copia.');return;}
     tools=tools.filter(t=>t.id!==selectedTool);selectedTool=tools[0]?.id||null;persist();renderTools();loadToolForm();
   });
+  $('ncToolApplyCam').addEventListener('click',()=>{
+    const saved=tools.find(item=>item.id===selectedTool);if(!saved){alert('Selecciona o guarda una herramienta primero.');return;}
+    captureMaterialParams();
+    const tool={...saved,type:$('ncToolKind').value,diameter:Number($('ncToolDiameter').value),angle:Number($('ncToolAngleLib').value),tip:Number($('ncToolTipLib').value),cutLength:Number($('ncToolCutLib').value)};
+    const profile=activeCutProfiles[selectedMaterial];
+    if(!profile||!Object.keys(profile).some(key=>key!=='source')){
+      alert('No hay parámetros de corte guardados para este material. Completa los campos y guarda la herramienta antes de aplicarlos.');
+      return;
+    }
+    const result=window.LogoRasterApp?.applyCutProfile?.({tool,profile,material:selectedMaterial,materialLabel:materials.find(item=>item.id===selectedMaterial)?.label});
+    if(!result?.ok){alert(result?.message||'No se pudo aplicar el perfil.');return;}
+    close();
+  });
   $('ncToolApply').addEventListener('click',()=>{
     const t=tools.find(item=>item.id===selectedTool);if(!t){alert('Selecciona o guarda una herramienta primero.');return;}
     $('ncToolType').value=t.type;$('ncToolD').value=t.diameter;$('ncToolA').value=t.angle;$('ncToolTip').value=t.tip;$('ncToolCut').value=t.cutLength;
