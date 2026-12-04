@@ -163,7 +163,7 @@
   (function initVNavigation(){
     const stage=$('vStage');
     stage.addEventListener('pointerdown',e=>{
-      if(!state.vImage||e.target.closest('.v-preview-switch')||e.target.closest('.v-depth-legend'))return;
+      if(!state.vImage||e.target.closest('.v-preview-switch'))return;
       $('vDepthReadout').hidden=true;state.vCamera.pointer={x:e.clientX,y:e.clientY};stage.setPointerCapture(e.pointerId);stage.classList.add('is-panning');
     });
     stage.addEventListener('pointermove',e=>{
@@ -191,7 +191,7 @@
       const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
       const previousUrl=img.dataset.objectUrl;
       img.onload=()=>{
-        if(prefix==='v') {state.vImage=file;state.vFabricability=null;$('vFabricability').hidden=true;state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
+        if(prefix==='v') {state.vImage=file;state.vFabricability=null;$('vFabricability').hidden=true;$('vFabricability').open=false;state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
         else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
         img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
         if(previousUrl)URL.revokeObjectURL(previousUrl);
@@ -208,7 +208,6 @@
     $('vPreviewImage').hidden=state.vPreviewMode!=='image';
     $('vDepthCanvas').hidden=state.vPreviewMode!=='depth'||!state.vDepthReady;
     $('vPreviewImage').hidden=state.vPreviewMode!=='image';
-    $('vDepthLegend').hidden=state.vPreviewMode!=='depth'||!state.vDepthReady;
     renderVWorkpiece();
     if(state.vPreviewMode==='depth'&&!state.vDepthReady){
       $('vDepthStatus').textContent='Calculando la geometría real de la fresa V…';
@@ -255,7 +254,6 @@
       state.vDepthMax=Number(info.deepest_depth)>0?Number(info.deepest_depth):effective*(1-minGray/255);
       state.vDepthReady=true;
       $('vDepthCanvas').hidden=state.vPreviewMode!=='depth';
-      $('vDepthLegend').hidden=state.vPreviewMode!=='depth';
       $('vDepthReadout').hidden=true;
       renderVWorkpiece();
       if(info.tool){
