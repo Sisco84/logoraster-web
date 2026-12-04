@@ -228,7 +228,7 @@ def vcarve(
                     origin=_origin(fx, fy), planner=str(planner),
                 )
             E.embed_logoraster_metadata(out, {
-                "tool_type": selected_tool, "diameter": tool_diameter, "angle": tool_angle,
+                "tool_type": "V-bit", "diameter": tool_diameter, "angle": tool_angle,
                 "tip_diameter": tool_tip_diameter, "cut_length": tool_cut_length,
                 "shank_diameter": None, "total_length": None,
                 "stock_x": size_x_mm, "stock_y": size_y_mm,
@@ -293,7 +293,7 @@ def zdepth(
             center_x = -float(fx) * float(size_x_mm) + float(size_x_mm) / 2.0
             center_y = (1.0 - float(fy)) * float(size_y_mm) - float(size_y_mm) / 2.0
             E.embed_logoraster_metadata(out, {
-                "tool_type": "VBIT", "diameter": tool_diameter, "angle": tool_angle,
+                "tool_type": selected_tool, "diameter": tool_diameter, "angle": tool_angle,
                 "tip_diameter": tool_tip_diameter, "cut_length": tool_cut_length,
                 "shank_diameter": None, "total_length": None,
                 "stock_x": size_x_mm, "stock_y": size_y_mm,
