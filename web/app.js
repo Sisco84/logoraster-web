@@ -5,7 +5,7 @@
     mode: 'vcarve', lastMode: 'nc', vImage: null, zImage: null, vAspect: 1, zAspect: 1,
     vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], ncText: '', ncName: '', moves: [],
     currentMove: 0, selectedLine: 1, playing: false, timer: null, lastTick: 0,
-    parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory',
+    parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1 }, trajectory3dCache: null, trajectory3dProject: null,
     cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [],
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
     undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '',
@@ -41,7 +41,7 @@
     state.mode=mode;
     document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
     document.querySelectorAll('.mode-view').forEach(v=>v.classList.toggle('active',v.id===`mode-${mode}`));
-    if(mode==='nc') { requestAnimationFrame(resizeTrajectory); }
+    if(mode==='nc') { requestAnimationFrame(()=>state.trajectoryView==='3d'?resizeTrajectory3D():resizeTrajectory()); }
   }
   document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
   $('aboutBtn').onclick=()=>$('modalBackdrop').hidden=false;
@@ -387,13 +387,141 @@
     $('ncPosition').textContent=`X ${fmt(m.end[0],3)} · Y ${fmt(m.end[1],3)} · Z ${fmt(m.end[2],3)} mm`;
   }
   function resizeTrajectory(){buildTrajectoryCache();drawTrajectory();}
-  window.addEventListener('resize',()=>{if(state.mode==='nc')resizeTrajectory();});
+
+  function trajectory3DProjector(w,h,bounds,scale,center,yaw,pitch,zBoost){
+    const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+    return p=>{
+      const x=p[0]-center[0],y=p[1]-center[1],z=(p[2]-center[2])*zBoost;
+      const rx=x*cy-y*sy, ry=x*sy+y*cy;
+      const vertical=ry*cp-z*sp, depth=ry*sp+z*cp;
+      return [w*.5+rx*scale,h*.52-vertical*scale,depth];
+    };
+  }
+  function buildTrajectory3DCache(){
+    const canvas=$('trajectory3dCanvas');if(!canvas)return;
+    const rect=canvas.getBoundingClientRect(),dpr=Math.min(2,window.devicePixelRatio||1);
+    const w=Math.max(320,Math.round(rect.width*dpr)),h=Math.max(240,Math.round(rect.height*dpr));
+    canvas.width=w;canvas.height=h;
+    const cache=document.createElement('canvas');cache.width=w;cache.height=h;
+    const ctx=cache.getContext('2d');ctx.clearRect(0,0,w,h);
+    const moves=state.moves;
+    if(!moves.length){state.trajectory3dCache=cache;state.trajectory3dProject=null;return;}
+    let xmin=Infinity,xmax=-Infinity,ymin=Infinity,ymax=-Infinity,zmin=Infinity,zmax=-Infinity;
+    for(const m of moves)for(const p of [m.start,m.end]){
+      xmin=Math.min(xmin,p[0]);xmax=Math.max(xmax,p[0]);ymin=Math.min(ymin,p[1]);ymax=Math.max(ymax,p[1]);
+      zmin=Math.min(zmin,p[2]);zmax=Math.max(zmax,p[2]);
+    }
+    const spanX=Math.max(.001,xmax-xmin),spanY=Math.max(.001,ymax-ymin),spanZ=Math.max(.2,zmax-zmin);
+    const zBoost=Math.max(1,Math.min(15,Math.max(spanX,spanY)*.07/spanZ));
+    const yaw=state.trajectory3d.yaw,pitch=state.trajectory3d.pitch,zoom=state.trajectory3d.zoom;
+    const center=[(xmin+xmax)/2,(ymin+ymax)/2,(zmin+zmax)/2];
+    const pad=52*dpr;
+    const fit=Math.min((w-2*pad)/(spanX+spanY),(h-2*pad)/(spanX+spanY+spanZ*zBoost));
+    const scale=Math.max(.05,fit*1.35*zoom);
+    const project=trajectory3DProjector(w,h,null,scale,center,yaw,pitch,zBoost);
+    state.trajectory3dProject=project;
+    const p=(x,y,z=0)=>project([x,y,z]);
+    // Subtle reference plane at Z0 with a grounded XY grid.
+    const planeZ=0;
+    ctx.lineWidth=1*dpr;ctx.strokeStyle='rgba(74,108,137,.24)';
+    ctx.beginPath();
+    const divisions=10;
+    for(let i=0;i<=divisions;i++){
+      const x=xmin+spanX*i/divisions,y=ymin+spanY*i/divisions;
+      let a=p(x,ymin,planeZ),b=p(x,ymax,planeZ);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);
+      a=p(xmin,y,planeZ);b=p(xmax,y,planeZ);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);
+    }
+    ctx.stroke();
+    // Stock boundary from LR metadata when available, otherwise the XY program bounds.
+    const meta=state.ncMetadata||{},sx=Number(meta.STOCK_X),sy=Number(meta.STOCK_Y);
+    const cx=Number(meta.STOCK_CENTER_X||0),cy=Number(meta.STOCK_CENTER_Y||0);
+    const x0=sx>0?cx-sx/2:xmin,x1=sx>0?cx+sx/2:xmax;
+    const y0=sy>0?cy-sy/2:ymin,y1=sy>0?cy+sy/2:ymax;
+    const corners=[[x0,y0,0],[x1,y0,0],[x1,y1,0],[x0,y1,0],[x0,y0,0]].map(p=>project(p));
+    ctx.strokeStyle='rgba(68,214,204,.68)';ctx.lineWidth=1.35*dpr;ctx.beginPath();
+    corners.forEach((v,i)=>{if(i===0)ctx.moveTo(v[0],v[1]);else ctx.lineTo(v[0],v[1]);});ctx.stroke();
+    // Draw axes from the origin to make machine coordinates easy to read.
+    const origin=project([0,0,0]),axisX=project([Math.max(spanX*.24,1),0,0]),axisY=project([0,Math.max(spanY*.24,1),0]),axisZ=project([0,0,Math.max(spanZ*.35,1)]);
+    ctx.lineWidth=2*dpr;ctx.font=`bold ${10*dpr}px sans-serif`;
+    for(const [end,label,color] of [[axisX,'X','#62b9f1'],[axisY,'Y','#66d8b4'],[axisZ,'Z','#e7a1d1']]){
+      ctx.strokeStyle=color;ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(origin[0],origin[1]);ctx.lineTo(end[0],end[1]);ctx.stroke();
+      ctx.fillText(label,end[0]+4*dpr,end[1]-4*dpr);
+    }
+    const classes=[
+      {test:m=>m.code===0,color:'rgba(75,190,228,.72)',width:1.05,dash:[4*dpr,4*dpr]},
+      {test:m=>m.code===1&&m.cutting,color:'rgba(246,184,76,.96)',width:1.7,dash:[]},
+      {test:m=>m.code===1&&!m.cutting,color:'rgba(229,105,177,.82)',width:1.15,dash:[]},
+    ];
+    for(const cls of classes){
+      ctx.strokeStyle=cls.color;ctx.lineWidth=cls.width*dpr;ctx.setLineDash(cls.dash);ctx.beginPath();let previous=-2;
+      for(const m of moves){
+        if(!cls.test(m)){previous=-2;continue;}
+        const a=project(m.start),b=project(m.end);
+        if(m.index!==previous+1)ctx.moveTo(a[0],a[1]);else ctx.lineTo(a[0],a[1]);
+        ctx.lineTo(b[0],b[1]);previous=m.index;
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    state.trajectory3dCache=cache;
+  }
+  function drawTrajectory3D(){
+    const canvas=$('trajectory3dCanvas');if(!canvas)return;
+    const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
+    if(state.trajectory3dCache)ctx.drawImage(state.trajectory3dCache,0,0);
+    const moves=state.moves;
+    if(!moves.length){$('nc3dHelp').hidden=false;return;}
+    $('nc3dHelp').hidden=true;
+    const m=moves[Math.min(state.currentMove,moves.length-1)],project=state.trajectory3dProject;if(!m||!project)return;
+    const a=project(m.start),b=project(m.end),dpr=Math.min(2,window.devicePixelRatio||1);
+    ctx.strokeStyle='rgba(255,244,201,.98)';ctx.lineWidth=3*dpr;ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+    ctx.fillStyle='#20d7cf';ctx.beginPath();ctx.arc(b[0],b[1],5*dpr,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#e8ffff';ctx.lineWidth=1.5*dpr;ctx.stroke();
+    // Cutter-axis indicator follows the tool's current XY point, including Z.
+    const tip=project(m.end),top=project([m.end[0],m.end[1],m.end[2]+Math.max(.5,Math.abs(m.end[2])*.35)]);
+    ctx.strokeStyle='rgba(32,215,207,.72)';ctx.lineWidth=1.4*dpr;ctx.beginPath();ctx.moveTo(tip[0],tip[1]);ctx.lineTo(top[0],top[1]);ctx.stroke();
+    $('nc3dPosition').textContent=`X ${fmt(m.end[0],3)} · Y ${fmt(m.end[1],3)} · Z ${fmt(m.end[2],3)} mm`;
+  }
+  function resizeTrajectory3D(){buildTrajectory3DCache();drawTrajectory3D();}
+  function setTrajectoryView(view){
+    state.trajectoryView=view==='3d'?'3d':'2d';
+    $('trajectory2dBtn').classList.toggle('active',state.trajectoryView==='2d');
+    $('trajectory3dBtn').classList.toggle('active',state.trajectoryView==='3d');
+    $('trajectoryStage').hidden=state.trajectoryView!=='2d';
+    $('trajectory3dStage').hidden=state.trajectoryView!=='3d';
+    requestAnimationFrame(()=>state.trajectoryView==='3d'?resizeTrajectory3D():resizeTrajectory());
+  }
+  $('trajectory2dBtn').addEventListener('click',()=>setTrajectoryView('2d'));
+  $('trajectory3dBtn').addEventListener('click',()=>setTrajectoryView('3d'));
+  $('trajectory3dReset').addEventListener('click',()=>{
+    state.trajectory3d={yaw:.72,pitch:.78,zoom:1};resizeTrajectory3D();
+  });
+  const trajectory3dCanvas=$('trajectory3dCanvas');
+  trajectory3dCanvas.addEventListener('pointerdown',e=>{
+    trajectory3dCanvas.setPointerCapture(e.pointerId);
+    trajectory3dCanvas.dataset.dragX=String(e.clientX);trajectory3dCanvas.dataset.dragY=String(e.clientY);
+  });
+  trajectory3dCanvas.addEventListener('pointermove',e=>{
+    if(!trajectory3dCanvas.hasPointerCapture(e.pointerId))return;
+    const dx=e.clientX-Number(trajectory3dCanvas.dataset.dragX||e.clientX),dy=e.clientY-Number(trajectory3dCanvas.dataset.dragY||e.clientY);
+    trajectory3dCanvas.dataset.dragX=String(e.clientX);trajectory3dCanvas.dataset.dragY=String(e.clientY);
+    state.trajectory3d.yaw+=dx*.009;state.trajectory3d.pitch=Math.max(.18,Math.min(1.42,state.trajectory3d.pitch+dy*.008));
+    resizeTrajectory3D();
+  });
+  trajectory3dCanvas.addEventListener('wheel',e=>{
+    e.preventDefault();state.trajectory3d.zoom=Math.max(.45,Math.min(3.2,state.trajectory3d.zoom*(e.deltaY<0?1.12:.89)));
+    resizeTrajectory3D();
+  },{passive:false});
+  trajectory3dCanvas.addEventListener('dblclick',()=>{
+    state.trajectory3d={yaw:.72,pitch:.78,zoom:1};resizeTrajectory3D();
+  });
+  window.addEventListener('resize',()=>{if(state.mode==='nc'){if(state.simTab==='trajectory'&&state.trajectoryView==='3d')resizeTrajectory3D();else if(state.simTab==='trajectory')resizeTrajectory();}});
   function updatePlaybackUI(){
     const max=Math.max(0,state.moves.length-1);state.currentMove=Math.max(0,Math.min(max,state.currentMove));$('ncTimeline').max=max;$('ncTimeline').value=state.currentMove;
     $('ncBlockLabel').textContent=`Bloque ${fmt(state.currentMove+1,0)} / ${fmt(state.moves.length,0)}`;
     const m=state.moves[state.currentMove];$('ncLineLabel').textContent=m?`Línea ${m.line} · ${m.code===0?'Rápido':'Corte'}`:'Línea —';
     if(m){state.currentSourceLine=m.line;updateExecutionMarker(); if(state.playing&&$('ncFollow').checked)followLineIfNeeded(m.line);if(window.Stock3D&&state.simTab==='stock')window.Stock3D.updateTool(m.end);}
-    drawTrajectory();
+    if(state.trajectoryView==='3d')drawTrajectory3D();else drawTrajectory();
   }
   function scrollToLine(line){const t=$('ncCode');const top=10+(Math.max(1,line)-1)*19;const target=Math.max(0,top-t.clientHeight*.42);t.scrollTop=target;syncEditorScroll();}
   function followLineIfNeeded(line){
@@ -414,7 +542,7 @@
   $('pauseBtn').onclick=()=>stopPlayback();$('prevBtn').onclick=()=>{stopPlayback();setMove(state.currentMove-1);};$('nextBtn').onclick=()=>{stopPlayback();setMove(state.currentMove+1);};$('resetBtn').onclick=()=>{stopPlayback();setMove(0);};
   $('ncTimeline').addEventListener('input',e=>{stopPlayback();setMove(Number(e.target.value));});
   $('ncFollow').addEventListener('change',e=>{if(e.target.checked){const m=state.moves[state.currentMove];if(m)scrollToLine(m.line);}});
-  function switchSimTab(tab){state.simTab=tab;document.querySelectorAll('.sim-tab').forEach(b=>b.classList.toggle('active',b.dataset.simtab===tab));$('trajectoryStage').hidden=tab!=='trajectory';$('stockStage').hidden=tab!=='stock';if(tab==='trajectory')resizeTrajectory();else if(window.Stock3D)requestAnimationFrame(()=>window.Stock3D.resize());}
+  function switchSimTab(tab){state.simTab=tab;document.querySelectorAll('.sim-tab').forEach(b=>b.classList.toggle('active',b.dataset.simtab===tab));$('trajectoryViewControls').hidden=tab!=='trajectory';$('trajectoryStage').hidden=tab!=='trajectory'||state.trajectoryView!=='2d';$('trajectory3dStage').hidden=tab!=='trajectory'||state.trajectoryView!=='3d';$('stockStage').hidden=tab!=='stock';if(tab==='trajectory'){if(state.trajectoryView==='3d')resizeTrajectory3D();else resizeTrajectory();}else if(window.Stock3D)requestAnimationFrame(()=>window.Stock3D.resize());}
   document.querySelectorAll('.sim-tab').forEach(b=>b.addEventListener('click',()=>switchSimTab(b.dataset.simtab)));
   function updateNCToolFields(){
     const automatic=$('ncToolType').value==='auto',isV=automatic||$('ncToolType').value==='V-bit';
