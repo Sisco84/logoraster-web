@@ -158,6 +158,15 @@
     }
     ctx.restore();
   }
+  function getVToolpathSignature(){
+    return JSON.stringify({
+      imageName:state.vImage?.name||'',imageSize:state.vImage?.size||0,imageModified:state.vImage?.lastModified||0,
+      width:num('vWidth'),height:num('vHeight'),threshold:num('vThreshold'),invert:$('vInvert').checked,crop:$('vCrop').checked,
+      depth:num('vDepth'),step:num('vStep'),angle:num('vAngle'),diameter:num('vDiameter'),tip:num('vTip'),
+      cutLength:num('vCutLength'),feed:num('vFeed'),plunge:num('vPlunge'),rapid:num('vRapid'),spindle:num('vSpindle'),
+      origin:state.vOrigin.slice()
+    });
+  }
   function invalidateVToolpath(){
     if(!state.vToolpathMoves.length)return;
     state.vToolpathMoves=[];
@@ -424,7 +433,7 @@
     const fields={size_x_mm:num('zWidth'),size_y_mm:num('zHeight'),resolution:num('zResolution'),max_depth:num('zDepth'),white_offset:num('zOffset'),gamma:num('zGamma'),contrast:num('zContrast'),brightness:0,invert:$('zInvert').checked,keep_ratio:$('zKeepRatio').checked,crop_black:$('zCrop').checked,black_threshold:0,step_mm:num('zStep'),feed_cut:num('zFeed'),feed_plunge:num('zPlunge'),rapid:5000,z_safe:10,z_travel:1,spindle:10000,tool_type:$('zToolType').value,tool_diameter:num('zDiameter'),tool_angle:num('zAngle'),tool_tip_diameter:num('zTip'),tool_cut_length:num('zCutLength'),fx:state.zOrigin[0],fy:state.zOrigin[1]};
     Object.entries(fields).forEach(([k,v])=>appendForm(fd,k,v));return fd;
   }
-  ['vWidth','vHeight','vThreshold','vInvert','vCrop','vDepth','vStep','vAngle','vDiameter','vTip','vCutLength','vFeed','vPlunge','vRapid','vSpindle','vPlanner'].forEach(id=>{
+  ['vWidth','vHeight','vKeepRatio','vThreshold','vInvert','vCrop','vDepth','vStep','vAngle','vDiameter','vTip','vCutLength','vFeed','vPlunge','vRapid','vSpindle','vPlanner'].forEach(id=>{
     const el=$(id);if(!el)return;
     el.addEventListener('input',invalidateVToolpath);
     el.addEventListener('change',invalidateVToolpath);
@@ -439,6 +448,8 @@
   async function generate(prefix) {
     const image=prefix==='v'?state.vImage:state.zImage;
     if(!image){toast('Primero importa una imagen.',true);return;}
+    const generationSignature=prefix==='v'?getVToolpathSignature():null;
+    const generationImage=prefix==='v'?state.vImage:null;
     const button=$(prefix==='v'?'vGenerate':'zGenerate'),status=$(prefix+'CalcStatus');button.disabled=true;const original=button.textContent;button.textContent='Calculando…';status.textContent='Calculando trayectorias y estimación de tiempo…';
     $('calcTitle').textContent=prefix==='v'?'Calculando V-Carve…':'Calculando Z-Depth…';$('calcMessage').textContent='Analizando imagen, compensación de herramienta y optimización de trayectorias. Los cálculos pueden tardar según el detalle.';$('calcOverlay').hidden=false;await new Promise(requestAnimationFrame);
     try{
@@ -461,9 +472,11 @@
       if(prefix==='v'){
         try{
           parsedOutput=await api('/api/nc/parse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:result.nc})});
-          state.vToolpathMoves=Array.isArray(parsedOutput.moves)?parsedOutput.moves:[];
+          const inputsStillMatch=state.vImage===generationImage&&getVToolpathSignature()===generationSignature;
+          state.vToolpathMoves=inputsStillMatch&&Array.isArray(parsedOutput.moves)?parsedOutput.moves:[];
           $('vToolpathToggle').hidden=!state.vToolpathMoves.length;
           $('vShowToolpath').checked=state.vToolpathMoves.length>0;
+          if(!inputsStillMatch)toast('El NC se ha generado, pero han cambiado los parámetros CAM durante el cálculo. Regenera para ver la trayectoria sobre la imagen actual.');
           renderVWorkpiece();
         }catch(parseError){
           state.vToolpathMoves=[];$('vToolpathToggle').hidden=true;
