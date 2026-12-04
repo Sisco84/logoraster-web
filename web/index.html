@@ -266,7 +266,14 @@
           <div class="nc-library-header"><div><span class="panel-kicker">NC STUDIO · AULA CNC</span><h2 id="ncLibraryTitle">Biblioteca CNC</h2><p>Consulta códigos, aprende su función y gestiona las herramientas de simulación.</p></div><button class="icon-btn" id="ncLibraryClose" type="button" aria-label="Cerrar biblioteca">×</button></div>
           <div class="nc-library-tabs"><button type="button" data-nc-library-tab="codes" class="active">Códigos CNC</button><button type="button" data-nc-library-tab="tools">Herramientas</button></div>
           <div id="ncCodesPane" class="nc-library-pane">
-            <div class="nc-library-search"><input id="ncLibrarySearch" type="search" placeholder="Buscar G1, M3, avance, arco, herramienta…"><select id="ncLibraryFilter"><option value="all">Todas las familias</option><option>G · Preparación</option><option>M · Miscelánea</option><option>Direcciones · palabras</option></select><span id="ncLibraryCount"></span></div>
+            <div class="nc-library-search nc-library-search-extended">
+              <input id="ncLibrarySearch" type="search" placeholder="Buscar G1, M3, avance, arco, herramienta…">
+              <select id="ncLibraryController" aria-label="Perfil de control"><option value="all">Todos los controles</option><option value="fagor">Fagor</option><option value="fanuc">Fanuc</option><option value="grbl">GRBL</option><option value="linuxcnc">LinuxCNC</option><option value="siemens">Siemens</option></select>
+              <select id="ncLibrarySupport" aria-label="Cobertura en LogoRaster"><option value="all">Toda la cobertura</option><option value="trajectory">Interviene en trayectoria</option><option value="partial">Soporte parcial</option><option value="recognised">Reconocido sin geometría</option><option value="warning">Advertencia / no simulado</option><option value="reference">Solo referencia</option></select>
+              <select id="ncLibraryFilter" aria-label="Familia de código"><option value="all">Todas las familias</option><option>G · Preparación</option><option>M · Miscelánea</option><option>Direcciones · palabras</option></select>
+              <span id="ncLibraryCount"></span>
+            </div>
+            <p class="nc-library-profile-note" id="ncLibraryProfileNote" role="status">Vista general. La compatibilidad escrita en cada ficha es orientativa y no valida una versión o máquina concreta.</p>
             <div class="nc-library-browser"><div class="nc-library-list" id="ncLibraryList"></div><article class="nc-library-detail" id="ncLibraryDetail"></article></div>
             <p class="nc-library-footnote">Catálogo didáctico de códigos ISO habituales y extensiones frecuentes. La disponibilidad y sintaxis dependen del control (Fagor, Fanuc, GRBL, LinuxCNC, Siemens, etc.). El simulador avisa cuando una instrucción no está implementada; esta biblioteca no convierte automáticamente ciclos, macros o transformaciones en trayectorias.</p>
           </div>

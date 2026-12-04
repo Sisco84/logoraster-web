@@ -50,7 +50,10 @@
     [89,'Mandrinado con retorno','Ciclo de mandrinado con permanencia y retorno programado.','G89 X10 Y10 Z-8 R2 P1 F80','Fanuc y controles compatibles.','Ciclo no expandido.'],
     [90,'Programación absoluta','Las coordenadas se miden desde el origen activo.','G90 G1 X20 Y10','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado por el analizador y simulador.'],
     [91,'Programación incremental','Las coordenadas representan desplazamientos desde la posición actual.','G91 G1 X5 Y0','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado por el analizador y simulador.'],
-    [92,'Desplazamiento de origen','Establece un desplazamiento lógico de coordenadas; su semántica varía.','G92 X0 Y0 Z0','ISO/Fanuc; GRBL; LinuxCNC; Fagor con diferencias.','Se advierte; requiere conocer el estado previo del control.'],
+    [90.1,'Centro de arco absoluto','Interpreta I/J como coordenadas absolutas del centro del arco.','G90.1 G2 X20 Y0 I10 J0','LinuxCNC y otros controles; no universal.','Interpretado solo para arcos XY G17.'],
+    [91.1,'Centro de arco incremental','Interpreta I/J como desplazamientos desde el inicio del arco.','G91.1 G2 X20 Y0 I5 J0','ISO/Fanuc y controles compatibles; verificar el control.','Modo incremental predeterminado del simulador para arcos XY.'],
+    [92,'Desplazamiento de origen','Establece un desplazamiento lógico de coordenadas; su semántica varía.','G92 X0 Y0 Z0','ISO/Fanuc; GRBL; LinuxCNC; Fagor con diferencias.','Se aplica el desplazamiento lógico durante el análisis.'],
+    [92.1,'Cancelar desplazamiento G92','Cancela el desplazamiento lógico establecido mediante G92.','G92.1','LinuxCNC y controles compatibles; verificar el control.','Cancela el offset lógico en el analizador.'],
     [93,'Avance inverso','Interpreta F como inverso del tiempo de movimiento, no como mm/min.','G93 G1 X10 Y0 F2','Fanuc/LinuxCNC y controles compatibles.','La estimación simple de tiempo no lo convierte.'],
     [94,'Avance por minuto','F se expresa como unidades lineales por minuto.','G94 G1 X10 F500','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado como modo de avance habitual.'],
     [95,'Avance por revolución','F se expresa por revolución del husillo.','G95 G1 Z-10 F0.2','Fanuc/LinuxCNC y controles compatibles.','Requiere sincronización RPM para estimar tiempo.'],
@@ -97,6 +100,34 @@
     ['O','Número de programa','Identificador de programa en controles que usan formato O.','O1001']
   ];
   words.forEach(([code,t,d,e])=>add(code,'Direcciones · palabras',t,d,e,'Palabra ISO común; interpretación dependiente del bloque y del control.','El visor puede mostrar la palabra, pero no implica que la función esté implementada.'));
+  // Coverage is mapped to the behaviour of LogoRaster's current parser
+  // (engine/gcode_simulator.py), not to a promise about a physical controller.
+  const trajectoryCodes=new Set(['G0','G1','G17','G20','G21','G90','G91','G92','G92.1']);
+  const partialCodes=new Set(['G2','G3','G18','G19','G90.1','G91.1','I/J/K','R']);
+  const recognisedCodes=new Set(['G40','G49','G80','G94']);
+  const warningCodes=new Set(['G10','G28','G30','G41','G42','G43','G44','G53','G54','G55','G56','G57','G58','G59']);
+  function supportFor(item){
+    const code=String(item.code).toUpperCase();
+    if(trajectoryCodes.has(code)||['X','Y','Z','F'].includes(code))return {id:'trajectory',label:'Interviene en trayectoria/avance'};
+    if(partialCodes.has(code))return {id:'partial',label:'Parcial: solo en supuestos concretos'};
+    if(recognisedCodes.has(code))return {id:'recognised',label:'Reconocido; sin efecto geométrico'};
+    if(warningCodes.has(code))return {id:'warning',label:'Advertencia; no se simula'};
+    return {id:'reference',label:'Solo referencia didáctica'};
+  }
+  const controllerProfiles={
+    all:{label:'Todos los controles',tokens:[],note:'Vista general. La compatibilidad escrita en cada ficha es orientativa y no valida una versión o máquina concreta.'},
+    fagor:{label:'Fagor',tokens:['fagor'],note:'Se muestran fichas cuya nota de compatibilidad menciona Fagor. Revisa la generación y el modelo del control.'},
+    fanuc:{label:'Fanuc',tokens:['fanuc'],note:'Se muestran fichas cuya nota menciona Fanuc o ISO/Fanuc. Los ciclos, parámetros y opciones varían según la serie.'},
+    grbl:{label:'GRBL',tokens:['grbl'],note:'Se muestran fichas que mencionan GRBL. La compatibilidad depende de firmware, configuración y remitente.'},
+    linuxcnc:{label:'LinuxCNC',tokens:['linuxcnc'],note:'Se muestran fichas que mencionan LinuxCNC. Comprueba la versión y los ajustes INI/HAL de la máquina.'},
+    siemens:{label:'Siemens',tokens:['siemens'],note:'El catálogo actual todavía no dispone de fichas con compatibilidad Siemens documentada. No extrapoles automáticamente la sintaxis Fanuc/ISO.'}
+  };
+  function controllerMatches(item,profile){
+    const config=controllerProfiles[profile]||controllerProfiles.all;
+    if(!config.tokens.length)return true;
+    const source=String(item.compatibility||'').toLowerCase();
+    return config.tokens.some(token=>source.includes(token));
+  }
   const key='logoraster.nc.tools.v1';
   const defaults=[
     ...[30,60,90,120].map(angle=>({id:'seed-v'+angle,name:'V-bit '+angle+'° · Ø3.175',type:'V-bit',diameter:3.175,angle,tip:0.2,cutLength:12,shank:3.175,totalLength:38})),
@@ -107,14 +138,16 @@
   try{const saved=JSON.parse(localStorage.getItem(key)||'null');if(Array.isArray(saved)&&saved.length)tools=saved;}catch(_){}
   let selectedCode=0,selectedTool=tools[0]?.id||null,tab='codes';
   function showCode(item){
-    $('ncLibraryDetail').innerHTML='<div class="nc-library-code">'+esc(item.code)+'</div><h3>'+esc(item.title)+'</h3><p>'+esc(item.description)+'</p><div class="nc-library-detail-label">Ejemplo</div><pre>'+esc(item.example)+'</pre><button type="button" class="btn primary nc-insert-example" data-insert-example="'+esc(item.example)+'">Insertar ejemplo en NC Studio</button><div class="nc-library-detail-label">Compatibilidad orientativa</div><p>'+esc(item.compatibility)+'</p><div class="nc-library-detail-label">En LogoRaster NC Studio</div><p>'+esc(item.simulator)+'</p><p class="nc-library-caution">Importante: un código ISO no garantiza idéntico comportamiento en todos los controles. Comprueba siempre el manual de la máquina y valida el programa en su control.</p>';
+    const support=supportFor(item);
+    $('ncLibraryDetail').innerHTML='<div class="nc-library-code">'+esc(item.code)+'</div><div class="nc-support-pill level-'+support.id+'">'+esc(support.label)+'</div><h3>'+esc(item.title)+'</h3><p>'+esc(item.description)+'</p><div class="nc-library-detail-label">Ejemplo</div><pre>'+esc(item.example)+'</pre><button type="button" class="btn primary nc-insert-example" data-insert-example="'+esc(item.example)+'">Insertar ejemplo en NC Studio</button><div class="nc-library-detail-label">Compatibilidad orientativa</div><p>'+esc(item.compatibility)+'</p><div class="nc-library-detail-label">En LogoRaster NC Studio</div><p>'+esc(item.simulator)+'</p><p class="nc-library-caution">Importante: un código ISO no garantiza idéntico comportamiento en todos los controles. Comprueba siempre el manual de la máquina y valida el programa en su control.</p>';
     $('ncLibraryDetail').querySelector('[data-insert-example]')?.addEventListener('click',e=>{const snippet=e.currentTarget.dataset.insertExample;if(window.LogoRasterApp?.insertSnippet){window.LogoRasterApp.insertSnippet(snippet);close();}else alert('No se pudo acceder al editor NC Studio.');});
   }
   function renderCodes(){
-    const q=$('ncLibrarySearch').value.trim().toLowerCase(),family=$('ncLibraryFilter').value;
-    const filtered=entries.map((item,index)=>({...item,index})).filter(item=>(family==='all'||item.family===family)&&(!q||[item.code,item.title,item.description,item.example,item.compatibility].join(' ').toLowerCase().includes(q)));
+    const q=$('ncLibrarySearch').value.trim().toLowerCase(),family=$('ncLibraryFilter').value,profile=$('ncLibraryController').value,level=$('ncLibrarySupport').value;
+    const filtered=entries.map((item,index)=>({...item,index,support:supportFor(item)})).filter(item=>(family==='all'||item.family===family)&&controllerMatches(item,profile)&&(level==='all'||item.support.id===level)&&(!q||[item.code,item.title,item.description,item.example,item.compatibility].join(' ').toLowerCase().includes(q)));
+    $('ncLibraryProfileNote').textContent=controllerProfiles[profile]?.note||controllerProfiles.all.note;
     $('ncLibraryCount').textContent=filtered.length+' de '+entries.length+' referencias';
-    $('ncLibraryList').innerHTML=filtered.map(item=>'<button type="button" class="nc-code-row'+(item.index===selectedCode?' selected':'')+'" data-index="'+item.index+'"><b>'+esc(item.code)+'</b><span>'+esc(item.title)+'</span><small>'+esc(item.family)+'</small></button>').join('')||'<p class="muted">No hay códigos que coincidan.</p>';
+    $('ncLibraryList').innerHTML=filtered.map(item=>'<button type="button" class="nc-code-row'+(item.index===selectedCode?' selected':'')+'" data-index="'+item.index+'"><b>'+esc(item.code)+'</b><span>'+esc(item.title)+'</span><small>'+esc(item.family)+' · '+esc(item.support.label)+'</small></button>').join('')||'<p class="muted">No hay códigos que coincidan.</p>';
     $('ncLibraryList').querySelectorAll('[data-index]').forEach(el=>el.addEventListener('click',()=>{selectedCode=Number(el.dataset.index);showCode(entries[selectedCode]);renderCodes();}));
     if(filtered.length){if(!filtered.some(item=>item.index===selectedCode))selectedCode=filtered[0].index;showCode(entries[selectedCode]);}
     if(!filtered.length)$('ncLibraryDetail').innerHTML='<p class="muted">Selecciona otra categoría o modifica la búsqueda.</p>';
@@ -153,6 +186,8 @@
   document.querySelectorAll('[data-nc-library-tab]').forEach(b=>b.addEventListener('click',()=>open(b.dataset.ncLibraryTab)));
   $('ncLibrarySearch').addEventListener('input',renderCodes);
   $('ncLibraryFilter').addEventListener('change',renderCodes);
+  $('ncLibraryController').addEventListener('change',renderCodes);
+  $('ncLibrarySupport').addEventListener('change',renderCodes);
   $('ncToolKind').addEventListener('change',loadToolForm);
   $('ncToolNew').addEventListener('click',()=>{selectedTool=null;loadToolForm();$('ncToolName').focus();});
   $('ncToolSave').addEventListener('click',()=>{
