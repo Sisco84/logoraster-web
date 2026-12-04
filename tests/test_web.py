@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 from PIL import Image, ImageDraw
+import base64
 from pathlib import Path
 import io
 from app import app
@@ -37,9 +38,31 @@ def test_vcarve():
     }
     r=client.post('/api/vcarve', data=fields, files={'file':('test.png',png_bytes(),'image/png')}, headers=csrf_headers())
     assert r.status_code==200, r.text[:2000]
-    j=r.json(); assert 'G21' in j['nc'] and j['moves'] and j['preview_png']
+    j=r.json(); assert 'G21' in j['nc'] and j['moves'] and j['preview_png'] and j['depth_preview_png']
     assert '(LR_META:TOOL_ANGLE=120.0)' in j['nc']
     assert '(#DGWZ RECT' in j['nc']
+
+
+def test_vcarve_preview_is_the_real_vbit_distance_field():
+    fields={
+        'size_x_mm':'80','size_y_mm':'50','keep_ratio':'true','threshold':'128','invert':'false','crop':'false',
+        'depth_mm':'0.5','step_mm':'0.5','tool_angle':'120','tool_diameter':'3.175','tool_tip_diameter':'0.2',
+        'tool_cut_length':'12','fx':'0.5','fy':'0.5'
+    }
+    response=client.post('/api/vcarve/preview', data=fields,
+                         files={'file':('test.png',png_bytes(),'image/png')}, headers=csrf_headers())
+    assert response.status_code==200, response.text[:2000]
+    payload=response.json()
+    image=Image.open(io.BytesIO(base64.b64decode(payload['depth_preview_png']))).convert('L')
+    pixels=list(image.getdata())
+    assert image.size==(160,100)
+    assert min(pixels)==0, 'las zonas anchas deben llegar al negro cuando alcanzan la profundidad máxima'
+    assert max(pixels)==255, 'el fondo/no mecanizado debe permanecer blanco (Z0)'
+    assert len(set(pixels))>3, 'los píxeles próximos al contorno deben tener grises intermedios'
+    assert payload['tool']['angle']==120
+    assert payload['effective_max_depth']==0.5
+    assert payload['machined_cells']>0
+
 
 
 def test_zdepth():
@@ -142,6 +165,8 @@ def test_frontend_served():
     stock3d=client.get('/assets/stock3d.js')
     assert page.status_code==200 and 'LogoRaster Web' in page.text and 'data-inspector-tab=\"operations\"' in page.text
     assert js.status_code==200 and 'function drawTrajectory' in js.text and 'editorFastMode' in js.text
+    assert 'vPreviewDepthBtn' in page.text and 'trajectory2dZoomIn' in page.text
+    assert '/api/vcarve/preview' in js.text and 'zoomTrajectory2D' in js.text
     assert stock3d.status_code==200 and 'pointerdown' in stock3d.text and 'cameraMatrix' in stock3d.text
     assert css.status_code==200 and '--cyan' in css.text
 
