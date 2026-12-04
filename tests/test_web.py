@@ -168,6 +168,7 @@ def test_frontend_served():
     assert 'vPreviewDepthBtn' in page.text and 'trajectory2dZoomIn' in page.text
     assert '/api/vcarve/preview' in js.text and 'zoomTrajectory2D' in js.text
     assert stock3d.status_code==200 and 'pointerdown' in stock3d.text and 'cameraMatrix' in stock3d.text
+    assert 'source_motion' in js.text and 'ARCO G2' in js.text and 'ARCO G3' in js.text
     assert css.status_code==200 and '--cyan' in css.text
 
 
