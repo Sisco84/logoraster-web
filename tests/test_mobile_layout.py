@@ -9,3 +9,4 @@ def test_mobile_workspace_has_touch_first_layout_rules():
     assert ".nc-library-modal{width:100%;height:100dvh" in css
     assert ".sim-toolbar{position:sticky" in css
     assert "min-height:42px" in css
+    assert ".header-right #saveProjectTop{display:inline-flex" in css
