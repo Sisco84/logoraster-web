@@ -1188,14 +1188,18 @@ def embed_logoraster_metadata(nc_path, metadata):
         "STRATEGY": metadata.get("strategy", "UNKNOWN"),
         "LR_VERSION": VERSION,
     }
-    tool_code = {"V-bit":"VBIT", "VBIT":"VBIT", "V-BIT":"VBIT", "V":"VBIT",
-                 "FRESA EN V":"VBIT", "FRESA TIPO V":"VBIT"}
+    tool_code = {
+        "V-BIT":"VBIT", "VBIT":"VBIT", "V":"VBIT", "FRESA EN V":"VBIT", "FRESA TIPO V":"VBIT",
+        "FLAT":"FLAT", "ENDMILL":"FLAT", "FLAT-END-MILL":"FLAT", "PLANA":"FLAT", "CILINDRICA":"FLAT",
+        "BALL":"BALLNOSE", "BALLNOSE":"BALLNOSE", "BALL-NOSE":"BALLNOSE", "ESFERICA":"BALLNOSE",
+        "ESFÉRICA":"BALLNOSE", "BOLA":"BALLNOSE",
+    }
     for key, value in tuple(keys.items()):
         if value is None:
             keys[key] = ""
     raw_tool_type = str(keys["TOOL_TYPE"]).strip().upper()
     if raw_tool_type not in tool_code:
-        raise ValueError("LogoRaster V8.4 solo genera NC para herramienta tipo V.")
+        raise ValueError(f"Tipo de herramienta no compatible con metadatos LogoRaster: {raw_tool_type}.")
     keys["TOOL_TYPE"] = tool_code[raw_tool_type]
     comments = [f"(LR_META:{key}={value})" for key, value in keys.items()]
     p = Path(nc_path)
