@@ -583,7 +583,55 @@
   function saveNc(){if(!state.ncText)return;blobDownload(state.ncName||'programa.nc',$('ncCode').value);state.ncText=$('ncCode').value;setDirty(false);}
   $('ncSave').onclick=saveNc;
   $('ncDownload').onclick=()=>{const name=prompt('Nombre del archivo NC',state.ncName||'programa.nc');if(name){state.ncName=name.toLowerCase().endsWith('.nc')?name:name+'.nc';saveNc();$('ncFilename').textContent=state.ncName;}};
-  $('ncValidate').onclick=async()=>{try{const result=await api('/api/nc/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value})});state.analysis=result;const errors=result.diagnostics||[];$('inspectorBody').hidden=false;$('inspectorToggle').textContent='− Inspector CNC · abierto';$('ncDiagnostics').innerHTML=`<b>${errors.length} diagnósticos</b><br>${errors.slice(0,250).map(d=>`Línea ${d[0]} · <span class="muted">${escapeHtml(d[1]||'aviso')}</span> · ${escapeHtml(d[2]||'Revisar')}`).join('<br>')||'No se han detectado avisos en el subconjunto analizado.'}`;switchInspectorTab('warnings');toast(`Validación terminada: ${errors.length} avisos.`);}catch(e){toast(e.message,true);}};
+  function jumpToNcLine(lineNumber){
+    const t=$('ncCode'),line=Math.max(1,Math.min(t.value.split('\n').length,Number(lineNumber)||1));
+    const start=t.value.split('\n').slice(0,line-1).join('\n').length+(line>1?1:0);
+    const end=start+(t.value.slice(start).split('\n',1)[0]||'').length;
+    t.focus();t.setSelectionRange(start,end);
+    t.scrollTop=Math.max(0,(line-4)*19);
+    updateCursorReadout();syncEditorScroll();refreshEditorDecorations();
+  }
+  $('ncValidate').onclick=async()=>{
+    try{
+      const result=await api('/api/nc/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value})});
+      state.analysis=result;
+      const diagnostics=result.diagnostics||[],stats=result.stats||{};
+      const dangers=diagnostics.filter(d=>d[1]==='peligro').length;
+      const warnings=diagnostics.filter(d=>d[1]==='aviso').length;
+      const estimated=Number(stats.estimated_seconds||0);
+      const estimateText=estimated>0?(Math.floor(estimated/60)+' min '+Math.round(estimated%60)+' s'):'No disponible';
+      const bounds='X '+fmt(stats.min_x,1)+'–'+fmt(stats.max_x,1)+' · Y '+fmt(stats.min_y,1)+'–'+fmt(stats.max_y,1)+' mm';
+      const rows=diagnostics.slice(0,250).map(d=>{
+        const line=Math.max(1,Number(d[0])||1),severity=d[1]==='peligro'?'danger':d[1]==='aviso'?'warning':'info';
+        return '<button type="button" class="nc-preflight-issue issue-'+severity+'" data-nc-line="'+line+'"><b>L'+line+'</b><span>'+escapeHtml(d[1]||'aviso')+'</span><span>'+escapeHtml(d[2]||'Revisar')+'</span><small>Ir a línea →</small></button>';
+      }).join('');
+      $('inspectorBody').hidden=false;$('inspectorToggle').textContent='− Inspector CNC · abierto';
+      $('ncDiagnostics').innerHTML=
+        '<section class="nc-preflight">'+
+          '<div class="nc-preflight-heading"><div><span class="panel-kicker">NC STUDIO · PRECHECK</span><b>Resumen del programa</b></div><span class="nc-preflight-total">'+diagnostics.length+' diagnósticos</span></div>'+
+          '<div class="nc-preflight-counts">'+
+            '<div class="nc-preflight-count count-danger"><b>'+dangers+'</b><span>Peligros</span></div>'+
+            '<div class="nc-preflight-count count-warning"><b>'+warnings+'</b><span>Avisos</span></div>'+
+            '<div class="nc-preflight-count"><b>'+fmt(stats.g0_count,0)+'</b><span>Rápidos G0</span></div>'+
+            '<div class="nc-preflight-count"><b>'+fmt(stats.g1_count,0)+'</b><span>Avances G1</span></div>'+
+            '<div class="nc-preflight-count"><b>'+fmt(stats.g2_g3_count,0)+'</b><span>Bloques G2/G3</span></div>'+
+          '</div>'+
+          '<div class="nc-preflight-data">'+
+            '<span><b>Tiempo parcial G1:</b> '+estimateText+'</span>'+
+            '<span><b>Distancia rápida:</b> '+fmt(stats.rapid_distance_mm,1)+' mm</span>'+
+            '<span><b>Distancia G1:</b> '+fmt(stats.cut_distance_mm,1)+' mm</span>'+
+            '<span><b>Profundidad Z máx.:</b> '+fmt(stats.max_depth_mm,2)+' mm</span>'+
+            '<span><b>Extensión XY:</b> '+bounds+'</span>'+
+          '</div>'+
+          '<p class="nc-preflight-caution">Este precheck analiza un subconjunto de G-code y no certifica seguridad física. No conoce necesariamente offsets reales, sujeciones, útiles, colisiones ni límites configurados en el control. Comprueba el programa en tu máquina antes de ejecutarlo.</p>'+
+        '</section>'+
+        '<div class="nc-preflight-list-head"><b>Incidencias por línea</b><span>Pulsa una incidencia para localizarla en el editor.</span></div>'+
+        '<div class="nc-preflight-issues">'+(rows||'<p class="nc-preflight-clear">No se han detectado avisos en el subconjunto analizado. Esto no equivale a certificar el programa.</p>')+'</div>'+
+        (diagnostics.length>250?'<p class="nc-preflight-more">Se muestran las primeras 250 de '+diagnostics.length+' incidencias.</p>':'');
+      $('ncDiagnostics').querySelectorAll('[data-nc-line]').forEach(button=>button.addEventListener('click',()=>jumpToNcLine(button.dataset.ncLine)));
+      switchInspectorTab('warnings');toast('Precheck terminado: '+dangers+' peligros y '+warnings+' avisos.');
+    }catch(e){toast(e.message,true);}
+  };
   $('ncExplain').onclick=async()=>{const line=state.selectedLine||1;try{if(!state.analysis)state.analysis=await api('/api/nc/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value})});const item=state.analysis.lines.find(x=>x.line_number===line);if(!item){toast('No hay información para esa línea.',true);return;}const st=item.state||{};$('inspectorBody').hidden=false;$('inspectorToggle').textContent='− Inspector CNC · abierto';$('ncInsight').innerHTML=`<b>LÍNEA ${line} · ${escapeHtml(item.move_kind||'INSTRUCCIÓN')}</b><br>${escapeHtml(item.explanation||'Sin explicación disponible.')}<br><br><span class="muted">XYZ: ${item.position?.map(v=>fmt(v,3)).join(' · ')||'—'} mm · Distancia: ${fmt(item.distance_mm,3)} mm</span>`;$('ncStates').innerHTML=Object.entries(st).map(([k,v])=>`<div><b>${escapeHtml(k)}</b>: ${escapeHtml(String(v))}</div>`).join('')||'Sin estados modales disponibles.';switchInspectorTab('line');}catch(e){toast(e.message,true);}};
   $('inspectorToggle').onclick=()=>{const body=$('inspectorBody');body.hidden=!body.hidden;$('inspectorToggle').textContent=body.hidden?'＋ Inspector CNC · bajo demanda':'− Inspector CNC · abierto';};
   $('ncFind').onclick=()=>{const query=prompt('Buscar en el programa NC');if(!query)return;const t=$('ncCode'),idx=t.value.toLowerCase().indexOf(query.toLowerCase(),t.selectionStart);const found=idx>=0?idx:t.value.toLowerCase().indexOf(query.toLowerCase());if(found<0){toast('Texto no encontrado.');return;}t.focus();t.setSelectionRange(found,found+query.length);const line=t.value.slice(0,found).split('\n').length;t.scrollTop=(line-3)*19;refreshEditorDecorations();};
