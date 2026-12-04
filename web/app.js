@@ -106,6 +106,15 @@
   document.querySelectorAll('#vAngles button').forEach(b=>b.addEventListener('click',()=>{
     document.querySelectorAll('#vAngles button').forEach(x=>x.classList.toggle('selected',x===b));$('vAngle').value=b.dataset.angle;
   }));
+  function updateZToolFields(){
+    const isV=$('zToolType').value==='V-bit';
+    $('zAngleField').hidden=!isV;$('zTipField').hidden=!isV;
+    $('zToolNote').textContent=isV
+      ? 'La V-bit aplica compensación de cono, diámetro de punta y profundidad geométrica disponible.'
+      : 'La compensación geométrica utiliza el perfil real de la herramienta plana o esférica y su diámetro y longitud de corte.';
+  }
+  $('zToolType').addEventListener('change',updateZToolFields);
+  updateZToolFields();
 
   function blobDownload(name,text,mime='text/plain;charset=utf-8') {
     const blob=new Blob([text],{type:mime}),url=URL.createObjectURL(blob),a=document.createElement('a');
@@ -119,7 +128,7 @@
   }
   function zForm() {
     const fd=new FormData();fd.append('file',state.zImage);
-    const fields={size_x_mm:num('zWidth'),size_y_mm:num('zHeight'),resolution:num('zResolution'),max_depth:num('zDepth'),white_offset:num('zOffset'),gamma:num('zGamma'),contrast:num('zContrast'),brightness:0,invert:$('zInvert').checked,keep_ratio:$('zKeepRatio').checked,crop_black:$('zCrop').checked,black_threshold:0,step_mm:num('zStep'),feed_cut:num('zFeed'),feed_plunge:num('zPlunge'),rapid:5000,z_safe:10,z_travel:1,spindle:10000,tool_diameter:num('zDiameter'),tool_angle:num('zAngle'),tool_tip_diameter:num('zTip'),tool_cut_length:num('zCutLength'),fx:state.zOrigin[0],fy:state.zOrigin[1]};
+    const fields={size_x_mm:num('zWidth'),size_y_mm:num('zHeight'),resolution:num('zResolution'),max_depth:num('zDepth'),white_offset:num('zOffset'),gamma:num('zGamma'),contrast:num('zContrast'),brightness:0,invert:$('zInvert').checked,keep_ratio:$('zKeepRatio').checked,crop_black:$('zCrop').checked,black_threshold:0,step_mm:num('zStep'),feed_cut:num('zFeed'),feed_plunge:num('zPlunge'),rapid:5000,z_safe:10,z_travel:1,spindle:10000,tool_type:$('zToolType').value,tool_diameter:num('zDiameter'),tool_angle:num('zAngle'),tool_tip_diameter:num('zTip'),tool_cut_length:num('zCutLength'),fx:state.zOrigin[0],fy:state.zOrigin[1]};
     Object.entries(fields).forEach(([k,v])=>appendForm(fd,k,v));return fd;
   }
   function setMetrics(prefix,metrics) {
@@ -375,15 +384,23 @@
   $('ncFollow').addEventListener('change',e=>{if(e.target.checked){const m=state.moves[state.currentMove];if(m)scrollToLine(m.line);}});
   function switchSimTab(tab){state.simTab=tab;document.querySelectorAll('.sim-tab').forEach(b=>b.classList.toggle('active',b.dataset.simtab===tab));$('trajectoryStage').hidden=tab!=='trajectory';$('stockStage').hidden=tab!=='stock';if(tab==='trajectory')resizeTrajectory();else if(window.Stock3D)requestAnimationFrame(()=>window.Stock3D.resize());}
   document.querySelectorAll('.sim-tab').forEach(b=>b.addEventListener('click',()=>switchSimTab(b.dataset.simtab)));
+  function updateNCToolFields(){
+    const automatic=$('ncToolType').value==='auto',isV=automatic||$('ncToolType').value==='V-bit';
+    $('ncToolAngleField').hidden=!isV;$('ncToolTipField').hidden=!isV;
+  }
+  $('ncToolType').addEventListener('change',updateNCToolFields);
+  updateNCToolFields();
   async function calculateStock(){if(!$('ncCode').value.trim()){toast('No hay un programa NC cargado.',true);return;}const btn=$('ncStock');btn.disabled=true;btn.textContent='Calculando…';
     const readOptional=(id)=>$(id).value.trim()===''?null:Number($(id).value);
+    const selectedTool=$('ncToolType').value;
+    const toolType=selectedTool==='auto'?null:selectedTool;
     try{const result=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-      text:$('ncCode').value,grid_step:readOptional('ncGridStep')||.8,
+      text:$('ncCode').value,grid_step:readOptional('ncGridStep')||.8,tool_type:toolType,
       stock_x:readOptional('ncStockX'),stock_y:readOptional('ncStockY'),stock_center_x:readOptional('ncStockCX'),stock_center_y:readOptional('ncStockCY'),stock_thickness:readOptional('ncStockZ'),
       diameter:readOptional('ncToolD'),angle:readOptional('ncToolA'),tip_diameter:readOptional('ncToolTip'),cut_length:readOptional('ncToolCut'),include_preview:!(window.Stock3D&&window.Stock3D.supported())})});
       $('stockEmpty').hidden=true;
       let webglReady=window.Stock3D&&window.Stock3D.load(result);
-      if(!webglReady&&!result.image_png){const fallback=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value,grid_step:readOptional('ncGridStep')||.8,stock_x:readOptional('ncStockX'),stock_y:readOptional('ncStockY'),stock_center_x:readOptional('ncStockCX'),stock_center_y:readOptional('ncStockCY'),stock_thickness:readOptional('ncStockZ'),diameter:readOptional('ncToolD'),angle:readOptional('ncToolA'),tip_diameter:readOptional('ncToolTip'),cut_length:readOptional('ncToolCut'),include_preview:true})});result.image_png=fallback.image_png;}
+      if(!webglReady&&!result.image_png){const fallback=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value,grid_step:readOptional('ncGridStep')||.8,tool_type:toolType,stock_x:readOptional('ncStockX'),stock_y:readOptional('ncStockY'),stock_center_x:readOptional('ncStockCX'),stock_center_y:readOptional('ncStockCY'),stock_thickness:readOptional('ncStockZ'),diameter:readOptional('ncToolD'),angle:readOptional('ncToolA'),tip_diameter:readOptional('ncToolTip'),cut_length:readOptional('ncToolCut'),include_preview:true})});result.image_png=fallback.image_png;}
       $('stock3dCanvas').hidden=!webglReady;$('stockViewTools').hidden=!webglReady;$('stockWebglFallback').hidden=!!webglReady;
       if(!webglReady){if(result.image_png){$('stockImage').src=`data:image/png;base64,${result.image_png}`;$('stockImage').hidden=false;}else toast('No se pudo crear el modelo 3D ni la vista de respaldo.',true);}
       const s=result.stats;$('stockStats').textContent=`Retirada estimada: ${fmt(s.removed_volume_mm3,1)} mm³ · Z mínima: ${fmt(s.minimum_z,3)} mm · Malla: ${s.grid.join(' × ')}`;
