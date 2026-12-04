@@ -108,7 +108,6 @@
   let selectedCode=0,selectedTool=tools[0]?.id||null,tab='codes';
   function showCode(item){
     $('ncLibraryDetail').innerHTML='<div class="nc-library-code">'+esc(item.code)+'</div><h3>'+esc(item.title)+'</h3><p>'+esc(item.description)+'</p><div class="nc-library-detail-label">Ejemplo</div><pre>'+esc(item.example)+'</pre><div class="nc-library-detail-label">Compatibilidad orientativa</div><p>'+esc(item.compatibility)+'</p><div class="nc-library-detail-label">En LogoRaster NC Studio</div><p>'+esc(item.simulator)+'</p><p class="nc-library-caution">Importante: un código ISO no garantiza idéntico comportamiento en todos los controles. Comprueba siempre el manual de la máquina y valida el programa en su control.</p>';
-    document.querySelectorAll('.nc-code-row').forEach((el,i)=>el.classList.toggle('selected',i===selectedCode));
   }
   function renderCodes(){
     const q=$('ncLibrarySearch').value.trim().toLowerCase(),family=$('ncLibraryFilter').value;
@@ -116,7 +115,7 @@
     $('ncLibraryCount').textContent=filtered.length+' de '+entries.length+' referencias';
     $('ncLibraryList').innerHTML=filtered.map(item=>'<button type="button" class="nc-code-row'+(item.index===selectedCode?' selected':'')+'" data-index="'+item.index+'"><b>'+esc(item.code)+'</b><span>'+esc(item.title)+'</span><small>'+esc(item.family)+'</small></button>').join('')||'<p class="muted">No hay códigos que coincidan.</p>';
     $('ncLibraryList').querySelectorAll('[data-index]').forEach(el=>el.addEventListener('click',()=>{selectedCode=Number(el.dataset.index);showCode(entries[selectedCode]);renderCodes();}));
-    if(filtered.length&&!filtered.some(item=>item.index===selectedCode)){selectedCode=filtered[0].index;showCode(entries[selectedCode]);}
+    if(filtered.length){if(!filtered.some(item=>item.index===selectedCode))selectedCode=filtered[0].index;showCode(entries[selectedCode]);}
     if(!filtered.length)$('ncLibraryDetail').innerHTML='<p class="muted">Selecciona otra categoría o modifica la búsqueda.</p>';
   }
   function persist(){try{localStorage.setItem(key,JSON.stringify(tools));}catch(_){alert('No se pudo guardar la biblioteca en este navegador. Comprueba el almacenamiento disponible.');}}
