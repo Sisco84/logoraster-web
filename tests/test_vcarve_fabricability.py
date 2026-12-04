@@ -1,0 +1,68 @@
+"""Regression tests for the live V-Carve fabricability report."""
+from pathlib import Path
+import sys
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
+import lr_engine as E
+
+
+def _analyse(mask, step, angle, requested_depth, tip_diameter, tool_diameter, cut_length):
+    height_mm = mask.shape[0] * step
+    width_mm = mask.shape[1] * step
+    frame = E.make_frame(width_mm, height_mm, step)
+    depth_map = E.build_vbit_depth_map(
+        mask, frame.step, angle, requested_depth,
+        tip_diameter, tool_diameter, cut_length,
+    )
+    effective_depth = E.vbit_geometry(
+        angle, requested_depth, tool_diameter, tip_diameter, cut_length
+    )["effective_depth"]
+    return E.analyze_vcarve_fabricability(
+        mask, depth_map, frame, angle, requested_depth, effective_depth,
+        tip_diameter, tool_diameter,
+    )
+
+
+def test_fabricability_report_accepts_a_wide_open_shape():
+    mask = np.zeros((100, 100), dtype=bool)
+    mask[10:90, 10:90] = True
+
+    report = _analyse(mask, step=0.3, angle=90, requested_depth=0.5,
+                      tip_diameter=0.1, tool_diameter=3.175, cut_length=12)
+
+    assert report["status"] == "APTO"
+    assert report["machined_cells"] > 0
+    assert report["lost_cells"] == 0
+    assert report["edge_margin_mm"] == pytest.approx(3.0)
+    assert report["max_depth"] == pytest.approx(0.5)
+
+
+def test_fabricability_report_warns_for_a_closed_narrow_cavity_and_depth_limit():
+    mask = np.zeros((100, 100), dtype=bool)
+    mask[10:90, 10:90] = True
+    mask[48:52, 48:52] = False
+
+    report = _analyse(mask, step=0.2, angle=120, requested_depth=1.4,
+                      tip_diameter=0.2, tool_diameter=3.175, cut_length=12)
+
+    assert report["status"] in {"REVISAR", "NO RECOMENDADO"}
+    assert report["lost_cells"] > 0
+    assert report["lost_pct"] > 0
+    assert any("espacios interiores" in alert for alert in report["geometry_alerts"])
+    assert any("limita la profundidad" in alert for alert in report["geometry_alerts"])
+
+
+def test_fabricability_report_flags_an_image_with_no_machinable_region():
+    mask = np.zeros((40, 40), dtype=bool)
+
+    report = _analyse(mask, step=0.5, angle=90, requested_depth=1.0,
+                      tip_diameter=0.1, tool_diameter=3.175, cut_length=12)
+
+    assert report["status"] == "REVISAR"
+    assert report["machined_cells"] == 0
+    assert any("No hay zonas" in alert for alert in report["geometry_alerts"])
+
+
+import pytest
