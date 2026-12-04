@@ -27,7 +27,9 @@ def test_tool_cutting_profiles_start_empty_and_are_not_used_as_silent_cam_defaul
     assert "cutProfiles:{}}" in library
     assert 'placeholder="Sin definir"' in html
     assert "no propone velocidades por defecto" in html
-    assert "ni los aplica todavía a la generación de G-code" in html
+    assert "no aplica perfiles automáticamente" in html
+    assert "Aplicar perfil a CAM" in html
+    assert "genera el NC cuando estés conforme" in html
 
 
 def test_tool_material_change_saves_current_profile_before_loading_next():
