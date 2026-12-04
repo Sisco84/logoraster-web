@@ -64,6 +64,106 @@ def test_live_playback_reaches_same_surface_as_offline_solver(depth_sign):
     np.testing.assert_allclose(state.surface, result.surface, atol=1e-6)
 
 
+
+def test_parser_approximates_g17_ij_arcs_clockwise_and_counterclockwise():
+    cases = [
+        ("G3 X0 Y10 I-10 J0 F600", 3, 10.0 * np.pi / 2.0),
+        ("G2 X0 Y-10 I-10 J0 F600", 2, 10.0 * np.pi / 2.0),
+    ]
+    for block, source_motion, expected_length in cases:
+        program = G.parse_gcode_text(
+            "G21 G90 G17\nG0 X10 Y0 Z5\n" + block
+        )
+        arc_moves = [move for move in program.moves if move.source_motion == source_motion]
+        assert len(arc_moves) > 10, program.warnings
+        assert all(move.code == 1 for move in arc_moves)
+        assert arc_moves[0].start == pytest.approx((10.0, 0.0, 5.0))
+        assert arc_moves[-1].end == pytest.approx((0.0, 10.0 if source_motion == 3 else -10.0, 5.0))
+        assert sum(move.length for move in arc_moves) == pytest.approx(expected_length, rel=5e-4)
+        assert any("aproximado" in warning for warning in program.warnings)
+
+
+def test_parser_supports_r_arcs_minor_and_major_solutions():
+    paths = []
+    for radius_word, expected_angle in ((10.0, np.pi / 2.0), (-10.0, 3.0 * np.pi / 2.0)):
+        program = G.parse_gcode_text(
+            f"G21 G90 G17\nG0 X10 Y0 Z5\nG3 X0 Y10 R{radius_word:g} F600"
+        )
+        arc_moves = [move for move in program.moves if move.source_motion == 3]
+        paths.append(sum(move.length for move in arc_moves))
+        assert arc_moves[-1].end == pytest.approx((0.0, 10.0, 5.0))
+        assert paths[-1] == pytest.approx(10.0 * expected_angle, rel=5e-4), program.warnings
+    assert paths[1] > paths[0] * 2.9
+
+
+def test_parser_supports_incremental_and_absolute_arc_centres():
+    incremental = G.parse_gcode_text(
+        "G21 G90 G17\nG0 X10 Y0 Z5\nG91 G91.1\n"
+        "G3 X-10 Y10 I-10 J0 F600"
+    )
+    absolute = G.parse_gcode_text(
+        "G21 G90 G17 G90.1\nG0 X10 Y0 Z5\n"
+        "G3 X0 Y10 I0 J0 F600"
+    )
+    for program in (incremental, absolute):
+        arc_moves = [move for move in program.moves if move.source_motion == 3]
+        assert len(arc_moves) > 10, program.warnings
+        assert arc_moves[-1].end == pytest.approx((0.0, 10.0, 5.0))
+        assert sum(move.length for move in arc_moves) == pytest.approx(10.0 * np.pi / 2.0, rel=5e-4)
+
+
+def test_parser_supports_full_circle_and_helical_arc_interpolation():
+    full_circle = G.parse_gcode_text(
+        "G21 G90 G17\nG0 X10 Y0 Z5\nG3 I-10 J0 F600"
+    )
+    full = [move for move in full_circle.moves if move.source_motion == 3]
+    assert len(full) > 60, full_circle.warnings
+    assert full[-1].end == pytest.approx((10.0, 0.0, 5.0))
+    assert sum(move.length for move in full) == pytest.approx(20.0 * np.pi, rel=5e-4)
+
+    helix = G.parse_gcode_text(
+        "G21 G90 G17\nG0 X10 Y0 Z5\nG1 Z-0.8 F300\n"
+        "G3 X0 Y10 Z-1.8 I-10 J0 F600"
+    )
+    helical = [move for move in helix.moves if move.source_motion == 3]
+    assert helical[0].start[2] == pytest.approx(-0.8)
+    assert helical[-1].end == pytest.approx((0.0, 10.0, -1.8))
+    assert min(move.end[2] for move in helical) < -1.7
+    assert all(move.cutting for move in helix.moves if move.source_motion == 3)
+
+
+def test_parser_warns_and_retains_endpoint_for_invalid_or_non_xy_arcs():
+    invalid = G.parse_gcode_text(
+        "G21 G90 G17\nG0 X10 Y0 Z5\nG2 X0 Y10 R1 F600\nG1 X-5 Y10 F300"
+    )
+    assert any("cuerda" in warning for warning in invalid.warnings)
+    assert invalid.moves[-1].start == pytest.approx((0.0, 10.0, 5.0))
+    assert invalid.moves[-1].end == pytest.approx((-5.0, 10.0, 5.0))
+
+    xz_arc = G.parse_gcode_text(
+        "G21 G90 G18\nG0 X10 Y0 Z5\nG2 X0 Z-1 I-10 K0 F600\nG1 Y5 F300"
+    )
+    assert any("G18" in warning for warning in xz_arc.warnings)
+    assert xz_arc.moves[-1].start == pytest.approx((0.0, 0.0, -1.0))
+    assert xz_arc.moves[-1].end == pytest.approx((0.0, 5.0, -1.0))
+
+
+def test_arc_segments_are_used_by_the_stock_removal_solver():
+    program = G.parse_gcode_text(
+        "G21 G90 G17\nG0 X10 Y0 Z5\nG1 Z-0.8 F300\n"
+        "G3 X0 Y10 I-10 J0 F100\nG0 Z5"
+    )
+    arc_moves = [move for move in program.moves if move.source_motion == 3]
+    assert arc_moves and all(move.cutting for move in arc_moves)
+    result = G.simulate_stock_removal(
+        program.moves, tool_type="flat", diameter=1.0,
+        grid_step=0.5, max_cells=20_000, frame_count=4,
+        stock_size=(14.0, 14.0), stock_center=(5.0, 5.0),
+        stock_thickness=5.0,
+    )
+    assert result.removed_volume_mm3 > 0
+
+
 def test_vbit_mesh_matches_metadata_profile_and_is_smooth():
     settings = {"tool_type": "V-bit", "diameter": 3.175, "angle": 120,
                 "tip_diameter": 0.2, "cut_length": 12,

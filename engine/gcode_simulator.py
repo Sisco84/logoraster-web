@@ -1,8 +1,8 @@
 """LogoRaster G-code visualisation and 2.5D stock-removal simulation.
 
-Supports modal GRBL-style G0/G1, G90/G91, G20/G21 and feed words.
-Arc moves (G2/G3), canned cycles, probing and macros are reported as
-unsupported; they are never silently presented as accurately simulated.
+Supports modal GRBL-style linear moves and G17 XY arcs (G2/G3 with I/J or R).
+Arcs are sampled into short linear chords for trajectory and 2.5D stock
+simulation; canned cycles, probing and macros remain explicitly unsupported.
 """
 from __future__ import annotations
 
@@ -77,6 +77,7 @@ class Move:
     end: tuple[float, float, float]
     feed: float | None = None
     cutting: bool = False
+    source_motion: int | None = None
 
     @property
     def xy_length(self) -> float:
@@ -316,25 +317,148 @@ class StockPlaybackState:
     offsets: tuple[np.ndarray, np.ndarray, np.ndarray] | None = None
 
 
-def parse_gcode_text(text: str) -> ParsedProgram:
-    """Parse linear GRBL motion into work-coordinate millimetres.
 
-    Linear G0/G1 moves are represented explicitly. G2/G3 arcs are not drawn
-    yet, but their known end points are retained so later linear moves do not
-    incorrectly start from the pre-arc position. G92 coordinate resets are
-    translated into a work-coordinate offset.
+ARC_CHORD_ERROR_MM = 0.05
+ARC_MAX_STEP_DEGREES = 5.0
+ARC_MAX_SEGMENTS = 4096
+
+
+def _directed_arc_sweep(start_angle: float, end_angle: float, clockwise: bool) -> float:
+    """Return a signed sweep: negative for G2, positive for G3."""
+    turn = 2.0 * math.pi
+    if clockwise:
+        sweep = -((start_angle - end_angle) % turn)
+    else:
+        sweep = (end_angle - start_angle) % turn
+    if abs(sweep) < 1e-10:
+        return -turn if clockwise else turn
+    return sweep
+
+
+def _xy_arc_geometry(start, end, *, clockwise: bool, i=None, j=None, radius_word=None,
+                     center_absolute: bool = False, coord_offset=(0.0, 0.0)):
+    """Resolve a G17 arc centre and signed sweep from I/J or signed R.
+
+    I/J offsets are incremental by default (G91.1). G90.1 treats supplied I/J
+    values as absolute work coordinates, applying any active G92 offset.
+    Positive R selects the minor arc; negative R selects the major arc.
+    """
+    sx, sy = float(start[0]), float(start[1])
+    ex, ey = float(end[0]), float(end[1])
+    chord_x, chord_y = ex - sx, ey - sy
+    chord = math.hypot(chord_x, chord_y)
+    same_xy = chord <= 1e-8
+    has_ij = i is not None or j is not None
+
+    if radius_word is not None:
+        if has_ij:
+            raise ValueError("no combines I/J y R en el mismo arco")
+        radius = abs(float(radius_word))
+        if not math.isfinite(radius) or radius <= 1e-9:
+            raise ValueError("el radio R debe ser distinto de cero")
+        if same_xy:
+            raise ValueError("un círculo completo debe definir su centro mediante I/J")
+        if chord > 2.0 * radius + max(1e-6, radius * 1e-7):
+            raise ValueError("la cuerda entre inicio y final supera el diámetro R")
+        half = chord * 0.5
+        height = math.sqrt(max(0.0, radius * radius - half * half))
+        mid_x, mid_y = (sx + ex) * 0.5, (sy + ey) * 0.5
+        perp_x, perp_y = -chord_y / chord, chord_x / chord
+        candidates = []
+        for sign in (-1.0, 1.0):
+            cx = mid_x + sign * height * perp_x
+            cy = mid_y + sign * height * perp_y
+            a0 = math.atan2(sy - cy, sx - cx)
+            a1 = math.atan2(ey - cy, ex - cx)
+            sweep = _directed_arc_sweep(a0, a1, clockwise)
+            candidates.append((cx, cy, a0, sweep))
+        # R<0 selects the greater-than-180-degree solution. At exactly 180°
+        # both candidate centres coincide and either solution is equivalent.
+        selected = (max if float(radius_word) < 0 else min)(
+            candidates, key=lambda item: abs(item[3]))
+        return selected[0], selected[1], radius, selected[2], selected[3]
+
+    if not has_ij:
+        raise ValueError("falta el centro I/J o el radio R")
+    if center_absolute:
+        cx = float(i) + float(coord_offset[0]) if i is not None else sx
+        cy = float(j) + float(coord_offset[1]) if j is not None else sy
+    else:
+        cx = sx + (float(i) if i is not None else 0.0)
+        cy = sy + (float(j) if j is not None else 0.0)
+    radius_start = math.hypot(sx - cx, sy - cy)
+    radius_end = math.hypot(ex - cx, ey - cy)
+    if radius_start <= 1e-9:
+        raise ValueError("el centro I/J coincide con el punto inicial")
+    if not same_xy and abs(radius_start - radius_end) > max(0.01, radius_start * 0.001):
+        raise ValueError("los radios inicial y final definidos por I/J no coinciden")
+    a0 = math.atan2(sy - cy, sx - cx)
+    a1 = math.atan2(ey - cy, ex - cx)
+    sweep = (-1.0 if clockwise else 1.0) * 2.0 * math.pi if same_xy else _directed_arc_sweep(a0, a1, clockwise)
+    return cx, cy, radius_start, a0, sweep
+
+
+def _linearize_xy_arc(start, end, center, radius: float, start_angle: float,
+                      sweep: float, *, max_error: float = ARC_CHORD_ERROR_MM,
+                      max_segments: int = ARC_MAX_SEGMENTS):
+    """Return XYZ points approximating the arc with a bounded chord error."""
+    radius = float(radius)
+    if not math.isfinite(radius) or radius <= 0:
+        raise ValueError("radio de arco no válido")
+    if not math.isfinite(float(sweep)) or abs(float(sweep)) <= 1e-10:
+        raise ValueError("ángulo de arco no válido")
+    error = max(1e-6, float(max_error))
+    ratio = min(1.0, error / radius)
+    max_angle_for_error = 2.0 * math.acos(max(-1.0, min(1.0, 1.0 - ratio)))
+    max_angle = min(math.radians(ARC_MAX_STEP_DEGREES), max_angle_for_error)
+    if not math.isfinite(max_angle) or max_angle <= 1e-6:
+        max_angle = math.radians(0.1)
+    requested = max(1, int(math.ceil(abs(float(sweep)) / max_angle)))
+    capped = requested > int(max_segments)
+    count = min(requested, int(max_segments))
+    cx, cy = float(center[0]), float(center[1])
+    points = []
+    for index in range(1, count + 1):
+        t = index / count
+        if index == count:
+            point = (float(end[0]), float(end[1]), float(end[2]))
+        else:
+            angle = float(start_angle) + float(sweep) * t
+            point = (
+                cx + radius * math.cos(angle),
+                cy + radius * math.sin(angle),
+                float(start[2]) + (float(end[2]) - float(start[2])) * t,
+            )
+        points.append(point)
+    return points, capped
+
+
+def parse_gcode_text(text: str) -> ParsedProgram:
+    """Parse GRBL-style motion into work-coordinate millimetres.
+
+    G0/G1 remain linear moves. Valid G2/G3 arcs in the XY plane (G17), defined
+    with I/J or signed R, are approximated as short linear segments for the
+    trajectory and 2.5D stock simulator. Unsupported planes/arc definitions
+    are omitted with an explicit warning; the known programmed endpoint is
+    still retained. G92 coordinate resets are translated into work offsets.
     """
     words_re = re.compile(r"([A-Za-z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))")
     pos = [0.0, 0.0, 0.0]  # canonical work-coordinate position, in mm
     coord_offset = [0.0, 0.0, 0.0]  # programmed absolute value -> work mm
     absolute = True
+    arc_center_absolute = False  # G91.1 is the common default.
     unit_scale = 1.0
+    plane = 17
     mode: int | None = None
     feed: float | None = None
     moves: list[Move] = []
     warnings: list[str] = []
     unsupported: set[str] = set()
     omitted_arcs = 0
+    approximated_arcs = 0
+    capped_arcs = 0
+    arc_segments = 0
+    arc_issue_counts: dict[str, int] = {}
     omitted_coordinate_blocks = 0
     metadata: dict[str, str] = {}
     lines = text.splitlines()
@@ -399,6 +523,10 @@ def parse_gcode_text(text: str) -> ParsedProgram:
             elif abs(value - 92.1) < 1e-7:
                 # G92.1 cancels the G92 origin shift and is handled below.
                 continue
+            elif abs(value - 90.1) < 1e-7:
+                arc_center_absolute = True
+            elif abs(value - 91.1) < 1e-7:
+                arc_center_absolute = False
             else:
                 fractional_g.append(f"G{value:g}")
                 unsupported.add(f"G{value:g}")
@@ -420,9 +548,11 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                 absolute = False
             elif g in (0, 1, 2, 3):
                 mode = g
-            elif g in (17, 18, 19, 40, 49, 80, 94):
-                # Plane, compensation cancellation and feed mode are modal
-                # but do not alter the programmed work-coordinate position.
+            elif g in (17, 18, 19):
+                plane = g
+            elif g in (40, 49, 80, 94):
+                # Compensation cancellation and feed mode are modal but do
+                # not alter the programmed work-coordinate position.
                 pass
             elif g in (54, 55, 56, 57, 58, 59):
                 # Coordinates are still shown in the selected WCS, but its
@@ -437,6 +567,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                 unsupported.add(f"G{g}")
 
         axes = {k: v * unit_scale for k, v in words if k in "XYZ"}
+        arc_words = {k: v * unit_scale for k, v in words if k in ("I", "J", "K", "R")}
         fs = [v for k, v in words if k == "F"]
         if fs:
             feed = fs[-1] * unit_scale
@@ -459,16 +590,54 @@ def parse_gcode_text(text: str) -> ParsedProgram:
         if mode not in (0, 1, 2, 3):
             continue
         if mode in (2, 3):
-            # Arc geometry is deliberately omitted, but its endpoint is
-            # determinable from X/Y/Z and must become the next modal position.
-            if any(k in {"X", "Y", "Z", "I", "J", "K", "R"} for k, _v in words):
+            has_arc_words = bool(axes or arc_words)
+            if not has_arc_words:
+                continue
+            start = tuple(pos)
+            target = pos.copy()
+            for axis, idx in (("X", 0), ("Y", 1), ("Z", 2)):
+                if axis in axes:
+                    target[idx] = (axes[axis] + coord_offset[idx]) if absolute else target[idx] + axes[axis]
+            end = tuple(target)
+            try:
+                if plane != 17:
+                    raise ValueError(f"G{plane} (solo se admite el plano XY G17)")
+                if "K" in arc_words:
+                    raise ValueError("la palabra K no es válida para un arco del plano XY G17")
+                center_data = {
+                    "i": arc_words.get("I"),
+                    "j": arc_words.get("J"),
+                    "radius_word": arc_words.get("R"),
+                    "center_absolute": arc_center_absolute,
+                    "coord_offset": (coord_offset[0], coord_offset[1]),
+                }
+                cx, cy, radius, start_angle, sweep = _xy_arc_geometry(
+                    start, end, clockwise=(mode == 2), **center_data
+                )
+                points, was_capped = _linearize_xy_arc(
+                    start, end, (cx, cy), radius, start_angle, sweep
+                )
+                previous = start
+                for point in points:
+                    if math.dist(previous, point) > 1e-10:
+                        # Arc chords are represented as feed moves so the same
+                        # cutter-removal kernel can process their full path.
+                        # source_motion preserves the original G2/G3 identity.
+                        moves.append(Move(
+                            len(moves), line_no, 1, previous, point, feed, False, mode
+                        ))
+                    previous = point
+                approximated_arcs += 1
+                arc_segments += len(points)
+                if was_capped:
+                    capped_arcs += 1
+            except ValueError as exc:
                 omitted_arcs += 1
-            if axes:
-                target = pos.copy()
-                for axis, idx in (("X", 0), ("Y", 1), ("Z", 2)):
-                    if axis in axes:
-                        target[idx] = (axes[axis] + coord_offset[idx]) if absolute else target[idx] + axes[axis]
-                pos[:] = target
+                reason = str(exc)
+                arc_issue_counts[reason] = arc_issue_counts.get(reason, 0) + 1
+            # Even an unsupported arc has a determinable endpoint. Retain it
+            # so any following linear move starts at the programmed position.
+            pos[:] = target
             continue
         if not axes:
             continue
@@ -481,8 +650,6 @@ def parse_gcode_text(text: str) -> ParsedProgram:
         end = tuple(target)
         moved = math.dist(start, end) > 1e-10
         if moved:
-            xy_moved = math.hypot(end[0] - start[0], end[1] - start[1]) > 1e-9
-            plunging = abs(end[2] - start[2]) > 1e-9 and not xy_moved and min(start[2], end[2]) <= 0.001
             # Cutting is classified after parsing the complete file, once its
             # positive/negative depth convention is known.
             moves.append(Move(len(moves), line_no, mode, start, end, feed, False))
@@ -490,10 +657,27 @@ def parse_gcode_text(text: str) -> ParsedProgram:
 
     depth_sign = infer_gcode_depth_sign(moves)
     moves = [Move(m.index, m.source_line, m.code, m.start, m.end, m.feed,
-                  infer_move_cutting(m, depth_sign)) for m in moves]
+                  infer_move_cutting(m, depth_sign), m.source_motion) for m in moves]
 
+    if approximated_arcs:
+        warnings.append(
+            f"{approximated_arcs} arco(s) G2/G3 del plano XY se han aproximado mediante "
+            f"{arc_segments} segmentos lineales (error de cuerda objetivo {ARC_CHORD_ERROR_MM:.2f} mm). "
+            "Es una aproximación para visualización y simulación 2.5D, no una reescritura del NC."
+        )
+    if capped_arcs:
+        warnings.append(
+            f"{capped_arcs} arco(s) han alcanzado el límite de {ARC_MAX_SEGMENTS} segmentos; "
+            "en ellos el error de aproximación puede ser superior al objetivo."
+        )
     if omitted_arcs:
-        warnings.append(f"{omitted_arcs} movimiento(s) G2/G3 no se dibujan como arco; se conserva su punto final. La retirada de material puede quedar incompleta en esas curvas.")
+        reasons = "; ".join(
+            f"{reason} ({count})" for reason, count in list(arc_issue_counts.items())[:3]
+        )
+        suffix = f" Motivos: {reasons}." if reasons else ""
+        warnings.append(
+            f"{omitted_arcs} arco(s) G2/G3 no se han simulado; se conserva(n) su(s) punto(s) final(es).{suffix}"
+        )
     if omitted_coordinate_blocks:
         warnings.append(f"{omitted_coordinate_blocks} bloque(s) de coordenadas máquina/origen, retorno o compensación (G53/G28/G30/G10/G43/G44/G41/G42) se han omitido porque faltan offsets del controlador.")
     if unsupported:
@@ -503,7 +687,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
     if low_rapids:
         warnings.append(f"ATENCIÓN: {len(low_rapids)} desplazamientos rápidos G0 cruzan o rozan el plano Z0. Revisa las alturas de retirada antes de usar este programa.")
     if not moves:
-        warnings.append("No se encontraron movimientos lineales G0/G1 con coordenadas.")
+        warnings.append("No se encontraron movimientos G0/G1 ni arcos XY admitidos con coordenadas.")
     # The normalized parser always stores mm; the label is informational.
     return ParsedProgram(moves, warnings, len(lines), "mm", metadata)
 
