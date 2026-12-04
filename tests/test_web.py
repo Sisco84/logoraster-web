@@ -158,6 +158,19 @@ def test_nc_analysis():
     assert j['stats']
 
 
+def test_nc_parse_returns_arc_segments_and_original_motion_code():
+    text='G21 G90 G17\\nG0 X10 Y0 Z5\\nG1 Z-0.8 F300\\nG3 X0 Y10 I-10 J0 F600'
+    r=client.post('/api/nc/parse',json={'text':text},headers=csrf_headers())
+    assert r.status_code==200, r.text[:2000]
+    payload=r.json()
+    arcs=[move for move in payload['moves'] if move.get('source_motion')==3]
+    assert len(arcs)>10
+    assert arcs[0]['start']==[10.0,0.0,-0.8]
+    assert arcs[-1]['end']==[0.0,10.0,-0.8]
+    assert all(move['code']==1 and move['cutting'] for move in arcs)
+    assert any('aproximado' in warning for warning in payload['warnings'])
+
+
 def test_frontend_served():
     page=client.get('/')
     js=client.get('/assets/app.js')
