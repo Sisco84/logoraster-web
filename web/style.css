@@ -84,3 +84,18 @@
 .calc-progress span{display:block;height:100%;width:35%;background:var(--cyan);border-radius:5px;animation:lrprogress 1.5s ease-in-out infinite}
 @keyframes lrspin{to{transform:rotate(360deg)}}@keyframes lrprogress{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
 @media(max-width:850px){.cam-preview-grid{grid-template-columns:1fr}.cam-preview-card canvas{height:170px}}
+
+/* LogoRaster Web 3.1: interactive XYZ trajectory viewer and guest entry */
+.trajectory-view-controls{display:flex;align-items:center;gap:8px;padding:7px 10px;background:#0d1928;border-inline:1px solid #293f55;color:#8da5b8;font-size:9px}
+.trajectory-view-controls>div{display:flex;gap:4px}
+.trajectory-view-controls>span{flex:1}
+.trajectory-view-btn{padding:6px 10px;border:1px solid #30475f;border-radius:4px;background:#132338;color:#9eb3c5;font-size:9px;font-weight:800}
+.trajectory-view-btn.active{background:#1abdb9;color:#05222b;border-color:#1abdb9}
+.trajectory-3d-stage{background-color:#091521;background-image:linear-gradient(rgba(58,85,113,.12) 1px,transparent 1px),linear-gradient(90deg,rgba(58,85,113,.12) 1px,transparent 1px);background-size:28px 28px}
+#trajectory3dCanvas{display:block;width:100%;height:100%;min-height:290px;touch-action:none;cursor:grab}
+#trajectory3dCanvas:active{cursor:grabbing}
+.guest-divider{display:flex;align-items:center;gap:10px;margin:17px 0 8px;color:#71899e;font-size:8px;font-weight:800;letter-spacing:.13em}
+.guest-divider:before,.guest-divider:after{content:"";height:1px;flex:1;background:#2a4055}
+.guest-submit{margin-top:0;background:#152b3d}
+.guest-note{display:block;margin-top:8px}
+@media(max-width:620px){.trajectory-view-controls{flex-wrap:wrap}.trajectory-view-controls>span{flex-basis:100%;order:3}.trajectory-view-controls .btn{margin-left:auto}}

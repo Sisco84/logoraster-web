@@ -47,6 +47,7 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 SESSION_COOKIE = "lr_session"
 CSRF_COOKIE = "lr_csrf"
 SESSION_TTL_DAYS = int(os.getenv("SESSION_TTL_DAYS", "14"))
+GUEST_SESSION_TTL_DAYS = max(1, min(90, int(os.getenv("GUEST_SESSION_TTL_DAYS", "30"))))
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "0").lower() in {"1", "true", "yes"}
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 _DUMMY_PASSWORD_HASH = password_hasher.hash("not-a-real-user-password-9d6c6d5f")
@@ -279,7 +280,7 @@ def init_db() -> None:
 
 def user_public(user: User) -> dict:
     return {"id": user.id, "email": user.email, "name": user.display_name, "role": user.role,
-            "is_admin": bool(user.is_admin),
+            "is_admin": bool(user.is_admin), "is_guest": user.role == "guest",
             "created_at": user.created_at.isoformat() if user.created_at else None}
 
 
@@ -325,13 +326,13 @@ def require_admin(user: User = Depends(current_user)) -> User:
     return user
 
 
-def set_login_cookies(response: Response, db: Session, user: User) -> None:
+def set_login_cookies(response: Response, db: Session, user: User, ttl_days: int | None = None) -> None:
     raw_session = secrets.token_urlsafe(48)
     csrf = secrets.token_urlsafe(32)
     db.add(UserSession(token_digest=token_hash(raw_session), csrf_digest=token_hash(csrf),
-                       user_id=user.id, expires_at=utcnow() + timedelta(days=SESSION_TTL_DAYS)))
+                       user_id=user.id, expires_at=utcnow() + timedelta(days=int(ttl_days or SESSION_TTL_DAYS))))
     db.commit()
-    common = {"max_age": SESSION_TTL_DAYS * 86400, "secure": COOKIE_SECURE,
+    common = {"max_age": int(ttl_days or SESSION_TTL_DAYS) * 86400, "secure": COOKIE_SECURE,
               "samesite": "strict", "path": "/"}
     response.set_cookie(SESSION_COOKIE, raw_session, httponly=True, **common)
     response.set_cookie(CSRF_COOKIE, csrf, httponly=False, **common)
@@ -493,6 +494,46 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
     response.delete_cookie(CSRF_COOKIE, path="/", secure=COOKIE_SECURE, httponly=False, samesite="strict")
     return {"ok": True}
 
+
+
+@router.post("/auth/guest")
+def create_guest_session(request: Request, response: Response, db: Session = Depends(get_db)):
+    """Create or reuse a restricted guest workspace without requiring registration."""
+    raw = request.cookies.get(SESSION_COOKIE)
+    if raw:
+        existing = db.scalar(select(UserSession).where(UserSession.token_digest == token_hash(raw)))
+        if existing and existing.expires_at >= utcnow():
+            existing_user = db.get(User, existing.user_id)
+            if existing_user and existing_user.active and existing_user.role == "guest":
+                return {"ok": True, "user": user_public(existing_user), "reused": True}
+
+    # Limit creation of throwaway guest identities while allowing repeat visits
+    # from an already authenticated guest browser without consuming this quota.
+    ip = request.client.host if request.client else "unknown"
+    ip_key = "guest:" + ip
+    now = utcnow()
+    attempt = db.get(LoginAttempt, ip_key)
+    if attempt is None:
+        attempt = LoginAttempt(ip=ip_key, window_started=now, count=0)
+        db.add(attempt)
+    elif attempt.window_started <= now - timedelta(hours=1):
+        attempt.window_started, attempt.count = now, 0
+    if attempt.count >= 30:
+        raise HTTPException(429, "Se han creado demasiadas sesiones de invitado desde esta conexión. Inténtalo más tarde.")
+    attempt.count += 1
+    db.commit()
+
+    guest = User(
+        email=f"guest-{uuid4().hex}@guest.logoraster.invalid",
+        display_name="Invitado",
+        password_hash=password_hasher.hash(secrets.token_urlsafe(40)),
+        role="guest",
+        is_admin=False,
+    )
+    db.add(guest)
+    db.commit()
+    set_login_cookies(response, db, guest, ttl_days=GUEST_SESSION_TTL_DAYS)
+    return {"ok": True, "user": user_public(guest), "reused": False}
 
 @router.get("/auth/me")
 def me(user: User = Depends(current_user)):
