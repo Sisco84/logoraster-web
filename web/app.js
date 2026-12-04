@@ -5,7 +5,7 @@
   if (!PlaybackCore) throw new Error('No se ha cargado el núcleo de reproducción de LogoRaster.');
   const state = {
     mode: 'vcarve', lastMode: 'nc', vImage: null, zImage: null, vAspect: 1, zAspect: 1,
-    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vCamera: {zoom:1,panX:0,panY:0,pointer:null}, ncText: '', ncName: '', moves: [],
+    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vFabricability: null, vCamera: {zoom:1,panX:0,panY:0,pointer:null}, ncText: '', ncName: '', moves: [],
     currentMove: 0, selectedLine: 1, playing: false, timer: null, lastTick: 0,
     moveElapsed: 0, hasPlaybackTime: false, followScrollFrame: null, followScrollTarget: null,
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
@@ -191,7 +191,7 @@
       const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
       const previousUrl=img.dataset.objectUrl;
       img.onload=()=>{
-        if(prefix==='v') {state.vImage=file;state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
+        if(prefix==='v') {state.vImage=file;state.vFabricability=null;$('vFabricability').hidden=true;state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
         else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
         img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
         if(previousUrl)URL.revokeObjectURL(previousUrl);
@@ -272,12 +272,32 @@
     };
     image.src='data:image/png;base64,'+encoded;
   }
+  function renderVFabricability(report){
+    const panel=$('vFabricability');
+    if(!report){panel.hidden=true;state.vFabricability=null;return;}
+    state.vFabricability=report;
+    panel.hidden=false;
+    const status=report.status||'REVISAR';
+    panel.dataset.status=status==='APTO'?'ok':status==='NO RECOMENDADO'?'danger':'warning';
+    $('vFabricabilityStatus').textContent=status;
+    $('vFabArea').textContent=fmt(report.area_cm2,2)+' cm²';
+    $('vFabDepth').textContent=fmt(-Math.abs(report.max_depth||0),3)+' mm';
+    $('vFabWidth').textContent=fmt(report.max_width,2)+' mm';
+    $('vFabDetail').textContent=report.min_detail>0?fmt(report.min_detail,2)+' mm':'—';
+    $('vFabRisk').textContent=fmt(report.lost_pct,2)+' %';
+    $('vFabLevel').textContent=report.level||'—';
+    const alerts=Array.isArray(report.geometry_alerts)?report.geometry_alerts:[];
+    $('vFabricabilityMessage').textContent=alerts.length
+      ?alerts.join(' · ')
+      :'No se detectan limitaciones geométricas relevantes con esta herramienta y estos parámetros.';
+  }
   async function updateVDepthPreview(token){
     if(!state.vImage||token!==state.vPreviewToken)return;
     $('vDepthStatus').textContent='Calculando profundidad según el ángulo, punta y distancia a los contornos…';
     try{
       const result=await api('/api/vcarve/preview',{method:'POST',body:vForm()});
       if(token!==state.vPreviewToken)return;
+      renderVFabricability(result.fabricability||null);
       drawVDepthPreview(result.depth_preview_png,result,token);
     }catch(error){
       if(token!==state.vPreviewToken)return;

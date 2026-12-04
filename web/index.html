@@ -58,6 +58,21 @@
               <div class="stage-overlay" id="vStageOverlay" hidden><span class="stage-dimension" id="vStageDimension">250 × 250 mm</span><span class="stage-origin" id="vStageOrigin">Origen: centro</span></div>
             </div>
             <div class="preview-footer"><div class="toggle-line"><label><input type="checkbox" id="vGrid" checked> Rejilla</label><label><input type="checkbox" id="vKeepRatio" checked> Mantener proporción</label><label><input type="checkbox" id="vCrop" checked> Recortar márgenes</label></div><div class="scale-label" id="vImageDimensions">—</div></div>
+            <div class="v-fabricability" id="vFabricability" hidden aria-live="polite">
+              <div class="v-fabricability-head">
+                <div><span class="panel-kicker">04 / CONTROL DE RESULTADO</span><strong>Diagnóstico de fabricabilidad</strong></div>
+                <span class="v-fabricability-status" id="vFabricabilityStatus">REVISAR</span>
+              </div>
+              <div class="v-fabricability-metrics">
+                <div><span>Área con profundidad</span><b id="vFabArea">—</b></div>
+                <div><span>Profundidad real Z mínima</span><b id="vFabDepth">—</b></div>
+                <div><span>Anchura máxima de corte</span><b id="vFabWidth">—</b></div>
+                <div><span>Anchura característica (P5)</span><b id="vFabDetail">—</b></div>
+                <div><span>Mapa con riesgo de pérdida</span><b id="vFabRisk">—</b></div>
+                <div><span>Complejidad estimada</span><b id="vFabLevel">—</b></div>
+              </div>
+              <p id="vFabricabilityMessage">Calculando geometría…</p>
+            </div>
           </section>
           <aside class="settings-column">
             <section class="panel settings-panel">
