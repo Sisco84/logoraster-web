@@ -314,7 +314,7 @@
     $('ncWarnings').textContent=(result.warnings||[]).length?`${result.warnings.length} avisos`:'';
     $('ncTimeline').max=Math.max(0,state.moves.length-1);state.currentMove=Math.min(state.currentMove,Math.max(0,state.moves.length-1));
     $('ncStageHelp').hidden=state.moves.length>0;
-    buildTrajectoryCache();updatePlaybackUI();drawTrajectory();
+    if(state.trajectoryView==='3d')buildTrajectory3DCache();else buildTrajectoryCache();updatePlaybackUI();
   }
   async function parseCurrentText(opening=false){
     const token=++state.parseToken;const text=$('ncCode').value;
@@ -393,7 +393,7 @@
     return p=>{
       const x=p[0]-center[0],y=p[1]-center[1],z=(p[2]-center[2])*zBoost;
       const rx=x*cy-y*sy, ry=x*sy+y*cy;
-      const vertical=ry*cp-z*sp, depth=ry*sp+z*cp;
+      const vertical=ry*cp+z*sp, depth=ry*sp-z*cp;
       return [w*.5+rx*scale,h*.52-vertical*scale,depth];
     };
   }
