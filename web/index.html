@@ -49,30 +49,27 @@
                 <canvas id="vDepthCanvas" class="v-depth-canvas" aria-label="Mapa geométrico de profundidad V-bit en escala de grises" hidden></canvas>
                 <canvas id="vOverlayCanvas" class="v-overlay-canvas" aria-hidden="true"></canvas>
               </div>
-              <div class="v-depth-legend" id="vDepthLegend" hidden>
-                <span><i class="depth-swatch deep"></i> Negro · Z mínima</span>
-                <div class="depth-gradient"></div>
-                <span><i class="depth-swatch surface"></i> Blanco · Z máxima (Z0)</span>
-              </div>
               <div class="v-depth-readout" id="vDepthReadout" role="status" aria-live="polite" hidden></div>
               <div class="stage-overlay" id="vStageOverlay" hidden><span class="stage-dimension" id="vStageDimension">250 × 250 mm</span><span class="stage-origin" id="vStageOrigin">Origen: centro</span></div>
             </div>
             <div class="preview-footer"><div class="toggle-line"><label><input type="checkbox" id="vGrid" checked> Rejilla</label><label><input type="checkbox" id="vKeepRatio" checked> Mantener proporción</label><label><input type="checkbox" id="vCrop" checked> Recortar márgenes</label></div><div class="scale-label" id="vImageDimensions">—</div></div>
-            <div class="v-fabricability" id="vFabricability" hidden aria-live="polite">
-              <div class="v-fabricability-head">
-                <div><span class="panel-kicker">04 / CONTROL DE RESULTADO</span><strong>Diagnóstico de fabricabilidad</strong></div>
-                <span class="v-fabricability-status" id="vFabricabilityStatus">REVISAR</span>
+            <details class="v-fabricability" id="vFabricability" hidden>
+              <summary class="v-fabricability-summary">
+                <strong>Diagnóstico de fabricabilidad</strong>
+                <span class="v-fabricability-status" id="vFabricabilityStatus" role="status" aria-live="polite">REVISAR</span>
+              </summary>
+              <div class="v-fabricability-content">
+                <div class="v-fabricability-metrics">
+                  <div><span>Área con profundidad</span><b id="vFabArea">—</b></div>
+                  <div><span>Profundidad real Z mínima</span><b id="vFabDepth">—</b></div>
+                  <div><span>Anchura máxima de corte</span><b id="vFabWidth">—</b></div>
+                  <div><span>Anchura característica (P5)</span><b id="vFabDetail">—</b></div>
+                  <div><span>Mapa con riesgo de pérdida</span><b id="vFabRisk">—</b></div>
+                  <div><span>Complejidad estimada</span><b id="vFabLevel">—</b></div>
+                </div>
+                <p id="vFabricabilityMessage">Calculando geometría…</p>
               </div>
-              <div class="v-fabricability-metrics">
-                <div><span>Área con profundidad</span><b id="vFabArea">—</b></div>
-                <div><span>Profundidad real Z mínima</span><b id="vFabDepth">—</b></div>
-                <div><span>Anchura máxima de corte</span><b id="vFabWidth">—</b></div>
-                <div><span>Anchura característica (P5)</span><b id="vFabDetail">—</b></div>
-                <div><span>Mapa con riesgo de pérdida</span><b id="vFabRisk">—</b></div>
-                <div><span>Complejidad estimada</span><b id="vFabLevel">—</b></div>
-              </div>
-              <p id="vFabricabilityMessage">Calculando geometría…</p>
-            </div>
+            </details>
           </section>
           <aside class="settings-column">
             <section class="panel settings-panel">
@@ -93,7 +90,7 @@
               <div class="angle-pills" id="vAngles"><button data-angle="30">30°</button><button data-angle="60">60°</button><button data-angle="90">90°</button><button class="selected" data-angle="120">120°</button></div>
               <div class="form-grid two">
                 <label class="field"><span>Ángulo incluido</span><div class="input-unit"><input type="number" id="vAngle" value="120" min="1" max="179"><em>°</em></div></label>
-                <label class="field"><span>Ø máximo</span><div class="input-unit"><input type="number" id="vDiameter" value="3.175" min="0.2" step="0.025"><em>mm</em></div></label>
+                <label class="field"><span>Ø máximo</span><div class="input-unit"><input type="number" id="vDiameter" value="18" min="0.2" step="0.025"><em>mm</em></div></label>
                 <label class="field"><span>Ø punta</span><div class="input-unit"><input type="number" id="vTip" value="0.2" min="0" step="0.05"><em>mm</em></div></label>
                 <label class="field"><span>Longitud de corte</span><div class="input-unit"><input type="number" id="vCutLength" value="12" min="0.1" step="0.5"><em>mm</em></div></label>
                 <label class="field span-2"><span>Profundidad solicitada</span><div class="input-unit"><input type="number" id="vDepth" value="1" min="0.05" step="0.05"><em>mm</em></div></label>
