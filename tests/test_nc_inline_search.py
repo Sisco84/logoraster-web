@@ -16,7 +16,8 @@ def test_nc_editor_uses_inline_search_instead_of_prompt():
 def test_nc_search_can_navigate_forward_backward_and_wrap_around():
     app = Path("web/app.js").read_text(encoding="utf-8")
 
-    assert "ncSearchMatches=([])" not in app
+    assert "while((index=haystack.indexOf(needle,from))!==-1)" in app
+    assert "from=index+Math.max(1,needle.length)" in app
     assert "(ncSearchIndex+direction+ncSearchMatches.length)%ncSearchMatches.length" in app
     assert "ncSearchNext" in app
     assert "ncSearchPrev" in app
