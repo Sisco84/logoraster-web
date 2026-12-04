@@ -223,7 +223,6 @@
         drawVDepthPreview(result.depth_preview_png,{
           tool:{angle:num('vAngle'),tip_diameter:num('vTip')},
           effective_max_depth:result.metrics.effective_max_depth,
-          resolution:[result.metrics.resolution,result.metrics.resolution]
         });
         if(state.vPreviewMode==='depth')setVPreviewMode('depth');
       } else {$('zDownload').disabled=false;$('zOpenNC').disabled=false;$('zPreviewImage').src=`data:image/png;base64,${result.preview_png}`;}
