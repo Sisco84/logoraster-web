@@ -40,3 +40,11 @@ def test_applying_a_profile_does_not_generate_or_rewrite_nc_automatically():
     assert "generate(" not in function
     assert "api('/api/" not in function
     assert "Pulsa Generar para crear el NC" in function
+
+
+def test_profile_application_maps_ui_mode_ids_to_cam_mode_prefixes():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    function = app[app.index("function applyCutProfileToCam"):app.index("window.LogoRasterApp={")]
+
+    assert "state.mode==='vcarve'?'v':state.mode==='zdepth'?'z':null" in function
+    assert "setMode(mode==='v'?'vcarve':'zdepth')" in function
