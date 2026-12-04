@@ -76,7 +76,7 @@ def test_zdepth_flat_and_ball_tool_metadata_and_stock_simulation():
 
         simulated = client.post(
             '/api/nc/stock',
-            json={'text':nc_text, 'grid_step':1.0, 'include_preview':False},
+            json={'text':nc_text, 'grid_step':1.0, 'include_preview':True},
             headers=csrf_headers()
         )
         assert simulated.status_code == 200, simulated.text[:2000]
@@ -84,6 +84,7 @@ def test_zdepth_flat_and_ball_tool_metadata_and_stock_simulation():
         assert result['tool']['type'] == tool_type
         assert result['stats']['tool']['type'] == tool_type
         assert result['heightfield_encoding'] == 'float32-le'
+        assert result['image_png'] is not None
         assert result['stats']['removed_volume_mm3'] > 0
 
 
