@@ -108,12 +108,6 @@
 .image-stage img#vPreviewImage{max-width:90%;max-height:82%;object-fit:contain}
 .image-stage .v-depth-canvas{display:block;width:90%;height:82%;max-width:90%;max-height:82%;object-fit:contain;background:#fff;image-rendering:pixelated}
 .image-stage .v-depth-canvas[hidden]{display:none}
-.v-depth-legend{position:absolute;z-index:5;left:13px;right:13px;bottom:10px;display:grid;grid-template-columns:auto minmax(50px,1fr) auto;align-items:center;gap:8px;padding:7px 9px;background:rgba(7,15,25,.88);border:1px solid rgba(77,111,139,.48);border-radius:6px;color:#c0d0dc;font-size:9px}
-.v-depth-legend[hidden]{display:none}
-.v-depth-legend span{display:flex;align-items:center;gap:5px;white-space:nowrap}
-.depth-swatch{display:inline-block;width:10px;height:10px;border:1px solid #71869a;border-radius:2px}
-.depth-swatch.deep{background:#000}.depth-swatch.surface{background:#fff}
-.depth-gradient{height:8px;border-radius:3px;border:1px solid #647b8d;background:linear-gradient(90deg,#000 0%,#808080 50%,#fff 100%)}
 .trajectory-view-controls{justify-content:space-between}
 .trajectory-view-tabs,.trajectory-2d-tools,.trajectory-3d-tools{display:flex;align-items:center;gap:5px}
 .trajectory-2d-tools span{min-width:45px;text-align:right;color:#9eb3c5;font:9px var(--mono)}
@@ -129,7 +123,7 @@
   .trajectory-2d-tools,.trajectory-3d-tools{margin-left:auto}
 }
 
-.image-stage #vStageOverlay{top:auto;bottom:52px}
+.image-stage #vStageOverlay{top:auto;bottom:10px}
 
 /* V-Carve: workpiece overlay, metric grid and shared pan/zoom viewport */
 #vStage{touch-action:none;overscroll-behavior:contain}
@@ -144,16 +138,19 @@
 .v-depth-readout{position:absolute;z-index:8;pointer-events:none;padding:7px 9px;border:1px solid rgba(42,211,205,.7);border-radius:5px;background:rgba(5,14,24,.94);box-shadow:0 5px 18px rgba(0,0,0,.32);color:#e6f4f7;font:10px var(--mono);white-space:nowrap}
 .v-depth-readout[hidden]{display:none}
 
-/* V-Carve: pre-machining fabricability diagnostics */
-.v-fabricability{padding:10px 13px 12px;border-top:1px solid #26384d;background:rgba(9,17,28,.62)}
+/* V-Carve: compact, closed-by-default fabricability accordion */
+.v-fabricability{border-top:1px solid #26384d;background:rgba(9,17,28,.62);min-width:0}
 .v-fabricability[hidden]{display:none}
-.v-fabricability-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px}
-.v-fabricability-head>div{display:flex;flex-direction:column;gap:3px}
-.v-fabricability-head strong{font-size:11px;color:#d9e7f1}
-.v-fabricability-status{padding:4px 8px;border:1px solid #52677a;border-radius:4px;color:#d5e0e8;font-size:9px;font-weight:800;letter-spacing:.06em}
+.v-fabricability-summary{display:flex;align-items:center;gap:12px;min-height:38px;padding:7px 13px;cursor:pointer;list-style:none;user-select:none}
+.v-fabricability-summary::-webkit-details-marker{display:none}
+.v-fabricability-summary::after{content:"＋";margin-left:2px;color:#8da6b9;font:12px var(--mono)}
+.v-fabricability[open] .v-fabricability-summary::after{content:"−"}
+.v-fabricability-summary>strong{font-size:10px;font-weight:700;color:#b9cad7}
+.v-fabricability-status{margin-left:auto;padding:3px 7px;border:1px solid #52677a;border-radius:4px;color:#d5e0e8;font-size:8px;font-weight:800;letter-spacing:.06em}
 .v-fabricability[data-status="ok"] .v-fabricability-status{border-color:#397e70;color:#80d7b4;background:rgba(31,130,99,.1)}
 .v-fabricability[data-status="warning"] .v-fabricability-status{border-color:#967344;color:#f1c47b;background:rgba(161,110,38,.1)}
 .v-fabricability[data-status="danger"] .v-fabricability-status{border-color:#9c4c58;color:#ff9da7;background:rgba(160,49,66,.12)}
+.v-fabricability-content{padding:10px 13px 12px;border-top:1px solid rgba(38,56,77,.7)}
 .v-fabricability-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}
 .v-fabricability-metrics>div{display:flex;flex-direction:column;gap:3px;min-width:0}
 .v-fabricability-metrics span{color:#8198ac;font-size:8px;line-height:1.3}
