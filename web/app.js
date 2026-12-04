@@ -311,7 +311,7 @@
   }
   $('vPreviewImageBtn').addEventListener('click',()=>setVPreviewMode('image'));
   $('vPreviewDepthBtn').addEventListener('click',()=>setVPreviewMode('depth'));
-  $('vThreshold').addEventListener('input',()=>scheduleVDepthPreview());
+  $('vThreshold').addEventListener('input',()=>{$('vThresholdValue').textContent=$('vThreshold').value;scheduleVDepthPreview();});
   $('vInvert').addEventListener('change',()=>scheduleVDepthPreview());
   $('vKeepRatio').addEventListener('change',()=>scheduleVDepthPreview(180));
   $('vCrop').addEventListener('change',()=>scheduleVDepthPreview(180));
