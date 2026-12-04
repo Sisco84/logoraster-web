@@ -128,3 +128,5 @@
   .trajectory-view-controls{align-items:flex-start;flex-wrap:wrap}
   .trajectory-2d-tools,.trajectory-3d-tools{margin-left:auto}
 }
+
+.image-stage #vStageOverlay{top:auto;bottom:52px}
