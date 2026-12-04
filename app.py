@@ -9,6 +9,7 @@ import tempfile
 import secrets
 from threading import BoundedSemaphore
 import numpy as np
+from PIL import Image
 from pathlib import Path
 from typing import Any
 from contextlib import asynccontextmanager
@@ -40,6 +41,7 @@ import gcode_simulator as GS
 import nc_analysis as NA
 
 MAX_UPLOAD = 25 * 1024 * 1024
+MAX_VCARVE_PREVIEW_CELLS = 2_500_000
 MAX_NC_CHARS = 15_000_000
 CAM_SEMAPHORE = BoundedSemaphore(int(os.getenv("MAX_PARALLEL_CAM", "2")))
 
@@ -195,6 +197,67 @@ def health():
     return {"ok": True, "version": "3.1.0", "engine": "LogoRaster V8.6.0", "modes": ["vcarve", "zdepth", "nc"]}
 
 
+@app.post("/api/vcarve/preview")
+def vcarve_preview(
+    file: UploadFile = File(...),
+    size_x_mm: float = Form(250.0), size_y_mm: float = Form(250.0),
+    keep_ratio: bool = Form(True), threshold: int = Form(128), invert: bool = Form(False), crop: bool = Form(True),
+    depth_mm: float = Form(1.0), step_mm: float = Form(0.6), tool_angle: float = Form(120.0),
+    tool_diameter: float = Form(3.175), tool_tip_diameter: float = Form(0.2), tool_cut_length: float = Form(12.0),
+    fx: float = Form(0.5), fy: float = Form(0.5),
+    user: User = Depends(current_user),
+):
+    """Fast V-bit geometric depth preview, using the same V8.6 distance-field model as CAM."""
+    data = file.file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "La imagen supera el límite de 25 MB.")
+    suffix = Path(file.filename or "image.png").suffix.lower() or ".png"
+    with tempfile.TemporaryDirectory(prefix="logoraster-vcarve-preview-") as temp:
+        src = Path(temp) / ("input" + suffix)
+        src.write_bytes(data)
+        try:
+            with CAM_SEMAPHORE:
+                frame = E.make_frame(float(size_x_mm), float(size_y_mm), float(step_mm), _origin(fx, fy))
+                nx, ny = frame.nx, frame.ny
+                if nx * ny > MAX_VCARVE_PREVIEW_CELLS:
+                    raise ValueError(
+                        f"Resolución {nx}×{ny} excesiva (máx. {MAX_VCARVE_PREVIEW_CELLS:,} celdas). "
+                        "Aumenta el paso raster."
+                    )
+                _source, target = E.prepare_mask(
+                    str(src), nx, ny, int(threshold), bool(invert), bool(keep_ratio), bool(crop)
+                )
+                geometry = E.vbit_geometry(
+                    float(tool_angle), float(depth_mm), float(tool_diameter),
+                    float(tool_tip_diameter), float(tool_cut_length)
+                )
+                depth_map = E.build_vbit_depth_map(
+                    target, frame.step, float(tool_angle), float(depth_mm),
+                    float(tool_tip_diameter), float(tool_diameter), float(tool_cut_length)
+                )
+                # V8.6 convention: white = Z0 / untouched, black = maximum safe V-bit depth.
+                gray = E.depth_map_to_grayscale(depth_map, float(geometry["effective_depth"]))
+                preview = Image.fromarray(gray, mode="L")
+            active = depth_map[target] if target.any() else np.empty((0,), dtype=np.float32)
+            return {
+                "ok": True,
+                "depth_preview_png": _image_b64(preview),
+                "resolution": [nx, ny],
+                "active_cells": int(target.sum()),
+                "machined_cells": int(np.count_nonzero(depth_map >= 0.05)),
+                "effective_max_depth": float(geometry["effective_depth"]),
+                "deepest_depth": float(active.max()) if active.size else 0.0,
+                "tool": {
+                    "angle": float(tool_angle), "diameter": float(tool_diameter),
+                    "tip_diameter": float(tool_tip_diameter), "cut_length": float(tool_cut_length),
+                },
+            }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+
 @app.post("/api/vcarve")
 def vcarve(
     file: UploadFile = File(...),
@@ -238,6 +301,7 @@ def vcarve(
             })
             nc_text = out.read_text(encoding="utf-8", errors="replace")
             preview = _image_b64(result["preview"])
+            depth_preview = _image_b64(result["depth_preview"])
             moves = _parse_payload(nc_text)
             metrics = {k: result[k] for k in (
                 "step", "resolution", "planner", "rapid_moves", "chains", "pixels", "black_pixels",
@@ -245,7 +309,7 @@ def vcarve(
                 "time_text", "time_practical_low", "time_practical_high", "effective_max_depth", "max_path_depth",
                 "model_width_mm", "model_height_mm", "geometry_alerts")}
             return {"ok": True, "filename": Path(file.filename or "output").stem + ".nc",
-                    "nc": nc_text, "preview_png": preview, "metrics": metrics, **moves}
+                    "nc": nc_text, "preview_png": preview, "depth_preview_png": depth_preview, "metrics": metrics, **moves}
         except HTTPException:
             raise
         except Exception as exc:

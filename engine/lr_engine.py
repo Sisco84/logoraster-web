@@ -1041,6 +1041,7 @@ def png_to_gcode(
         "tool_diameter": tool_diameter,
         "tool_tip_diameter": float(tool_tip_diameter),
         "preview": im,
+        "depth_preview": Image.fromarray(depth_map_to_grayscale(tool_depth_for_alerts, effective_max_depth), mode="L"),
         "mask": mask,
         "model_width_mm": (int(np.nonzero(target_mask)[1].max()) - int(np.nonzero(target_mask)[1].min()) + 1) * frame.step_x if target_mask.any() else 0.0,
         "model_height_mm": (int(np.nonzero(target_mask)[0].max()) - int(np.nonzero(target_mask)[0].min()) + 1) * frame.step_y if target_mask.any() else 0.0,

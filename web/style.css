@@ -99,3 +99,34 @@
 .guest-submit{margin-top:0;background:#152b3d}
 .guest-note{display:block;margin-top:8px}
 @media(max-width:620px){.trajectory-view-controls{flex-wrap:wrap}.trajectory-view-controls>span{flex-basis:100%;order:3}.trajectory-view-controls .btn{margin-left:auto}}
+
+/* V-Carve V8.6-compatible view switch: original source / actual V-bit depth field */
+.v-preview-switch{position:absolute;z-index:6;left:10px;right:10px;top:10px;display:flex;align-items:center;gap:12px;padding:7px 9px;background:rgba(7,15,25,.88);border:1px solid rgba(77,111,139,.55);border-radius:7px;backdrop-filter:blur(4px)}
+.v-preview-tabs{display:flex;gap:4px;flex-shrink:0}
+.v-preview-switch>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#a6bbc9;font-size:9px}
+.image-stage .v-preview-switch[hidden]{display:none}
+.image-stage img#vPreviewImage{max-width:90%;max-height:82%;object-fit:contain}
+.image-stage .v-depth-canvas{display:block;width:90%;height:82%;max-width:90%;max-height:82%;object-fit:contain;background:#fff;image-rendering:pixelated}
+.image-stage .v-depth-canvas[hidden]{display:none}
+.v-depth-legend{position:absolute;z-index:5;left:13px;right:13px;bottom:10px;display:grid;grid-template-columns:auto minmax(50px,1fr) auto;align-items:center;gap:8px;padding:7px 9px;background:rgba(7,15,25,.88);border:1px solid rgba(77,111,139,.48);border-radius:6px;color:#c0d0dc;font-size:9px}
+.v-depth-legend[hidden]{display:none}
+.v-depth-legend span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.depth-swatch{display:inline-block;width:10px;height:10px;border:1px solid #71869a;border-radius:2px}
+.depth-swatch.deep{background:#000}.depth-swatch.surface{background:#fff}
+.depth-gradient{height:8px;border-radius:3px;border:1px solid #647b8d;background:linear-gradient(90deg,#000 0%,#808080 50%,#fff 100%)}
+.trajectory-view-controls{justify-content:space-between}
+.trajectory-view-tabs,.trajectory-2d-tools,.trajectory-3d-tools{display:flex;align-items:center;gap:5px}
+.trajectory-2d-tools span{min-width:45px;text-align:right;color:#9eb3c5;font:9px var(--mono)}
+.trajectory-2d-tools[hidden],.trajectory-3d-tools[hidden]{display:none!important}
+.trajectory-zoom-btn{width:28px;height:27px;border:1px solid #30475f;border-radius:4px;background:#132338;color:#d7e7f2;font-size:16px;line-height:1}
+.trajectory-zoom-btn:hover{border-color:var(--cyan);color:var(--cyan)}
+#trajectoryCanvas{touch-action:none;cursor:grab}
+#trajectoryCanvas:active{cursor:grabbing}
+@media(max-width:720px){
+  .v-preview-switch{align-items:flex-start;flex-direction:column;gap:5px}
+  .v-preview-switch>span{max-width:100%}
+  .trajectory-view-controls{align-items:flex-start;flex-wrap:wrap}
+  .trajectory-2d-tools,.trajectory-3d-tools{margin-left:auto}
+}
+
+.image-stage #vStageOverlay{top:auto;bottom:52px}

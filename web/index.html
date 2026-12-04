@@ -37,8 +37,20 @@
             <div class="panel-head"><div><span class="panel-kicker">01 / DISEÑO</span><h2>Área de trabajo</h2></div><div class="head-tags"><span class="live-dot"></span><span id="vCanvasInfo">Esperando imagen</span></div></div>
             <div class="image-stage" id="vStage">
               <div class="stage-empty" id="vEmpty"><div class="upload-symbol">↑</div><b>Importa una imagen para comenzar</b><span>PNG, JPG, WEBP · Máximo 25 MB</span><label class="btn secondary">Seleccionar imagen<input type="file" accept="image/*" id="vImageAlt"></label></div>
-              <img id="vPreviewImage" alt="Imagen original" hidden />
-              <div class="cam-preview-grid" id="vCamPreviewGrid" hidden><section class="cam-preview-card"><header><b>DISEÑO · UMBRAL</b><span>Vista binaria ajustable</span></header><canvas id="vThresholdCanvas" aria-label="Vista del diseño según umbral"></canvas></section><section class="cam-preview-card"><header><b>PROFUNDIDAD Z · GRISES</b><span>Estimación tonal previa al cálculo CAM</span></header><canvas id="vDepthCanvas" aria-label="Mapa estimado de profundidad Z en escala de grises"></canvas><div class="depth-legend"><span>Sin mecanizar · Z0</span><span>Profundidad máxima</span></div></section></div>
+              <div class="v-preview-switch" id="vPreviewSwitch" hidden>
+                <div class="v-preview-tabs">
+                  <button class="trajectory-view-btn active" id="vPreviewImageBtn" type="button">Imagen</button>
+                  <button class="trajectory-view-btn" id="vPreviewDepthBtn" type="button">Profundidad Z</button>
+                </div>
+                <span id="vDepthStatus" role="status">Carga una imagen para calcular el mapa geométrico.</span>
+              </div>
+              <img id="vPreviewImage" alt="Imagen original cargada" hidden />
+              <canvas id="vDepthCanvas" class="v-depth-canvas" aria-label="Mapa geométrico de profundidad V-bit en escala de grises" hidden></canvas>
+              <div class="v-depth-legend" id="vDepthLegend" hidden>
+                <span><i class="depth-swatch deep"></i> Negro · más profundidad</span>
+                <div class="depth-gradient"></div>
+                <span><i class="depth-swatch surface"></i> Blanco · Z0</span>
+              </div>
               <div class="stage-overlay" id="vStageOverlay" hidden><span class="stage-dimension" id="vStageDimension">250 × 250 mm</span><span class="stage-origin" id="vStageOrigin">Origen: centro</span></div>
             </div>
             <div class="preview-footer"><div class="toggle-line"><label><input type="checkbox" id="vGrid" checked> Rejilla</label><label><input type="checkbox" id="vKeepRatio" checked> Mantener proporción</label><label><input type="checkbox" id="vCrop" checked> Recortar márgenes</label></div><div class="scale-label" id="vImageDimensions">—</div></div>
@@ -111,9 +123,20 @@
           <section class="sim-panel panel"><div class="panel-head sim-head"><div><span class="panel-kicker">02 / SIMULACIÓN SINCRONIZADA</span><h2 id="ncSimName">Sin programa cargado</h2></div><span id="ncMoveCount" class="chip">0 MOV.</span></div>
             <div class="sim-tabs"><button class="sim-tab active" data-simtab="trajectory">TRAYECTORIAS · UGS</button><button class="sim-tab" data-simtab="stock">MATERIAL RETIRADO · 3D</button></div>
             <div class="trajectory-view-controls" id="trajectoryViewControls">
-              <div><button class="trajectory-view-btn active" id="trajectory2dBtn">2D · XY</button><button class="trajectory-view-btn" id="trajectory3dBtn">3D · XYZ</button></div>
-              <span>Vista 3D: arrastra para orbitar · rueda para zoom</span>
-              <button class="btn small secondary" id="trajectory3dReset">Restablecer vista</button>
+              <div class="trajectory-view-tabs">
+                <button class="trajectory-view-btn active" id="trajectory2dBtn" type="button">2D · XY</button>
+                <button class="trajectory-view-btn" id="trajectory3dBtn" type="button">3D · XYZ</button>
+              </div>
+              <div class="trajectory-2d-tools" id="trajectory2dTools">
+                <button class="trajectory-zoom-btn" id="trajectory2dZoomOut" type="button" aria-label="Alejar">−</button>
+                <button class="trajectory-zoom-btn" id="trajectory2dZoomIn" type="button" aria-label="Acercar">+</button>
+                <button class="btn small secondary" id="trajectory2dFit" type="button">Encajar</button>
+                <span id="trajectory2dZoomLabel">100 %</span>
+              </div>
+              <div class="trajectory-3d-tools" id="trajectory3dTools" hidden>
+                <span>Arrastrar: orbitar · rueda: zoom</span>
+                <button class="btn small secondary" id="trajectory3dReset" type="button">Restablecer vista</button>
+              </div>
             </div>
             <details class="nc-config" id="ncConfig">
               <summary>Configuración de bloque bruto y herramienta · ajustes manuales para NC externos</summary>
