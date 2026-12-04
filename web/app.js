@@ -214,7 +214,7 @@
       const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
       const previousUrl=img.dataset.objectUrl;
       img.onload=()=>{
-        if(prefix==='v') {state.vImage=file;$('vZoomControls').hidden=false;state.vFabricability=null;$('vFabricability').hidden=true;$('vFabricability').open=false;state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
+        if(prefix==='v') {state.vImage=file;buildVHistogram(img);$('vZoomControls').hidden=false;state.vFabricability=null;$('vFabricability').hidden=true;$('vFabricability').open=false;state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
         else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
         img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
         if(previousUrl)URL.revokeObjectURL(previousUrl);
@@ -334,7 +334,28 @@
   }
   $('vPreviewImageBtn').addEventListener('click',()=>setVPreviewMode('image'));
   $('vPreviewDepthBtn').addEventListener('click',()=>setVPreviewMode('depth'));
-  $('vThreshold').addEventListener('input',()=>{$('vThresholdValue').textContent=$('vThreshold').value;scheduleVDepthPreview();});
+  function buildVHistogram(image){
+    const width=Math.max(1,image.naturalWidth||1),height=Math.max(1,image.naturalHeight||1),scale=Math.min(1,256/Math.max(width,height));
+    const sampleW=Math.max(1,Math.round(width*scale)),sampleH=Math.max(1,Math.round(height*scale));
+    const sample=document.createElement('canvas');sample.width=sampleW;sample.height=sampleH;
+    const ctx=sample.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0,sampleW,sampleH);
+    const pixels=ctx.getImageData(0,0,sampleW,sampleH).data,bins=new Uint32Array(256);
+    for(let i=0;i<pixels.length;i+=4){const gray=Math.max(0,Math.min(255,Math.round(.299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2])));bins[gray]++;}
+    state.vHistogramBins=bins;drawVHistogram();
+  }
+  function drawVHistogram(){
+    const canvas=$('vHistogram');if(!canvas)return;
+    const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
+    const bins=state.vHistogramBins;
+    if(bins){
+      let max=1;for(const value of bins)if(value>max)max=value;
+      ctx.fillStyle='rgba(113,169,187,.68)';
+      for(let x=0;x<256;x++){const bar=Math.max(1,Math.round((bins[x]/max)*(h-8)));ctx.fillRect(x,h-bar,1,bar);}
+    }
+    const threshold=Math.max(0,Math.min(255,num('vThreshold')));
+    ctx.strokeStyle='#35e2dc';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(threshold+.5,0);ctx.lineTo(threshold+.5,h);ctx.stroke();
+  }
+  $('vThreshold').addEventListener('input',()=>{$('vThresholdValue').textContent=$('vThreshold').value;drawVHistogram();scheduleVDepthPreview();});
   $('vInvert').addEventListener('change',()=>scheduleVDepthPreview());
   $('vKeepRatio').addEventListener('change',()=>scheduleVDepthPreview(180));
   $('vCrop').addEventListener('change',()=>scheduleVDepthPreview(180));
@@ -377,13 +398,13 @@
   }
   function setMetrics(prefix,metrics) {
     if(prefix==='v'){
-      $('vTime').textContent=metrics.time_text;$('vCutDistance').textContent=`${fmt(metrics.cut_distance,1)} mm`;$('vRapidDistance').textContent=`${fmt(metrics.rapid_axis_distance,1)} mm`;
-    } else {$('zTime').textContent=metrics.time_text;$('zSegments').textContent=metrics.segments;$('zResidual').textContent=`${fmt(metrics.residual_pixels,0)} celdas`;}
+      $('vTime').textContent=metrics.time_text;$('vCalcStatus').textContent='Estimación calculada · NC listo para abrir';$('vCutDistance').textContent=`${fmt(metrics.cut_distance,1)} mm`;$('vRapidDistance').textContent=`${fmt(metrics.rapid_axis_distance,1)} mm`;
+    } else {$('zTime').textContent=metrics.time_text;$('zCalcStatus').textContent='Estimación calculada · NC listo para abrir';$('zSegments').textContent=metrics.segments;$('zResidual').textContent=`${fmt(metrics.residual_pixels,0)} celdas`;}
   }
   async function generate(prefix) {
     const image=prefix==='v'?state.vImage:state.zImage;
     if(!image){toast('Primero importa una imagen.',true);return;}
-    const button=$(prefix==='v'?'vGenerate':'zGenerate');button.disabled=true;const original=button.textContent;button.textContent='Calculando…';
+    const button=$(prefix==='v'?'vGenerate':'zGenerate'),status=$(prefix+'CalcStatus');button.disabled=true;const original=button.textContent;button.textContent='Calculando…';status.textContent='Calculando trayectorias y estimación de tiempo…';
     $('calcTitle').textContent=prefix==='v'?'Calculando V-Carve…':'Calculando Z-Depth…';$('calcMessage').textContent='Analizando imagen, compensación de herramienta y optimización de trayectorias. Los cálculos pueden tardar según el detalle.';$('calcOverlay').hidden=false;await new Promise(requestAnimationFrame);
     try{
       const result=await api(prefix==='v'?'/api/vcarve':'/api/zdepth',{method:'POST',body:prefix==='v'?vForm():zForm()});
@@ -403,9 +424,9 @@
       else toast('G-code generado correctamente.');
       openNcText(result.nc,result.filename,result,false);
       state.lastMode=prefix;
-      setMode('nc');
-      toast(`Programa generado: ${fmt(result.stats.moves,0)} movimientos. Abierto en NC Studio.`);
-    }catch(err){toast(err.message,true);}finally{$('calcOverlay').hidden=true;button.disabled=false;button.textContent=original;}
+      status.textContent='G-code generado · abre NC Studio cuando quieras simularlo';
+      toast(`Programa generado: ${fmt(result.stats.moves,0)} movimientos. La estimación queda visible en CAM.`);
+    }catch(err){status.textContent='No se pudo calcular: '+err.message;toast(err.message,true);}finally{$('calcOverlay').hidden=true;button.disabled=false;button.textContent=original;}
   }
   $('vGenerate').onclick=()=>generate('v');$('zGenerate').onclick=()=>generate('z');
   $('vDownload').onclick=()=>{if(state.lastOutput)blobDownload(state.lastName,state.lastOutput);};
@@ -1032,7 +1053,7 @@
       const el=$(id);if(!el)continue;
       if(el.type==='checkbox')el.checked=!!value;else if(value!==undefined&&value!==null)el.value=String(value);
     }
-    $('vThresholdValue').textContent=$('vThreshold').value;
+    $('vThresholdValue').textContent=$('vThreshold').value;drawVHistogram();
     const origins=snapshot.origins||{};
     for(const [prefix,key] of [['v','v'],['z','z']]){
       const point=Array.isArray(origins[key])?origins[key]:[0.5,0.5];
