@@ -91,7 +91,7 @@ M5
     assert analysis.stats["max_depth_mm"] == pytest.approx(1.0)
 
 
-def test_nc_education_inspector_warns_about_unsupported_arcs_cycles_and_low_rapids():
+def test_nc_education_inspector_approximates_xy_arcs_but_warns_about_cycles_and_low_rapids():
     source = """G21 G90
 G0 Z-1
 G2 X10 Y0 I5 J0 F400
@@ -99,8 +99,11 @@ G81 X10 Y10 Z-2 R1 F100
 """
     analysis = analyze_nc_source(source)
     flattened = " ".join(message for _line, _severity, message in analysis.diagnostics)
+    arc = analysis.lines[2]
     assert "G0" in flattened and "Z0" in flattened
-    assert "G2" in flattened and "curva real" in flattened
+    assert arc.move_kind == "G2 arco XY aproximado"
+    assert "aproxima el arco XY con segmentos lineales" in arc.explanation
+    assert "todavía no representa la curva real" not in flattened
     assert "G81" in flattened and "ciclo fijo" in flattened
     assert analysis.stats["g2_g3_count"] == 1
 
