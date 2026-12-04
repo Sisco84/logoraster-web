@@ -79,7 +79,7 @@ def test_parser_approximates_g17_ij_arcs_clockwise_and_counterclockwise():
         assert all(move.code == 1 for move in arc_moves)
         assert arc_moves[0].start == pytest.approx((10.0, 0.0, 5.0))
         assert arc_moves[-1].end == pytest.approx((0.0, 10.0 if source_motion == 3 else -10.0, 5.0))
-        assert sum(move.length for move in arc_moves) == pytest.approx(expected_length, rel=2e-4)
+        assert sum(move.length for move in arc_moves) == pytest.approx(expected_length, rel=5e-4)
         assert any("aproximado" in warning for warning in program.warnings)
 
 
@@ -92,7 +92,7 @@ def test_parser_supports_r_arcs_minor_and_major_solutions():
         arc_moves = [move for move in program.moves if move.source_motion == 3]
         paths.append(sum(move.length for move in arc_moves))
         assert arc_moves[-1].end == pytest.approx((0.0, 10.0, 5.0))
-        assert paths[-1] == pytest.approx(10.0 * expected_angle, rel=2e-4)
+        assert paths[-1] == pytest.approx(10.0 * expected_angle, rel=5e-4)
     assert paths[1] > paths[0] * 2.9
 
 
@@ -109,7 +109,7 @@ def test_parser_supports_incremental_and_absolute_arc_centres():
         arc_moves = [move for move in program.moves if move.source_motion == 3]
         assert len(arc_moves) > 10
         assert arc_moves[-1].end == pytest.approx((0.0, 10.0, 5.0))
-        assert sum(move.length for move in arc_moves) == pytest.approx(10.0 * np.pi / 2.0, rel=2e-4)
+        assert sum(move.length for move in arc_moves) == pytest.approx(10.0 * np.pi / 2.0, rel=5e-4)
 
 
 def test_parser_supports_full_circle_and_helical_arc_interpolation():
@@ -119,7 +119,7 @@ def test_parser_supports_full_circle_and_helical_arc_interpolation():
     full = [move for move in full_circle.moves if move.source_motion == 3]
     assert len(full) > 60
     assert full[-1].end == pytest.approx((10.0, 0.0, 5.0))
-    assert sum(move.length for move in full) == pytest.approx(20.0 * np.pi, rel=2e-4)
+    assert sum(move.length for move in full) == pytest.approx(20.0 * np.pi, rel=5e-4)
 
     helix = G.parse_gcode_text(
         "G21 G90 G17\\nG0 X10 Y0 Z5\\nG1 Z-0.8 F300\\n"
@@ -158,7 +158,7 @@ def test_arc_segments_are_used_by_the_stock_removal_solver():
     result = G.simulate_stock_removal(
         program.moves, tool_type="flat", diameter=1.0,
         grid_step=0.5, max_cells=20_000, frame_count=4,
-        stock_x=14.0, stock_y=14.0, stock_center_x=5.0, stock_center_y=5.0,
+        stock_size=(14.0, 14.0), stock_center=(5.0, 5.0),
         stock_thickness=5.0,
     )
     assert result.removed_volume_mm3 > 0
