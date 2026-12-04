@@ -27,11 +27,11 @@ def test_tool_cutting_profiles_start_empty_and_are_not_used_as_silent_cam_defaul
     assert "cutProfiles:{}}" in library
     assert 'placeholder="Sin definir"' in html
     assert "no propone velocidades por defecto" in html
-    assert "no los aplica todavía a la generación de G-code" in html
+    assert "ni los aplica todavía a la generación de G-code" in html
 
 
 def test_tool_material_change_saves_current_profile_before_loading_next():
     library = Path("web/nc-library.js").read_text(encoding="utf-8")
 
     assert "captureMaterialParams();selectedMaterial=$('ncToolMaterial').value;loadMaterialParams();" in library
-    assert "Object.keys(t.cutProfiles||{}).length+' perfiles de material'" in library
+    assert "Object.keys(t.cutProfiles||{}).length+' perfiles de material</small>'" in library
