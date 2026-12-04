@@ -1,8 +1,8 @@
 """LogoRaster G-code visualisation and 2.5D stock-removal simulation.
 
-Supports modal GRBL-style G0/G1, G90/G91, G20/G21 and feed words.
-Arc moves (G2/G3), canned cycles, probing and macros are reported as
-unsupported; they are never silently presented as accurately simulated.
+Supports modal GRBL-style linear moves and G17 XY arcs (G2/G3 with I/J or R).
+Arcs are sampled into short linear chords for trajectory and 2.5D stock
+simulation; canned cycles, probing and macros remain explicitly unsupported.
 """
 from __future__ import annotations
 
