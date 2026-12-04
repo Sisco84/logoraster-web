@@ -94,7 +94,7 @@
       const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
       const previousUrl=img.dataset.objectUrl;
       img.onload=()=>{
-        if(prefix==='v') {state.vImage=file;state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;updateFrameReadout('v');}
+        if(prefix==='v') {state.vImage=file;state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;updateFrameReadout('v');requestAnimationFrame(renderVPreviews);}
         else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
         img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
         if(previousUrl)URL.revokeObjectURL(previousUrl);
@@ -104,6 +104,30 @@
       img.src=url;
     });
   }
+  function renderVPreviews(){
+    const img=$('vPreviewImage'); if(!img||!img.complete||!img.naturalWidth)return;
+    const w=Math.min(img.naturalWidth,1200),h=Math.max(1,Math.round(w*img.naturalHeight/img.naturalWidth));
+    const threshold=num('vThreshold'),invert=$('vInvert').checked;
+    const src=document.createElement('canvas');src.width=w;src.height=h;
+    const sctx=src.getContext('2d',{willReadFrequently:true});sctx.drawImage(img,0,0,w,h);
+    const pixels=sctx.getImageData(0,0,w,h),binary=$('vThresholdCanvas'),depth=$('vDepthCanvas');
+    for(const canvas of [binary,depth]){canvas.width=w;canvas.height=h;}
+    const bctx=binary.getContext('2d'),dctx=depth.getContext('2d');
+    const bdata=bctx.createImageData(w,h),ddata=dctx.createImageData(w,h);
+    for(let i=0;i<pixels.data.length;i+=4){
+      let gray=0.2126*pixels.data[i]+0.7152*pixels.data[i+1]+0.0722*pixels.data[i+2];
+      if(invert)gray=255-gray;
+      const cut=gray<=threshold, v=cut?0:255;
+      bdata.data[i]=bdata.data[i+1]=bdata.data[i+2]=v;bdata.data[i+3]=255;
+      const amount=cut?Math.max(0,Math.min(1,(threshold-gray)/Math.max(1,threshold))):0;
+      const zgray=Math.round(255*(1-amount));
+      ddata.data[i]=ddata.data[i+1]=ddata.data[i+2]=zgray;ddata.data[i+3]=255;
+    }
+    bctx.putImageData(bdata,0,0);dctx.putImageData(ddata,0,0);
+    $('vCamPreviewGrid').hidden=false;
+  }
+  $('vThreshold').addEventListener('input',renderVPreviews);
+  $('vInvert').addEventListener('change',renderVPreviews);
   $('vImage').addEventListener('change',e=>loadImage('v',e.target.files[0]));
   $('vImageAlt').addEventListener('change',e=>loadImage('v',e.target.files[0]));
   $('zImage').addEventListener('change',e=>loadImage('z',e.target.files[0]));
@@ -146,6 +170,7 @@
     const image=prefix==='v'?state.vImage:state.zImage;
     if(!image){toast('Primero importa una imagen.',true);return;}
     const button=$(prefix==='v'?'vGenerate':'zGenerate');button.disabled=true;const original=button.textContent;button.textContent='Calculando…';
+    $('calcTitle').textContent=prefix==='v'?'Calculando V-Carve…':'Calculando Z-Depth…';$('calcMessage').textContent='Analizando imagen, compensación de herramienta y optimización de trayectorias. Los cálculos pueden tardar según el detalle.';$('calcOverlay').hidden=false;await new Promise(requestAnimationFrame);
     try{
       const result=await api(prefix==='v'?'/api/vcarve':'/api/zdepth',{method:'POST',body:prefix==='v'?vForm():zForm()});
       state.lastNcResult=result;state.lastOutput=result.nc;state.lastName=result.filename;state.lastMode=prefix;
@@ -160,7 +185,7 @@
       state.lastMode=prefix;
       setMode('nc');
       toast(`Programa generado: ${fmt(result.stats.moves,0)} movimientos. Abierto en NC Studio.`);
-    }catch(err){toast(err.message,true);}finally{button.disabled=false;button.textContent=original;}
+    }catch(err){toast(err.message,true);}finally{$('calcOverlay').hidden=true;button.disabled=false;button.textContent=original;}
   }
   $('vGenerate').onclick=()=>generate('v');$('zGenerate').onclick=()=>generate('z');
   $('vDownload').onclick=()=>{if(state.lastOutput)blobDownload(state.lastName,state.lastOutput);};
