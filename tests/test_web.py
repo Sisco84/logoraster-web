@@ -158,6 +158,19 @@ def test_nc_analysis():
     assert j['stats']
 
 
+def test_nc_parse_returns_arc_segments_and_original_motion_code():
+    text='G21 G90 G17\nG0 X10 Y0 Z5\nG1 Z-0.8 F300\nG3 X0 Y10 I-10 J0 F600'
+    r=client.post('/api/nc/parse',json={'text':text},headers=csrf_headers())
+    assert r.status_code==200, r.text[:2000]
+    payload=r.json()
+    arcs=[move for move in payload['moves'] if move.get('source_motion')==3]
+    assert len(arcs)>10
+    assert arcs[0]['start']==[10.0,0.0,-0.8]
+    assert arcs[-1]['end']==[0.0,10.0,-0.8]
+    assert all(move['code']==1 and move['cutting'] for move in arcs)
+    assert any('aproximado' in warning for warning in payload['warnings'])
+
+
 def test_frontend_served():
     page=client.get('/')
     js=client.get('/assets/app.js')
@@ -169,6 +182,7 @@ def test_frontend_served():
     assert 'vPreviewDepthBtn' in page.text and 'trajectory2dZoomIn' in page.text
     assert '/api/vcarve/preview' in js.text and 'zoomTrajectory2D' in js.text
     assert stock3d.status_code==200 and 'pointerdown' in stock3d.text and 'cameraMatrix' in stock3d.text
+    assert 'source_motion' in js.text and 'ARCO G2' in js.text and 'ARCO G3' in js.text
     assert playback.status_code==200 and 'positionAt' in playback.text
     assert '<script src="/assets/playback-core.js"></script>' in page.text
     assert 'renderPlaybackFrame' in js.text and 'followLineIfNeeded' in js.text
