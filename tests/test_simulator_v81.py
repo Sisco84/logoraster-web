@@ -89,10 +89,10 @@ def test_cpu_renderer_draws_real_vbit_without_fallback_geometry():
     assert len(set(image.get_flattened_data())) > 20
 
 
-def test_stock_simulator_rejects_non_v_bit_tools():
+def test_stock_simulator_rejects_unknown_tool_types():
     program = _program(-1)
-    with pytest.raises(ValueError, match="V-bit"):
-        G.simulate_stock_removal(program.moves, tool_type="Plana", diameter=3.0,
+    with pytest.raises(ValueError, match="Tipo de herramienta desconocido"):
+        G.simulate_stock_removal(program.moves, tool_type="Laser", diameter=3.0,
             angle=90.0, tip_diameter=0.2, tool_cut_length=5.0,
             grid_step=0.5, max_cells=10_000, frame_count=4)
 
