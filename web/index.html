@@ -43,6 +43,12 @@
                   <button class="trajectory-view-btn" id="vPreviewDepthBtn" type="button">Profundidad Z</button>
                 </div>
                 <span id="vDepthStatus" role="status">Carga una imagen para calcular el mapa geométrico.</span>
+                <div class="v-zoom-controls" id="vZoomControls" hidden>
+                  <button class="trajectory-zoom-btn" id="vZoomOut" type="button" aria-label="Alejar visor V-Carve">−</button>
+                  <button class="trajectory-zoom-btn" id="vZoomIn" type="button" aria-label="Acercar visor V-Carve">+</button>
+                  <span id="vZoomLabel" aria-live="polite">100 %</span>
+                  <button class="btn small secondary" id="vZoomFit" type="button">Ajustar</button>
+                </div>
               </div>
               <div class="v-workpiece-viewport" id="vWorkpieceViewport" hidden>
                 <img id="vPreviewImage" alt="Imagen original cargada" hidden />
@@ -82,6 +88,7 @@
               <div class="form-grid two">
                 <label class="field threshold-field">
                   <span class="threshold-heading"><span>Umbral</span><output id="vThresholdValue" for="vThreshold">128</output></span>
+                  <canvas id="vHistogram" class="threshold-histogram" width="256" height="48" role="img" aria-label="Histograma de tonos con indicador del umbral"></canvas>
                   <input class="threshold-range" type="range" id="vThreshold" value="128" min="0" max="255" step="1" aria-label="Umbral de imagen">
                   <span class="threshold-scale"><span>0 · Oscuro</span><span>255 · Claro</span></span>
                 </label>
@@ -110,7 +117,7 @@
             </section>
           </aside>
         </div>
-        <div class="bottom-dock panel"><div class="dock-stat"><span>TIEMPO TEÓRICO</span><b id="vTime">—</b></div><div class="dock-stat"><span>RECORRIDO DE CORTE</span><b id="vCutDistance">—</b></div><div class="dock-stat"><span>RECORRIDO RÁPIDO</span><b id="vRapidDistance">—</b></div><div class="dock-actions"><button class="btn secondary" id="vDownload" disabled>Descargar NC</button><button class="btn primary" id="vOpenNC" disabled>Abrir en NC Studio →</button></div></div>
+        <div class="bottom-dock panel"><div class="dock-stat dock-time"><span>TIEMPO TEÓRICO</span><b id="vTime" aria-live="polite">—</b><small class="dock-status" id="vCalcStatus" role="status" aria-live="polite">Genera para calcular la estimación</small></div><div class="dock-stat"><span>RECORRIDO DE CORTE</span><b id="vCutDistance">—</b></div><div class="dock-stat"><span>RECORRIDO RÁPIDO</span><b id="vRapidDistance">—</b></div><div class="dock-actions"><button class="btn secondary" id="vDownload" disabled>Descargar NC</button><button class="btn primary" id="vOpenNC" disabled>Abrir en NC Studio →</button></div></div>
       </section>
 
       <!-- Z-DEPTH -->
@@ -121,7 +128,7 @@
           <aside class="settings-column"><section class="panel settings-panel"><div class="panel-head compact"><div><span class="panel-kicker">02 / GEOMETRÍA</span><h2>Bloque y origen</h2></div></div><div class="form-grid two"><label class="field"><span>Anchura X</span><div class="input-unit"><input type="number" id="zWidth" value="150" min="1" step="0.1"><em>mm</em></div></label><label class="field"><span>Altura Y</span><div class="input-unit"><input type="number" id="zHeight" value="100" min="1" step="0.1"><em>mm</em></div></label></div><div class="origin-wrap"><div class="field-label-row"><span>Origen XY</span><small id="zOriginLabel">Centro</small></div><div class="origin-grid" id="zOriginGrid"></div></div><div class="form-grid two"><label class="field"><span>Resolución</span><div class="input-unit"><input type="number" id="zResolution" value="500" min="8" max="2500"><em>px</em></div></label><label class="field"><span>Paso</span><div class="input-unit"><input type="number" id="zStep" value="0.5" min="0.08" step="0.05"><em>mm</em></div></label></div></section>
           <section class="panel settings-panel"><div class="panel-head compact"><div><span class="panel-kicker">03 / RELIEVE</span><h2>Profundidad y mapa</h2></div></div><div class="form-grid two"><label class="field"><span>Profundidad máxima</span><div class="input-unit"><input type="number" id="zDepth" value="0.6" min="0.1" step="0.1"><em>mm</em></div></label><label class="field"><span>Offset blanco</span><div class="input-unit"><input type="number" id="zOffset" value="0" min="0" step="0.1"><em>mm</em></div></label><label class="field"><span>Gamma</span><input type="number" id="zGamma" value="1" min="0.1" step="0.1"></label><label class="field"><span>Contraste</span><input type="number" id="zContrast" value="1" min="0.1" step="0.1"></label></div></section>
           <section class="panel settings-panel"><div class="panel-head compact"><div><span class="panel-kicker">04 / HERRAMIENTA</span><h2>Herramienta de corte</h2></div><span class="chip">CAM</span></div><div class="form-grid two"><label class="field span-2"><span>Tipo de herramienta</span><select id="zToolType"><option value="V-bit" selected>Fresa en V</option><option value="flat">Fresa cilíndrica plana</option><option value="ball">Fresa esférica</option></select></label><label class="field" id="zAngleField"><span>Ángulo</span><select id="zAngle"><option>30</option><option>60</option><option>90</option><option selected>120</option></select></label><label class="field"><span>Ø máximo</span><div class="input-unit"><input type="number" id="zDiameter" value="18" min="0.2" step="0.025"><em>mm</em></div></label><label class="field" id="zTipField"><span>Ø punta</span><div class="input-unit"><input type="number" id="zTip" value="0.2" min="0" step="0.05"><em>mm</em></div></label><label class="field"><span>Longitud corte</span><div class="input-unit"><input type="number" id="zCutLength" value="12" min="0.1"><em>mm</em></div></label><label class="field"><span>Avance corte</span><input type="number" id="zFeed" value="2500" min="1"></label><label class="field"><span>Avance bajada</span><input type="number" id="zPlunge" value="700" min="1"></label></div><div class="panel-note" id="zToolNote">V-Carve utiliza V-bit. Z-Depth admite compensación geométrica para V-bit, fresa plana y esférica.</div></section></aside>
-        </div><div class="bottom-dock panel"><div class="dock-stat"><span>TIEMPO TEÓRICO</span><b id="zTime">—</b></div><div class="dock-stat"><span>TRAMOS</span><b id="zSegments">—</b></div><div class="dock-stat"><span>MATERIAL RESIDUAL</span><b id="zResidual">—</b></div><div class="dock-actions"><button class="btn secondary" id="zDownload" disabled>Descargar NC</button><button class="btn primary" id="zOpenNC" disabled>Abrir en NC Studio →</button></div></div>
+        </div><div class="bottom-dock panel"><div class="dock-stat dock-time"><span>TIEMPO TEÓRICO</span><b id="zTime" aria-live="polite">—</b><small class="dock-status" id="zCalcStatus" role="status" aria-live="polite">Genera para calcular la estimación</small></div><div class="dock-stat"><span>TRAMOS</span><b id="zSegments">—</b></div><div class="dock-stat"><span>MATERIAL RESIDUAL</span><b id="zResidual">—</b></div><div class="dock-actions"><button class="btn secondary" id="zDownload" disabled>Descargar NC</button><button class="btn primary" id="zOpenNC" disabled>Abrir en NC Studio →</button></div></div>
       </section>
 
       <!-- NC STUDIO -->
@@ -154,7 +161,7 @@
                 <span id="trajectory2dZoomLabel">100 %</span><span class="trajectory-gesture-help">Arrastrar: mover · pinza: zoom</span>
               </div>
               <div class="trajectory-3d-tools" id="trajectory3dTools" hidden>
-                <span>Arrastrar: orbitar · pinza: zoom</span>
+                <span>Izquierdo: orbitar · derecho/Mayús: desplazar · 2 dedos: zoom y paneo</span>
                 <button class="trajectory-zoom-btn" id="trajectory3dZoomOut" type="button" aria-label="Alejar 3D">−</button>
                 <button class="trajectory-zoom-btn" id="trajectory3dZoomIn" type="button" aria-label="Acercar 3D">+</button>
                 <span id="trajectory3dZoomLabel">100 %</span>
