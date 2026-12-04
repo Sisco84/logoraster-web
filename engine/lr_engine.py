@@ -199,6 +199,69 @@ def make_frame(width, height, step, origin=(0.5, 0.5)):
     return WorkFrame(width, height, max(1, int(round(width / step))), max(1, int(round(height / step))), fx, fy)
 
 
+
+def analyze_vcarve_fabricability(mask, depth_map, frame, tool_angle,
+                                  requested_depth, effective_depth,
+                                  tip_diameter=0.0, tool_diameter=None):
+    """Diagnóstico geométrico compartido por la previsualización y el CAM.
+
+    No modifica la máscara ni el mapa de profundidades: sólo informa sobre
+    anchuras, espacios negativos, profundidad utilizable y proximidad al borde.
+    """
+    target = np.asarray(mask, dtype=bool)
+    depth = np.asarray(depth_map, dtype=np.float32)
+    if target.shape != depth.shape:
+        raise ValueError("La máscara y el mapa Z deben tener las mismas dimensiones.")
+
+    width_map = build_vbit_width_map(depth, tool_angle, tip_diameter, tool_diameter)
+    lost_mask = detect_closed_negative_spaces(
+        target, depth, frame.step, tool_angle, tip_diameter, tool_diameter
+    )
+    report = fabricability_report(target, depth, width_map, frame.step, lost_mask)
+
+    coords = np.nonzero(target)
+    edge_margin_mm = None
+    if coords[0].size:
+        edge_margin_mm = float(min(
+            int(coords[1].min()) * frame.step_x,
+            (frame.nx - 1 - int(coords[1].max())) * frame.step_x,
+            int(coords[0].min()) * frame.step_y,
+            (frame.ny - 1 - int(coords[0].max())) * frame.step_y,
+        ))
+
+    alerts = []
+    if not target.any() or not np.any(depth >= 0.05):
+        alerts.append("No hay zonas con profundidad suficiente para mecanizar; revisa el umbral, la imagen y la geometría.")
+    if float(effective_depth) < float(requested_depth) - 1e-6:
+        alerts.append(
+            f"La geometría real de la fresa limita la profundidad a {float(effective_depth):.2f} mm "
+            f"(solicitada: {float(requested_depth):.2f} mm), por longitud útil o diámetro máximo."
+        )
+    if lost_mask.any():
+        alerts.append("Hay espacios interiores estrechos que podrían cerrarse con esta V-bit.")
+    if edge_margin_mm is not None and edge_margin_mm <= frame.step * 1.01:
+        alerts.append("Hay elementos demasiado próximos al borde del área de trabajo.")
+    if report["min_detail"] > 0 and report["min_detail"] < max(0.3, frame.step):
+        alerts.append("La anchura característica de corte es pequeña; conviene revisar los detalles.")
+
+    status = report["status"]
+    if status != "NO RECOMENDADO" and alerts:
+        status = "REVISAR"
+    if not target.any() or not np.any(depth >= 0.05):
+        status = "REVISAR"
+
+    return {
+        **{key: float(value) for key, value in report.items()
+           if isinstance(value, (int, float, np.integer, np.floating))},
+        "level": report["level"],
+        "status": status,
+        "edge_margin_mm": edge_margin_mm,
+        "lost_cells": int(np.count_nonzero(lost_mask)),
+        "machined_cells": int(np.count_nonzero(depth >= 0.05)),
+        "target_cells": int(np.count_nonzero(target)),
+        "geometry_alerts": alerts,
+    }
+
 def load_gray(input_file):
     """Imagen en escala de grises: orientación EXIF, alfa sobre blanco."""
     im = Image.open(input_file)
