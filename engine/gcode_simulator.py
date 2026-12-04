@@ -711,23 +711,34 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     requested_step = float(grid_step)
     tip_dia = float(tip_diameter)
     tool_angle = float(angle)
-    from vbit_tool_model import vbit_profile, normalise_vbit_settings
-    normalised_tool = normalise_vbit_settings({"tool_type": tool_type, "diameter": dia,
-        "angle": tool_angle, "tip_diameter": tip_dia, "cut_length": cut_length})
-    tool_profile = vbit_profile(normalised_tool)
-    tool_max_depth = float(tool_profile["cone_height"])
-    if str(tool_type).strip().lower() not in ("v-bit", "vbit", "v", "fresa v", "fresa tipo v"):
-        raise ValueError("El simulador de material de LogoRaster solo admite herramientas tipo V.")
+    tool_key = str(tool_type).strip().lower().replace("_", "-").replace(" ", "")
+    if tool_key in ("v-bit", "vbit", "v", "fresav", "fresatipov"):
+        tool_family = "V-bit"
+        from vbit_tool_model import vbit_profile, normalise_vbit_settings
+        normalised_tool = normalise_vbit_settings({"tool_type": "V-bit", "diameter": dia,
+            "angle": tool_angle, "tip_diameter": tip_dia, "cut_length": cut_length})
+        tool_profile = vbit_profile(normalised_tool)
+        tool_max_depth = float(tool_profile["cone_height"])
+    elif tool_key in ("flat", "endmill", "flat-end-mill", "plan", "plana", "cilindrica"):
+        tool_family = "flat"
+        tool_max_depth = cut_length
+    elif tool_key in ("ball", "ballnose", "ball-nose", "esferica", "esférica", "bola"):
+        tool_family = "ball"
+        tool_max_depth = cut_length
+    else:
+        raise ValueError(f"Tipo de herramienta desconocido: {tool_type}")
+
     if not math.isfinite(dia) or dia <= 0:
         raise ValueError("El diámetro de herramienta debe ser mayor que cero.")
     if not math.isfinite(cut_length) or cut_length <= 0:
         raise ValueError("La longitud útil de corte debe ser mayor que cero.")
     if not math.isfinite(requested_step) or requested_step <= 0:
         raise ValueError("El paso de simulación debe ser un número positivo.")
-    if not math.isfinite(tip_dia) or tip_dia < 0 or tip_dia >= dia:
-        raise ValueError("El diámetro de punta debe ser igual o mayor que cero y menor que el diámetro de herramienta.")
-    if not math.isfinite(tool_angle) or not 1 <= tool_angle <= 179:
-        raise ValueError("El ángulo de la herramienta debe estar entre 1° y 179°.")
+    if tool_family == "V-bit":
+        if not math.isfinite(tip_dia) or tip_dia < 0 or tip_dia >= dia:
+            raise ValueError("El diámetro de punta debe ser igual o mayor que cero y menor que el diámetro de herramienta.")
+        if not math.isfinite(tool_angle) or not 1 <= tool_angle <= 179:
+            raise ValueError("El ángulo de la V-bit debe estar entre 1° y 179°.")
     if int(max_cells) < 1000:
         raise ValueError("El límite de celdas debe ser de al menos 1.000.")
 
@@ -794,7 +805,7 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     frame_move_indices: list[int] = [-1]
     playback_offsets=(oy,ox,rise)
     playback_result=StockResult(surface,x_min,y_min,step,width,height,frames,frame_move_indices,
-        moves,[],0,0.0,surface.shape,tool_type,dia,tool_angle,tip_dia,cut_length,tool_max_depth,
+        moves,[],0,0.0,surface.shape,tool_family,dia,tool_angle,tip_dia,cut_length,tool_max_depth,
         depth_sign,0.0,blank_thickness)
     cut_index = 0
     for move in moves:
@@ -818,10 +829,10 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     if stock_thickness is None:
         warnings.append(f"Espesor del bloque no indicado; se representa un espesor estimado de {blank_thickness:.1f} mm.")
     if max_cut_depth > tool_max_depth + 1e-4:
-        if tool_max_depth < cut_length - 1e-6:
+        if tool_family == "V-bit" and tool_max_depth < cut_length - 1e-6:
             warnings.append(f"La profundidad programada ({max_cut_depth:.2f} mm) supera la profundidad geométrica de la V-bit ({tool_max_depth:.2f} mm); queda material residual.")
         else:
-            warnings.append(f"La profundidad programada ({max_cut_depth:.2f} mm) supera la longitud de corte útil ({cut_length:.2f} mm); queda material residual.")
+            warnings.append(f"La profundidad programada ({max_cut_depth:.2f} mm) supera la longitud de corte útil ({cut_length:.2f} mm) de la herramienta; queda material residual.")
     if max_cut_depth > blank_thickness + 1e-4:
         warnings.append(f"El NC profundiza {max_cut_depth:.2f} mm, más que el espesor del bloque ({blank_thickness:.2f} mm): se representa la salida por la cara inferior.")
     outside = []
@@ -838,7 +849,7 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     removed_volume_mm3 = float(np.sum(-np.minimum(surface, 0.0), dtype=np.float64) * step * step)
     return StockResult(surface, x_min, y_min, step, width, height, frames,
                        frame_move_indices, moves, warnings, removed, minimum_z, surface.shape,
-                       "V-bit",dia,tool_angle,tip_dia,cut_length,tool_max_depth,
+                       tool_family,dia,tool_angle,tip_dia,cut_length,tool_max_depth,
                        depth_sign,removed_volume_mm3,blank_thickness)
 
 
