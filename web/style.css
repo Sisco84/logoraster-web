@@ -378,3 +378,23 @@
 .nc-code-row small{line-height:1.35}
 @media(max-width:1050px){.nc-library-search{grid-template-columns:minmax(0,1fr) minmax(145px,.8fr) minmax(165px,.9fr)}.nc-library-search input{grid-column:span 2}}
 @media(max-width:720px){.nc-library-search{grid-template-columns:1fr}.nc-library-search input{grid-column:auto}.nc-library-profile-note{font-size:10px}}
+
+
+/* NC Studio classroom exercises. */
+.nc-exercises-pane{gap:12px}
+.nc-exercises-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:12px 14px;border:1px solid #263d55;border-radius:6px;background:#0d1b2b}
+.nc-exercises-heading h3{margin:4px 0;color:#e5f0f7;font-size:16px}
+.nc-exercises-heading p{max-width:680px;margin:5px 0 0;color:#8da5b8;font-size:10px;line-height:1.55}
+.nc-exercises-heading strong{flex-shrink:0;color:#6fd6cf;font:10px var(--mono)}
+.nc-exercise-card{max-width:900px;margin:0 auto;width:100%;padding:20px;border:1px solid #2b435a;border-radius:8px;background:#0b1725}
+.nc-exercise-meta{color:#74b8bd;font-size:9px;font-weight:800;letter-spacing:.1em}
+.nc-exercise-card h3{margin:8px 0;color:#edf6fb;font-size:18px}
+.nc-exercise-card>p{margin:8px 0 18px;color:#b9c9d6;font-size:12px;line-height:1.5}
+.nc-exercise-options{display:grid;gap:8px}
+.nc-exercise-option{display:flex;align-items:center;gap:10px;min-height:44px;padding:9px 11px;border:1px solid #2c435a;border-radius:5px;background:#101f30;color:#c5d5e0;font-size:11px;cursor:pointer}
+.nc-exercise-option:has(input:checked){border-color:#3a9c9a;background:rgba(31,130,130,.17)}
+.nc-exercise-option input{accent-color:#30c9c4;width:16px;height:16px}
+.nc-exercise-option input:disabled{opacity:.7}
+.nc-exercise-feedback{min-height:36px;margin-top:12px;padding:8px 10px;border-radius:5px;background:#111f2e;color:#a8c0ce;font-size:10px;line-height:1.5}
+.nc-exercise-actions{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
+@media(max-width:720px){.nc-exercises-heading{flex-direction:column}.nc-exercises-heading strong{white-space:normal}.nc-exercise-card{padding:14px}.nc-exercise-actions{flex-direction:column}.nc-exercise-actions .btn{width:100%;min-height:42px}}

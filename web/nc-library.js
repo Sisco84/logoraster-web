@@ -128,6 +128,34 @@
     const source=String(item.compatibility||'').toLowerCase();
     return config.tokens.some(token=>source.includes(token));
   }
+  const exercises=[
+    {level:'Inicial',title:'Movimiento lineal',prompt:'¿Qué código ordena un desplazamiento recto al avance F activo?',options:['G0','G1','G2','M3'],answer:1,explanation:'G1 es la interpolación lineal al avance programado. G0 se utiliza para posicionamiento rápido y no debe emplearse como movimiento de corte.',example:'G21 G90\nG0 Z5\nG1 X20 Y10 Z-1 F500\nG0 Z5\nM30'},
+    {level:'Inicial',title:'Coordenadas absolutas e incrementales',prompt:'Con G91 activo, ¿cómo se interpreta X10?',options:['Como la coordenada absoluta X=10','Como un desplazamiento de +10 desde la posición actual','Como una velocidad de avance','Como el centro de un arco'],answer:1,explanation:'G91 activa el modo incremental: X10 suma 10 unidades a la posición actual. G90 vuelve al modo absoluto.',example:'G21 G90\nG0 X10 Y10 Z5\nG91 G1 X10 F400\nG90\nG0 Z5\nM30'},
+    {level:'Intermedio',title:'Arcos en el plano XY',prompt:'¿Qué plano está implementado para aproximar arcos G2/G3 en el simulador actual?',options:['G17 · XY','G18 · XZ','G19 · YZ','G20 · pulgadas'],answer:0,explanation:'El simulador aproxima arcos G2/G3 en el plano G17 (XY), usando I/J o R. En G18/G19 no se genera un arco simulado; se conserva el punto final y se muestra una advertencia.',example:'G21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F200\nG2 X20 Y0 I10 J0 F300\nG0 Z5\nM30'},
+    {level:'Intermedio',title:'Ciclos de taladrado',prompt:'¿Qué sucede con un bloque G83 en la simulación actual?',options:['Se expande a picoteos y se simula','Se convierte automáticamente en G1','Se muestra como referencia/aviso; no se expande a trayectoria','Activa el husillo'],answer:2,explanation:'Los ciclos fijos como G81–G89 no se expanden. No debes confiar en que NC Studio simule sus movimientos internos; verifica el programa en el control/postprocesador correspondiente.',example:'G21 G90\nG0 X10 Y10 Z5\nG83 X10 Y10 Z-12 R2 Q2 F100\nG80\nG0 Z5\nM30'},
+    {level:'Intermedio',title:'Desplazamiento lógico G92',prompt:'¿Qué hace G92.1 en el analizador de LogoRaster?',options:['Activa pulgadas','Cancela el desplazamiento lógico definido por G92','Inicia un ciclo de taladrado','Selecciona el plano XZ'],answer:1,explanation:'G92 establece un desplazamiento lógico de coordenadas. G92.1 cancela ese desplazamiento en el analizador. La referencia y los offsets físicos siguen dependiendo del control.',example:'G21 G90\nG0 X10 Y10 Z5\nG92 X0 Y0\nG1 X5 F300\nG92.1\nG0 Z5\nM30'}
+  ];
+  let exerciseIndex=0,exerciseScore=0,exerciseChoice=null,exerciseFeedback='';
+  const completedExercises=new Set();
+  function renderExercise(){
+    const item=exercises[exerciseIndex];
+    $('ncExerciseProgress').textContent='Ejercicio '+(exerciseIndex+1)+' de '+exercises.length+' · Aciertos '+exerciseScore+'/'+exercises.length;
+    $('ncExerciseCard').innerHTML='<div class="nc-exercise-meta">'+esc(item.level)+' · PRÁCTICA GUIADA</div><h3>'+esc(item.title)+'</h3><p>'+esc(item.prompt)+'</p><div class="nc-exercise-options">'+item.options.map((option,index)=>'<label class="nc-exercise-option"><input type="radio" name="ncExerciseChoice" value="'+index+'" '+(exerciseChoice===index?'checked':'')+' '+(completedExercises.has(exerciseIndex)?'disabled':'')+'><span>'+esc(option)+'</span></label>').join('')+'</div><div class="nc-exercise-feedback" id="ncExerciseFeedback" role="status">'+esc(exerciseFeedback)+'</div><div class="nc-exercise-actions"><button type="button" class="btn secondary" id="ncExerciseInsert">Insertar práctica en NC Studio</button><button type="button" class="btn primary" id="ncExerciseCheck">'+(completedExercises.has(exerciseIndex)?'Siguiente ejercicio':'Comprobar respuesta')+'</button></div>';
+    $('ncExerciseCheck').addEventListener('click',()=>{
+      if(completedExercises.has(exerciseIndex)){
+        exerciseIndex=(exerciseIndex+1)%exercises.length;exerciseChoice=null;exerciseFeedback='';renderExercise();return;
+      }
+      if(exerciseChoice===null){exerciseFeedback='Selecciona una respuesta antes de comprobarla.';renderExercise();return;}
+      if(exerciseChoice===item.answer){completedExercises.add(exerciseIndex);exerciseScore=completedExercises.size;exerciseFeedback='¡Correcto! '+item.explanation;}
+      else{exerciseFeedback='No es correcto todavía. Vuelve a revisar la pregunta e inténtalo de nuevo.';}
+      renderExercise();
+    });
+    $('ncExerciseCard').querySelectorAll('input[name="ncExerciseChoice"]').forEach(input=>input.addEventListener('change',()=>{exerciseChoice=Number(input.value);exerciseFeedback='';}));
+    $('ncExerciseInsert').addEventListener('click',()=>{
+      if(window.LogoRasterApp?.insertSnippet){window.LogoRasterApp.insertSnippet(item.example);close();}
+      else alert('No se pudo acceder al editor NC Studio.');
+    });
+  }
   const key='logoraster.nc.tools.v1';
   const defaults=[
     ...[30,60,90,120].map(angle=>({id:'seed-v'+angle,name:'V-bit '+angle+'° · Ø3.175',type:'V-bit',diameter:3.175,angle,tip:0.2,cutLength:12,shank:3.175,totalLength:38})),
@@ -174,9 +202,10 @@
     tab=which;$('ncLibraryBackdrop').hidden=false;
     $('ncLibraryBackdrop').dataset.tab=which;
     document.querySelectorAll('[data-nc-library-tab]').forEach(b=>b.classList.toggle('active',b.dataset.ncLibraryTab===which));
-    $('ncCodesPane').hidden=which!=='codes';$('ncToolsPane').hidden=which!=='tools';
+    $('ncCodesPane').hidden=which!=='codes';$('ncToolsPane').hidden=which!=='tools';$('ncExercisesPane').hidden=which!=='exercises';
     if(which==='codes'){renderCodes();$('ncLibrarySearch').focus();}
-    else{if(!selectedTool&&tools.length)selectedTool=tools[0].id;renderTools();loadToolForm();}
+    else if(which==='tools'){if(!selectedTool&&tools.length)selectedTool=tools[0].id;renderTools();loadToolForm();}
+    else{renderExercise();}
   }
   function close(){$('ncLibraryBackdrop').hidden=true;}
   $('ncLibraryOpen').addEventListener('click',()=>open('codes'));
@@ -213,5 +242,5 @@
   });
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ncLibraryBackdrop').hidden)close();});
   window.LogoRasterNCLibrary={open,entries,tools:()=>tools.map(t=>({...t}))};
-  renderCodes();loadToolForm();
+  renderCodes();loadToolForm();renderExercise();
 })();
