@@ -311,7 +311,7 @@
   }
   $('vPreviewImageBtn').addEventListener('click',()=>setVPreviewMode('image'));
   $('vPreviewDepthBtn').addEventListener('click',()=>setVPreviewMode('depth'));
-  $('vThreshold').addEventListener('input',()=>scheduleVDepthPreview());
+  $('vThreshold').addEventListener('input',()=>{$('vThresholdValue').textContent=$('vThreshold').value;scheduleVDepthPreview();});
   $('vInvert').addEventListener('change',()=>scheduleVDepthPreview());
   $('vKeepRatio').addEventListener('change',()=>scheduleVDepthPreview(180));
   $('vCrop').addEventListener('change',()=>scheduleVDepthPreview(180));
@@ -1023,6 +1023,7 @@
       const el=$(id);if(!el)continue;
       if(el.type==='checkbox')el.checked=!!value;else if(value!==undefined&&value!==null)el.value=String(value);
     }
+    $('vThresholdValue').textContent=$('vThreshold').value;
     const origins=snapshot.origins||{};
     for(const [prefix,key] of [['v','v'],['z','z']]){
       const point=Array.isArray(origins[key])?origins[key]:[0.5,0.5];

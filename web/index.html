@@ -80,7 +80,11 @@
               </div>
               <div class="origin-wrap"><div class="field-label-row"><span>Origen XY</span><small id="vOriginLabel">Centro</small></div><div class="origin-grid" id="vOriginGrid" aria-label="Selector de origen XY"></div></div>
               <div class="form-grid two">
-                <label class="field"><span>Umbral</span><div class="input-unit"><input type="number" id="vThreshold" value="128" min="0" max="255"><em>0–255</em></div></label>
+                <label class="field threshold-field">
+                  <span class="threshold-heading"><span>Umbral</span><output id="vThresholdValue" for="vThreshold">128</output></span>
+                  <input class="threshold-range" type="range" id="vThreshold" value="128" min="0" max="255" step="1" aria-label="Umbral de imagen">
+                  <span class="threshold-scale"><span>0 · Oscuro</span><span>255 · Claro</span></span>
+                </label>
                 <label class="field"><span>Paso raster</span><div class="input-unit"><input type="number" id="vStep" value="0.6" min="0.05" max="5" step="0.05"><em>mm</em></div></label>
               </div>
               <div class="toggle-line wrap"><label><input type="checkbox" id="vInvert"> Invertir blanco/negro</label></div>
