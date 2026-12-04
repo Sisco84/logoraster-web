@@ -163,11 +163,15 @@ def test_frontend_served():
     js=client.get('/assets/app.js')
     css=client.get('/assets/style.css')
     stock3d=client.get('/assets/stock3d.js')
+    playback=client.get('/assets/playback-core.js')
     assert page.status_code==200 and 'LogoRaster Web' in page.text and 'data-inspector-tab=\"operations\"' in page.text
     assert js.status_code==200 and 'function drawTrajectory' in js.text and 'editorFastMode' in js.text
     assert 'vPreviewDepthBtn' in page.text and 'trajectory2dZoomIn' in page.text
     assert '/api/vcarve/preview' in js.text and 'zoomTrajectory2D' in js.text
     assert stock3d.status_code==200 and 'pointerdown' in stock3d.text and 'cameraMatrix' in stock3d.text
+    assert playback.status_code==200 and 'positionAt' in playback.text
+    assert '<script src="/assets/playback-core.js"></script>' in page.text
+    assert 'renderPlaybackFrame' in js.text and 'followLineIfNeeded' in js.text
     assert css.status_code==200 and '--cyan' in css.text
 
 
