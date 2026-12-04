@@ -159,7 +159,7 @@ def test_nc_analysis():
 
 
 def test_nc_parse_returns_arc_segments_and_original_motion_code():
-    text='G21 G90 G17\\nG0 X10 Y0 Z5\\nG1 Z-0.8 F300\\nG3 X0 Y10 I-10 J0 F600'
+    text='G21 G90 G17\nG0 X10 Y0 Z5\nG1 Z-0.8 F300\nG3 X0 Y10 I-10 J0 F600'
     r=client.post('/api/nc/parse',json={'text':text},headers=csrf_headers())
     assert r.status_code==200, r.text[:2000]
     payload=r.json()
