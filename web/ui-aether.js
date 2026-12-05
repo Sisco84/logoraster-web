@@ -133,6 +133,8 @@
     const view = $('mode-' + (prefix === 'v' ? 'vcarve' : 'zdepth'));
     if (!view) return;
     view.dataset.aetherStep = step;
+    const activeView = document.querySelector('.mode-view.active');
+    document.body.classList.toggle('aether-sheet-open', isMobile() && activeView === view && step === 'settings');
     view.classList.remove('aether-step-image', 'aether-step-settings', 'aether-step-result');
     view.classList.add('aether-step-' + step);
     view.querySelectorAll('.aether-cam-step').forEach(b => {
@@ -212,7 +214,25 @@
       else if (mode && mode.id === 'mode-nc') setNcLayout('code');
     });
     settings.id = 'aetherMobileSecondary';
-    actionbar.append(action, settings);
+    const speedWrap = node('label','aether-speed-wrap');
+    speedWrap.appendChild(node('span','','Velocidad'));
+    const speed = node('input','aether-speed-slider');
+    speed.type = 'range'; speed.min = '0'; speed.max = '4'; speed.step = '1'; speed.value = '1';
+    speed.id = 'aetherMobileSpeed'; speed.setAttribute('aria-label','Velocidad de simulación');
+    const speedValues = ['0.5','1','2','5','10'];
+    speed.addEventListener('input',() => {
+      const select = $('ncSpeed');
+      if (!select) return;
+      select.value = speedValues[Number(speed.value)] || '1';
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    });
+    const nativeSpeed = $('ncSpeed');
+    if (nativeSpeed) nativeSpeed.addEventListener('change',() => {
+      const index = speedValues.indexOf(nativeSpeed.value);
+      speed.value = String(index < 0 ? 1 : index);
+    });
+    speedWrap.appendChild(speed);
+    actionbar.append(action, speedWrap, settings);
     document.body.appendChild(actionbar);
     updateActionbar();
   }
@@ -244,6 +264,9 @@
       secondary.onclick = () => $('dashboardClose') && $('dashboardClose').click();
     }
     actionbar.classList.toggle('is-nc', !!isNc);
+    const speedWrap = actionbar.querySelector('.aether-speed-wrap');
+    if (speedWrap) speedWrap.hidden = !isNc;
+    document.body.classList.toggle('aether-sheet-open', isMobile() && ((isV && currentCamStep.v === 'settings') || (isZ && currentCamStep.z === 'settings')));
     actionbar.hidden = !(isV || isZ || isNc);
   }
 
@@ -406,9 +429,8 @@
           const duration = Playback.moveDuration(m, opts);
           total += duration;
           if (index < current) elapsed += duration;
-          else if (index === current) {
-            const frame = Playback.positionAt(m, Number(window.LogoRasterPlaybackElapsed || 0));
-            elapsed += duration * (frame.progress || 0);
+          else if (index === current && snapshot) {
+            elapsed += Math.min(duration, Math.max(0, Number(snapshot.moveElapsed) || 0));
           }
         });
       }
@@ -427,9 +449,10 @@
   }
   function updateTimelineMarkers(moves,current) {
     const row = document.querySelector('#mode-nc .timeline-row');
-    if (!row || row.querySelector('.aether-timeline-markers')) return;
-    const marks = node('div','aether-timeline-markers');
+    if (!row) return;
+    const marks = row.querySelector('.aether-timeline-markers') || node('div','aether-timeline-markers');
     marks.setAttribute('aria-hidden','true');
+    marks.replaceChildren();
     const max = Math.max(1,moves.length - 1);
     const stride = Math.max(1,Math.floor(moves.length / 300));
     moves.forEach((move,index) => {
@@ -439,7 +462,7 @@
       mark.title = 'Línea ' + move.line + (move.code === 0 ? ' · rápido' : ' · avance');
       marks.appendChild(mark);
     });
-    row.appendChild(marks);
+    if (!marks.parentElement) row.appendChild(marks);
   }
 
   function renderCamBreakdown(prefix) {
@@ -538,7 +561,8 @@
     host.replaceChildren();
     const text = $('ncCode') ? $('ncCode').value.trim() : '';
     const parseLabel = $('ncParseState') ? $('ncParseState').textContent : '';
-    const warnings = safeJson($('ncParseState') && $('ncParseState').dataset.warnings);
+    const warningData = safeJson($('ncParseState') && $('ncParseState').dataset.warnings);
+    const warnings = Array.isArray(warningData) ? warningData : [];
     const moveCount = app() && app().getSimulationSnapshot ? app().getSimulationSnapshot().moves.length : 0;
     const checks = [
       {label:'Programa cargado', ok:!!text, pending:!text, note:text ? 'Texto NC disponible' : 'Abre o pega un programa'},
@@ -785,6 +809,12 @@
       const observer = new MutationObserver(() => { updateBottomNav(); updateActionbar(); });
       observer.observe(view,{attributes:true,attributeFilter:['class']});
     });
+    const appShell = $('appShell');
+    if (appShell) {
+      const authObserver = new MutationObserver(() => document.body.classList.toggle('aether-auth-active', appShell.hidden));
+      authObserver.observe(appShell,{attributes:true,attributeFilter:['hidden']});
+      document.body.classList.toggle('aether-auth-active', appShell.hidden);
+    }
     window.addEventListener('resize',() => {
       const container = document.querySelector('#mode-nc .nc-layout');
       if (container && isMobile() && container.dataset.aetherLayout === 'split') {
