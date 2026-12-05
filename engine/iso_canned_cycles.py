@@ -215,7 +215,12 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
             emit(raw, source_line)
             continue
         xy_delta = {axis: axes_words.get(axis, 0.0) * unit_scale for axis in ("X", "Y")}
-        clear_z = max(initial[2], r_plane) if retract_mode == 98 else r_plane
+        clear_z = initial[2] if retract_mode == 98 else r_plane
+        if retract_mode == 98 and initial[2] < r_plane - 1e-8:
+            warnings.append(
+                f"Línea {source_line}: el plano inicial está por debajo de R; G98 vuelve al nivel inicial, "
+                "que puede quedar por debajo del plano R. Revisa la seguridad de la aproximación."
+            )
         # Preliminary move: lift once if the starting point is below the R plane.
         if pos[2] < r_plane - 1e-8:
             target = pos.copy(); target[2] = r_plane
