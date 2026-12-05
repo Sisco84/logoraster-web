@@ -22,13 +22,31 @@ def test_vbit_90_degrees_is_the_default_in_both_cam_modes():
     assert "$('zAngle').value='90'" in app
 
 
-def test_workpiece_centre_remains_orange_when_machining_origin_changes():
+def test_workpiece_centre_and_active_origin_use_visible_dom_markers():
     app = Path("web/app.js").read_text(encoding="utf-8")
 
-    assert "The orange point always identifies the geometric centre" in app
-    assert "ctx.fillStyle='#ff9f43'" in app
-    assert "A separate amber target marks the active machining origin" in app
+    assert "v-origin-marker-layer" in app
+    assert "makeMarker('center',cx,cy" in app
+    assert "makeMarker('origin',ox,oy,'X0 Y0')" in app
+    assert "background:#ff941f" in app
+    assert "border:3px solid #fff" in app
+    assert "overflow:visible" in app
     assert "const sameAsCenter=Math.abs(ox-cx)<.5&&Math.abs(oy-cy)<.5" in app
+
+
+def test_active_origin_y_is_converted_from_image_coordinates_to_cnc_coordinates():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+
+    assert "const oy=(1-fy)*crop.sourceHeight-crop.y" in app
+    assert "const oy=fy*crop.sourceHeight-crop.y" not in app
+
+
+def test_origin_markers_are_not_clipped_to_the_cropped_image_bounds():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+
+    assert "markerLayer.style.cssText='position:absolute;inset:0;overflow:visible" in app
+    assert "if(ox>=0&&ox<=width&&oy>=0&&oy<=height)" not in app
+    assert "if(cx>=0&&cx<=width&&cy>=0&&cy<=height)" not in app
 
 
 def test_grid_shows_coordinate_references_from_selected_origin():
@@ -51,9 +69,8 @@ def test_mobile_cam_preview_controls_do_not_cover_the_workpiece():
     assert "stage.clientHeight-switchPanel.offsetHeight-24" in app
 
 
-def test_centre_and_origin_markers_are_drawn_over_the_toolpath():
+def test_centre_and_origin_markers_are_rendered_after_the_toolpath():
     app = Path("web/app.js").read_text(encoding="utf-8")
 
-    assert app.index("drawVToolpath(ctx,width,height,crop);") < app.index("const ox=fx*crop.sourceWidth-crop.x")
-    assert "ctx.fillStyle='#ff9f43'" in app
-    assert "ctx.strokeStyle='#fff0d9'" in app
+    assert app.index("drawVToolpath(ctx,width,height,crop);") < app.index("v-origin-marker-layer")
+    assert app.index("v-origin-marker-layer") < app.index("makeMarker('center',cx,cy")
