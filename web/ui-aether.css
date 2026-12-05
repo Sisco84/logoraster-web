@@ -262,7 +262,20 @@ body[data-theme="aula"] .aether-sim-readout{color:#4d6277;border-color:#d4dee8}
 body[data-theme="aula"] .aether-sim-coords{color:#1c394e}
 body[data-theme="aula"] .aether-sim-time{color:#087a72}
 body[data-theme="aula"] .code-editor,body[data-theme="aula"] .line-gutter,body[data-theme="aula"] .code-content,
-body[data-theme="aula"] .code-content textarea,body[data-theme="aula"] .code-content pre{background:#0b1522!important;color:#dce8f1!important}
+body[data-theme="aula"] .code-content pre{background:#f7f9fc!important;color:#26394d!important;border-color:#cbd7e2!important}
+body[data-theme="aula"] .line-gutter{color:#71859a!important}
+body[data-theme="aula"] .code-content textarea{background:transparent!important;color:transparent!important;caret-color:#20374c!important}
+body[data-theme="aula"] .code-content pre .g{color:#075f8b!important}
+body[data-theme="aula"] .code-content pre .m{color:#744292!important}
+body[data-theme="aula"] .code-content pre .axis{color:#925600!important}
+body[data-theme="aula"] .code-content pre .comment{color:#39704e!important}
+body[data-theme="aula"] .code-content pre .number{color:#26734a!important}
+body[data-theme="aula"] .code-content pre .exec-line{background:rgba(207,155,72,.19)!important;border-left-color:#a66b16!important}
+body[data-theme="aula"] #ncHighlight [data-line].cursor-line{background:rgba(38,151,145,.13)!important;box-shadow:inset 2px 0 #268c89!important}
+body[data-theme="aula"] #ncHighlight [data-line].selected-line{background:rgba(75,139,203,.18)!important}
+body[data-theme="aula"] #ncGutterNumbers [data-line].cursor-line{background:rgba(38,151,145,.12)!important;color:#075d60!important}
+body[data-theme="aula"] #ncGutterNumbers [data-line].selected-line{background:rgba(75,139,203,.14)!important;color:#294c6c!important}
+body[data-theme="aula"] #ncGutterNumbers [data-line].active-line{background:rgba(207,155,72,.17)!important;color:#78500e!important}
 body[data-theme="aula"] .aether-bottom-nav{background:rgba(249,251,253,.97);border-color:#cad6e1}
 body[data-theme="aula"] .aether-bottom-item{color:#526a80}
 body[data-theme="aula"] .aether-bottom-item.active{background:#e0f3f1;color:#07696b;border-color:#6ab3ad}
@@ -439,3 +452,38 @@ body[data-theme="aula"] .stock-tool-toggle{color:#324a60}
   .trajectory-view-controls{flex-wrap:wrap}
   .aether-time-estimate-panel{flex:1 1 100%;width:100%;margin-left:0}
 }
+
+/* Full light palette for NC Studio and stock simulation, including the code editor. */
+body[data-theme="aula"] .nc-toolbar,body[data-theme="aula"] .editor-head,body[data-theme="aula"] .editor-tools,
+body[data-theme="aula"] .editor-bottom,body[data-theme="aula"] .timeline-row,body[data-theme="aula"] .sim-toolbar,
+body[data-theme="aula"] .sim-tabs,body[data-theme="aula"] .inspector-body,body[data-theme="aula"] .nc-config,
+body[data-theme="aula"] .nc-inline-search,body[data-theme="aula"] .nc-library-tabs,body[data-theme="aula"] .nc-library-pane,
+body[data-theme="aula"] .nc-library-detail,body[data-theme="aula"] .operation-row,body[data-theme="aula"] .nc-tool-material-profile,
+body[data-theme="aula"] .nc-tool-form,body[data-theme="aula"] .nc-preflight,body[data-theme="aula"] .stock-view-tools{
+  background:#f4f7fa!important;color:#344b60!important;border-color:#d2dde7!important;box-shadow:none!important
+}
+body[data-theme="aula"] .editor-panel,body[data-theme="aula"] .sim-panel,body[data-theme="aula"] .nc-library-modal,
+body[data-theme="aula"] .nc-tool-form-actions,body[data-theme="aula"] .stock-empty{
+  background:#fff!important;color:#26394d!important;border-color:#d2dde7!important
+}
+body[data-theme="aula"] .stock-stats{background:rgba(255,255,255,.92)!important;color:#344b60!important;border:1px solid #d2dde7}
+body[data-theme="aula"] .stock-view-tools{background:rgba(255,255,255,.94)!important;color:#344b60!important}
+body[data-theme="aula"] .sim-toolbar .transport{background:#e8eef5!important;color:#29435c!important;border-color:#c5d2df!important}
+body[data-theme="aula"] .sim-toolbar .transport.primary{background:#18aaa7!important;color:#fff!important;border-color:#18aaa7!important}
+body[data-theme="aula"] .sim-toolbar .speed-select,body[data-theme="aula"] .editor-bottom,
+body[data-theme="aula"] .inspector-toggle,body[data-theme="aula"] .nc-library-footnote,
+body[data-theme="aula"] .nc-tool-material-heading>span{color:#526a80!important}
+body[data-theme="aula"] .nc-library-list,body[data-theme="aula"] .nc-library-browser,
+body[data-theme="aula"] .nc-tool-list,body[data-theme="aula"] .nc-tool-fields{background:#f7f9fc!important;color:#344b60!important}
+body[data-theme="aula"] .nc-library-list button,body[data-theme="aula"] .nc-tool-list button,
+body[data-theme="aula"] .nc-tool-form .btn.secondary,body[data-theme="aula"] .inspector-tab{
+  background:#edf2f7!important;color:#344b60!important;border-color:#cbd7e2!important
+}
+body[data-theme="aula"] .nc-library-list button.active,body[data-theme="aula"] .nc-tool-list button.active,
+body[data-theme="aula"] .inspector-tab.active{background:#dff1ef!important;color:#075d60!important;border-color:#66aaa5!important}
+body[data-theme="aula"] .sim-stage,body[data-theme="aula"] .stock-stage{background-color:#f7f9fc!important}
+body[data-theme="aula"] .stage-coords{background:rgba(255,255,255,.94)!important;color:#20374c!important}
+body[data-theme="aula"] .aether-account-action{background:#f2f6fa!important;color:#344b60!important;border-color:#cbd7e2!important}
+body[data-theme="aula"] .aether-theme-toggle{background:#fff!important;color:#344b60!important;border-color:#cbd7e2!important}
+body[data-theme="aula"] .nc-preflight-issue,body[data-theme="aula"] .nc-exercise-option,
+body[data-theme="aula"] .nc-exercise-feedback{background:#f7f9fc!important;color:#344b60!important;border-color:#d2dde7!important}
