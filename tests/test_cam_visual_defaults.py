@@ -33,8 +33,8 @@ def test_workpiece_centre_and_active_origin_use_visible_dom_markers():
     assert "width:15px;height:15px" in app
     assert "width:21px;height:1px" in app
     assert "overflow:visible" in app
-    assert "markerX(x)=>x*(drawW/width)" in app
-    assert "markerY(y)=>y*(drawH/height)" in app
+    assert "markerX=x=>x*(drawW/width)" in app
+    assert "markerY=y=>y*(drawH/height)" in app
     assert "const sameAsCenter=Math.abs(ox-cx)<.5&&Math.abs(oy-cy)<.5" in app
 
 
