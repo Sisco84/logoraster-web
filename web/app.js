@@ -40,13 +40,31 @@
   }
   function num(id) { return Number($(id).value); }
   function fmt(n, digits=1) { return Number(n || 0).toLocaleString('es-ES',{maximumFractionDigits:digits}); }
+  function updateWorkflowSteps(){
+    const steps=[...document.querySelectorAll('.header-center .step')];
+    if(!steps.length)return;
+    let active=0;
+    if(state.mode==='nc')active=2;
+    else{
+      const prefix=state.mode==='zdepth'?'z':'v';
+      const hasImage=prefix==='v'?!!state.vImage:!!state.zImage;
+      const generated=!!state.lastOutput&&state.lastMode===prefix;
+      active=generated?2:hasImage?1:0;
+    }
+    steps.forEach((step,index)=>{
+      step.classList.toggle('done',index<active);
+      step.classList.toggle('active',index===active);
+    });
+  }
   function setMode(mode) {
     state.mode=mode;
     document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
     document.querySelectorAll('.mode-view').forEach(v=>v.classList.toggle('active',v.id===`mode-${mode}`));
+    updateWorkflowSteps();
     if(mode==='nc') { requestAnimationFrame(()=>state.trajectoryView==='3d'?resizeTrajectory3D():resizeTrajectory()); }
   }
-  document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+  document.querySelectorAll('.nav-item[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+  $('navAula')?.addEventListener('click',()=>{$('dashboardOpen')?.click();});
   $('aboutBtn').onclick=()=>$('modalBackdrop').hidden=false;
   $('closeModal').onclick=$('modalOk').onclick=()=>$('modalBackdrop').hidden=true;
   $('modalBackdrop').addEventListener('click',e=>{if(e.target===$('modalBackdrop')) $('modalBackdrop').hidden=true;});
@@ -109,29 +127,33 @@
     img.hidden=useDepth;depth.hidden=!useDepth;
     overlay.width=width;overlay.height=height;overlay.style.width='100%';overlay.style.height='100%';
     const ctx=overlay.getContext('2d');ctx.clearRect(0,0,width,height);
-    const crop=useDepth?(state.vDepthCrop||{x:0,y:0,width,height,sourceWidth:width,sourceHeight:height}):{x:0,y:0,width,height,sourceWidth:width,sourceHeight:height};
+    // Keep both views in the full workpiece frame. The depth pixels are
+    // clipped to the active area, not used to redefine the XY stock bounds.
+    const crop={x:0,y:0,width,height,sourceWidth:width,sourceHeight:height};
     const fullW=Math.max(.001,num('vWidth')),fullH=Math.max(.001,num('vHeight'));
     const fx=state.vOrigin[0],fy=state.vOrigin[1],step=10;
     if($('vGrid').checked){
-      ctx.lineWidth=Math.max(1,width/1200);ctx.strokeStyle='rgba(16,190,196,.38)';ctx.beginPath();
+      const cssScale=width/Math.max(1,drawW);
+      ctx.lineWidth=Math.max(.5,cssScale);ctx.strokeStyle='rgba(16,190,196,.38)';ctx.beginPath();
       const pxPerMm=crop.sourceWidth/fullW,pyPerMm=crop.sourceHeight/fullH;
       const originX=fx*crop.sourceWidth-crop.x,originY=(1-fy)*crop.sourceHeight-crop.y;
       const sx=step*pxPerMm,sy=step*pyPerMm;
       if(sx>2)for(let x=originX-Math.ceil(originX/sx)*sx;x<=width;x+=sx){if(x>=0){ctx.moveTo(x,0);ctx.lineTo(x,height);}}
       if(sy>2)for(let y=originY-Math.ceil(originY/sy)*sy;y<=height;y+=sy){if(y>=0){ctx.moveTo(0,y);ctx.lineTo(width,y);}}
       ctx.stroke();
-      ctx.strokeStyle='rgba(16,190,196,.72)';ctx.lineWidth=Math.max(1.2,width/900);ctx.beginPath();
+      ctx.strokeStyle='rgba(16,190,196,.72)';ctx.lineWidth=Math.max(.75,cssScale*1.35);ctx.beginPath();
       const majorStep=50,majorX=majorStep*pxPerMm,majorY=majorStep*pyPerMm;
       if(majorX>2)for(let x=originX-Math.ceil(originX/majorX)*majorX;x<=width;x+=majorX){if(x>=0){ctx.moveTo(x,0);ctx.lineTo(x,height);}}
       if(majorY>2)for(let y=originY-Math.ceil(originY/majorY)*majorY;y<=height;y+=majorY){if(y>=0){ctx.moveTo(0,y);ctx.lineTo(width,y);}}
       ctx.stroke();
 
       // Coordinate labels every 50 mm, measured from the selected XY origin.
-      const fontSize=Math.max(10,Math.min(18,width*.014));
+      const fontCss=window.matchMedia('(max-width:720px)').matches?10:11;
+      const fontSize=fontCss*cssScale,pad=4*cssScale,bh=fontSize+5*cssScale;
       ctx.save();ctx.font='600 '+fontSize+'px sans-serif';ctx.textBaseline='top';
       const label=(value)=>Math.abs(value)<.01?'0':(value>0?'+':'')+String(Math.round(value));
       const badge=(text,x,y)=>{
-        const tw=ctx.measureText(text).width,pad=4,bh=fontSize+5;
+        const tw=ctx.measureText(text).width;
         const bx=Math.max(1,Math.min(width-tw-pad*2-1,x));
         const by=Math.max(1,Math.min(height-bh-1,y));
         ctx.fillStyle='rgba(5,17,28,.78)';ctx.fillRect(bx,by,tw+pad*2,bh);
@@ -148,49 +170,23 @@
       ctx.restore();
     }
     drawVToolpath(ctx,width,height,crop);
-    // Keep reference markers in a DOM overlay instead of the image-sized
-    // canvas: they can extend beyond the cropped workpiece and remain crisp
-    // on mobile at every zoom level.
+    // A single marker follows the selected XY origin. No permanent centre
+    // point is drawn, so the preview cannot show two competing references.
     let markerLayer=wrap.querySelector('.v-origin-marker-layer');
     if(!markerLayer){
       markerLayer=document.createElement('div');
       markerLayer.className='v-origin-marker-layer';
       markerLayer.setAttribute('aria-hidden','true');
-      markerLayer.style.cssText='position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:20;';
+      markerLayer.style.cssText='position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:20;';
       wrap.appendChild(markerLayer);
     }
     markerLayer.replaceChildren();
-    const ox=fx*crop.sourceWidth-crop.x;
-    // Image pixels grow downwards; CNC Y grows upwards. Convert the selected
-    // origin's normalized Y coordinate before placing the marker.
-    const oy=(1-fy)*crop.sourceHeight-crop.y;
-    const cx=crop.sourceWidth*.5-crop.x,cy=crop.sourceHeight*.5-crop.y;
-    const sameAsCenter=Math.abs(ox-cx)<.5&&Math.abs(oy-cy)<.5;
-    // DOM markers are positioned in CSS pixels, while cx/ox are in the
-    // source image's pixel space. Convert through the displayed viewport size.
-    const markerX=x=>x*(drawW/width);
-    const markerY=y=>y*(drawH/height);
-    const makeMarker=(kind,x,y,label)=>{
-      const marker=document.createElement('span');
-      marker.style.cssText='position:absolute;left:'+markerX(x)+'px;top:'+markerY(y)+'px;transform:translate(-50%,-50%);display:block;box-sizing:border-box;border-radius:50%;';
-      if(kind==='center'){
-        marker.style.cssText+='width:9px;height:9px;background:#ff941f;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(7,15,25,.95),0 0 4px 1px rgba(255,132,24,.55);';
-      }else{
-        marker.style.cssText+='width:15px;height:15px;background:rgba(255,148,31,.08);border:2px solid #ff941f;box-shadow:0 0 0 1.5px rgba(7,15,25,.96),0 0 6px 1px rgba(255,132,24,.55);';
-        const horizontal=document.createElement('i'),vertical=document.createElement('i');
-        horizontal.style.cssText='position:absolute;left:50%;top:50%;width:21px;height:1px;transform:translate(-50%,-50%);background:#fff2df;';
-        vertical.style.cssText='position:absolute;left:50%;top:50%;width:1px;height:21px;transform:translate(-50%,-50%);background:#fff2df;';
-        marker.append(horizontal,vertical);
-      }
-      if(label){
-        const tag=document.createElement('span');tag.textContent=label;
-        tag.style.cssText='position:absolute;left:11px;top:-11px;padding:2px 4px;border:1px solid rgba(255,190,112,.9);border-radius:4px;background:rgba(5,14,24,.96);color:#fff3df;font:700 10px/1.2 sans-serif;white-space:nowrap;text-shadow:0 1px 2px #000;box-shadow:0 1px 5px rgba(0,0,0,.55);';
-        marker.appendChild(tag);
-      }
-      markerLayer.appendChild(marker);
-    };
-    makeMarker('center',cx,cy,sameAsCenter?'X0 Y0':'');
-    if(!sameAsCenter)makeMarker('origin',ox,oy,'X0 Y0');
+    const ox=fx*width,oy=(1-fy)*height;
+    const marker=document.createElement('span');
+    marker.style.cssText='position:absolute;left:'+(ox*drawW/width)+'px;top:'+(oy*drawH/height)+'px;transform:translate(-50%,-50%);display:block;width:10px;height:10px;border-radius:50%;box-sizing:border-box;background:#ff941f;border:2px solid #fff;box-shadow:0 0 0 1.5px rgba(7,15,25,.96),0 0 5px 1px rgba(255,132,24,.55);';
+    const tag=document.createElement('span');tag.textContent='X0 Y0';
+    tag.style.cssText='position:absolute;left:9px;top:-10px;padding:2px 4px;border:1px solid rgba(255,190,112,.8);border-radius:4px;background:rgba(5,14,24,.94);color:#fff3df;font:700 10px/1.2 sans-serif;white-space:nowrap;box-shadow:0 1px 5px rgba(0,0,0,.5);';
+    marker.appendChild(tag);markerLayer.appendChild(marker);
     wrap.style.transform='translate('+state.vCamera.panX+'px,'+state.vCamera.panY+'px) scale('+state.vCamera.zoom+')';
     updateVZoomLabel();
   }
@@ -250,12 +246,16 @@
     if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom){
       readout.hidden=true;return;
     }
-    const px=Math.max(0,Math.min(crop.width-1,Math.floor((event.clientX-rect.left)/Math.max(1,rect.width)*crop.width)));
-    const py=Math.max(0,Math.min(crop.height-1,Math.floor((event.clientY-rect.top)/Math.max(1,rect.height)*crop.height)));
-    const sourceX=crop.x+px+0.5,sourceY=crop.y+py+0.5;
+    const sourceX=Math.floor((event.clientX-rect.left)/Math.max(1,rect.width)*crop.sourceWidth);
+    const sourceY=Math.floor((event.clientY-rect.top)/Math.max(1,rect.height)*crop.sourceHeight);
+    if(sourceX<crop.x||sourceY<crop.y||sourceX>=crop.x+crop.width||sourceY>=crop.y+crop.height){
+      readout.hidden=true;return;
+    }
+    const px=sourceX-crop.x,py=sourceY-crop.y;
+    const sampleX=sourceX+.5,sampleY=sourceY+.5;
     const width=Math.max(0.001,num('vWidth')),height=Math.max(0.001,num('vHeight'));
-    const x=-state.vOrigin[0]*width+(sourceX/crop.sourceWidth)*width;
-    const y=-state.vOrigin[1]*height+(1-sourceY/crop.sourceHeight)*height;
+    const x=-state.vOrigin[0]*width+(sampleX/crop.sourceWidth)*width;
+    const y=-state.vOrigin[1]*height+(1-sampleY/crop.sourceHeight)*height;
     const gray=state.vDepthGray[py*crop.width+px];
     const z=-state.vDepthMax*(1-gray/255);
     $('vDepthReadout').textContent='X '+fmt(x,2)+' mm   Y '+fmt(y,2)+' mm   Z '+fmt(z,3)+' mm';
@@ -307,8 +307,27 @@
       const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
       const previousUrl=img.dataset.objectUrl;
       img.onload=()=>{
-        if(prefix==='v') {state.vImage=file;state.vToolpathMoves=[];$('vToolpathToggle').hidden=true;$('vShowToolpath').checked=false;buildVHistogram(img);$('vZoomControls').hidden=false;state.vFabricability=null;$('vFabricability').hidden=true;$('vFabricability').open=false;state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();$('vHeight').value='180';$('vWidth').value=(180*state.vAspect).toFixed(2);$('vAngle').value='90';document.querySelectorAll('#vAngles button').forEach(button=>button.classList.toggle('selected',Number(button.dataset.angle)===90));$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
-        else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();$('zHeight').value='180';$('zWidth').value=(180*state.zAspect).toFixed(2);$('zAngle').value='90';$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
+        if(prefix==='v') {
+          state.vImage=file;state.vToolpathMoves=[];
+          if(state.lastMode==='v'){state.lastOutput=null;state.lastNcResult=null;$('vDownload').disabled=true;$('vOpenNC').disabled=true;}
+          $('vCanvasInfo').textContent='Imagen cargada · vista previa lista';
+          $('vToolpathToggle').hidden=true;$('vShowToolpath').checked=false;buildVHistogram(img);
+          $('vZoomControls').hidden=false;state.vFabricability=null;$('vFabricability').hidden=true;$('vFabricability').open=false;
+          state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();
+          $('vHeight').value='180';$('vWidth').value=(180*state.vAspect).toFixed(2);$('vAngle').value='90';
+          document.querySelectorAll('#vAngles button').forEach(button=>button.classList.toggle('selected',Number(button.dataset.angle)===90));
+          $('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;
+          $('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;
+          setVPreviewMode('image');updateFrameReadout('v');updateWorkflowSteps();scheduleVDepthPreview(120);
+        }else{
+          state.zImage=file;
+          if(state.lastMode==='z'){state.lastOutput=null;state.lastNcResult=null;$('zDownload').disabled=true;$('zOpenNC').disabled=true;}
+          $('zCanvasInfo').textContent='Imagen cargada · vista previa lista';
+          state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();
+          $('zHeight').value='180';$('zWidth').value=(180*state.zAspect).toFixed(2);$('zAngle').value='90';
+          $('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;
+          $('zEmpty').hidden=true;updateFrameReadout('z');updateWorkflowSteps();
+        }
         img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
         if(previousUrl)URL.revokeObjectURL(previousUrl);
         resolve(true);
@@ -361,10 +380,13 @@
       const crop={x:minX,y:minY,width:maxX-minX+1,height:maxY-minY+1,sourceWidth:source.width,sourceHeight:source.height};
       state.vDepthCrop=crop;
       const canvas=$('vDepthCanvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
-      canvas.width=crop.width;canvas.height=crop.height;
-      ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(source,minX,minY,crop.width,crop.height,0,0,crop.width,crop.height);
-      const croppedPixels=ctx.getImageData(0,0,canvas.width,canvas.height).data;
-      state.vDepthGray=new Uint8Array(canvas.width*canvas.height);
+      // Show only the machined patch, but retain the full stock-sized canvas
+      // so origin, dimensions and grid do not jump when the preview is cropped.
+      canvas.width=source.width;canvas.height=source.height;
+      ctx.clearRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(source,minX,minY,crop.width,crop.height,minX,minY,crop.width,crop.height);
+      const croppedPixels=sourceCtx.getImageData(minX,minY,crop.width,crop.height).data;
+      state.vDepthGray=new Uint8Array(crop.width*crop.height);
       for(let i=0,j=0;i<croppedPixels.length;i+=4,j++)state.vDepthGray[j]=croppedPixels[i];
       const effective=Number(info.effective_max_depth)||0;
       state.vDepthMax=Number(info.deepest_depth)>0?Number(info.deepest_depth):effective*(1-minGray/255);
@@ -431,9 +453,14 @@
     const width=Math.max(1,image.naturalWidth||1),height=Math.max(1,image.naturalHeight||1),scale=Math.min(1,256/Math.max(width,height));
     const sampleW=Math.max(1,Math.round(width*scale)),sampleH=Math.max(1,Math.round(height*scale));
     const sample=document.createElement('canvas');sample.width=sampleW;sample.height=sampleH;
-    const ctx=sample.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0,sampleW,sampleH);
+    const ctx=sample.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,sampleW,sampleH);ctx.drawImage(image,0,0,sampleW,sampleH);
     const pixels=ctx.getImageData(0,0,sampleW,sampleH).data,bins=new Uint32Array(256);
-    for(let i=0;i<pixels.length;i+=4){const gray=Math.max(0,Math.min(255,Math.round(.299*pixels[i]+.587*pixels[i+1]+.114*pixels[i+2])));bins[gray]++;}
+    for(let i=0;i<pixels.length;i+=4){
+      const alpha=pixels[i+3]/255;
+      const red=pixels[i]*alpha+255*(1-alpha),green=pixels[i+1]*alpha+255*(1-alpha),blue=pixels[i+2]*alpha+255*(1-alpha);
+      const gray=Math.max(0,Math.min(255,Math.round(.299*red+.587*green+.114*blue)));
+      bins[gray]++;
+    }
     state.vHistogramBins=bins;drawVHistogram();
   }
   function drawVHistogram(){
@@ -441,12 +468,21 @@
     const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);
     const bins=state.vHistogramBins;
     if(bins){
-      let max=1;for(const value of bins)if(value>max)max=value;
-      ctx.fillStyle='rgba(113,169,187,.68)';
-      for(let x=0;x<256;x++){const bar=Math.max(1,Math.round((bins[x]/max)*(h-8)));ctx.fillRect(x,h-bar,1,bar);}
+      let max=0;for(const value of bins)if(value>max)max=value;
+      if(max>0){
+        ctx.fillStyle='rgba(113,196,205,.88)';
+        const binWidth=w/256;
+        for(let x=0;x<256;x++){
+          if(!bins[x])continue;
+          const relative=Math.sqrt(bins[x]/max);
+          const bar=Math.max(1,Math.round(relative*(h-9)));
+          ctx.fillRect(x*binWidth,h-bar,Math.max(1,Math.ceil(binWidth)),bar);
+        }
+      }
     }
     const threshold=Math.max(0,Math.min(255,num('vThreshold')));
-    ctx.strokeStyle='#35e2dc';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(threshold+.5,0);ctx.lineTo(threshold+.5,h);ctx.stroke();
+    const thresholdX=(threshold/255)*w;
+    ctx.strokeStyle='#35e2dc';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(thresholdX+.5,0);ctx.lineTo(thresholdX+.5,h);ctx.stroke();
   }
   $('vThreshold').addEventListener('input',()=>{$('vThresholdValue').textContent=$('vThreshold').value;drawVHistogram();scheduleVDepthPreview();});
   $('vInvert').addEventListener('change',()=>scheduleVDepthPreview());
@@ -511,8 +547,9 @@
     try{
       const result=await api(prefix==='v'?'/api/vcarve':'/api/zdepth',{method:'POST',body:prefix==='v'?vForm():zForm()});
       state.lastNcResult=result;state.lastOutput=result.nc;state.lastName=result.filename;state.lastMode=prefix;
-      setMetrics(prefix,result.metrics);
+      setMetrics(prefix,result.metrics);updateWorkflowSteps();
       if(prefix==='v'){
+        $('vCanvasInfo').textContent='Trayectoria calculada · NC disponible';
         $('vDownload').disabled=false;$('vOpenNC').disabled=false;
         state.vPreviewToken++;state.vDepthReady=false;
         $('vPreviewSwitch').hidden=false;
@@ -521,7 +558,7 @@
           effective_max_depth:result.metrics.effective_max_depth,
         });
         if(state.vPreviewMode==='depth')setVPreviewMode('depth');
-      } else {$('zDownload').disabled=false;$('zOpenNC').disabled=false;$('zPreviewImage').src=`data:image/png;base64,${result.preview_png}`;}
+      } else {$('zDownload').disabled=false;$('zOpenNC').disabled=false;$('zPreviewImage').src=`data:image/png;base64,${result.preview_png}`;$('zCanvasInfo').textContent='Trayectoria calculada · NC disponible';}
       if(result.warnings?.length)toast(result.warnings[0]);
       else toast('G-code generado correctamente.');
       let parsedOutput=null;
@@ -612,7 +649,9 @@
   function openNcText(text,name,parsedResult=null,dirty=false){
     stopPlayback();state.currentProjectId=null;state.currentProjectTitle='';
     state.ncText=text;state.ncName=name||'programa.nc';state.lastMode='nc';state.currentMove=0;state.currentSourceLine=0;state.analysis=null;state.moveElapsed=0;state.hasPlaybackTime=false;
-    $('ncCode').value=text;$('ncFilename').textContent=state.ncName;$('ncSimName').textContent=state.ncName;
+    $('ncCode').value=text;$('ncCode').setSelectionRange(0,0);$('ncCode').scrollTop=0;
+    $('ncGutter').scrollTop=0;$('ncHighlight').scrollTop=0;
+    $('ncFilename').textContent=state.ncName;$('ncSimName').textContent=state.ncName;
     $('ncStock').disabled=false;$('ncValidate').disabled=false;$('ncDownload').disabled=false;
     setDirty(dirty);refreshEditorDecorations();
     if(parsedResult&&parsedResult.moves){applyParsed(parsedResult,true);}else parseCurrentText(true);
@@ -672,7 +711,8 @@
     }
     $('ncMoveCount').textContent=`${fmt(state.moves.length,0)} MOV.`;
     $('ncParseState').textContent=`${fmt(state.moves.length,0)} movimientos · interpretado`;
-    $('ncWarnings').textContent=(result.warnings||[]).length?`${result.warnings.length} avisos`:'';
+    const warningCount=(result.warnings||[]).length;
+    $('ncWarnings').textContent=warningCount?(warningCount===1?'1 aviso':`${warningCount} avisos`):'';
     $('ncTimeline').max=Math.max(0,state.moves.length-1);state.currentMove=Math.min(state.currentMove,Math.max(0,state.moves.length-1));
     $('ncStageHelp').hidden=state.moves.length>0;
     if(state.trajectoryView==='3d')buildTrajectory3DCache();else buildTrajectoryCache();updatePlaybackUI();
@@ -1248,7 +1288,7 @@
 
   // Initial editor defaults and quick start sample.
   openNcText('', 'sin-programa.nc', {moves:[],metadata:{},warnings:[],line_count:0,stats:{moves:0}}, false);
-  updateFrameReadout('v');updateFrameReadout('z');
+  updateFrameReadout('v');updateFrameReadout('z');updateWorkflowSteps();
   const PROJECT_PARAM_IDS = [
     'vWidth','vHeight','vKeepRatio','vThreshold','vInvert','vCrop','vGrid','vStep','vAngle','vDiameter','vTip','vCutLength','vDepth','vFeed','vPlunge','vRapid','vSpindle','vPlanner',
     'zWidth','zHeight','zKeepRatio','zCrop','zInvert','zResolution','zStep','zDepth','zOffset','zGamma','zContrast','zToolType','zAngle','zDiameter','zTip','zCutLength','zFeed','zPlunge',
