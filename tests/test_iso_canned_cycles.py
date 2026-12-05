@@ -180,3 +180,28 @@ def test_invalid_g83_parameters_are_suppressed_until_cycle_cancel():
     assert not _source_moves(program, 4)
     assert any("Q positivo" in warning for warning in program.warnings)
     assert any(move.source_line == 6 and move.end[:2] == (30.0, 30.0) for move in program.moves)
+
+def test_extreme_peck_count_is_capped_and_reported_without_hanging():
+    source = (
+        "G21 G90 G17\\n"
+        "G0 X0 Y0 Z5\\n"
+        "G83 X10 Y10 Z-10 R2 Q0.00001 F100\\n"
+        "G80"
+    )
+    program = parse_gcode_text(source)
+
+    assert not _source_moves(program, 3)
+    assert any("5000 picoteos" in warning for warning in program.warnings)
+
+
+def test_extreme_cycle_repeat_count_is_capped_and_reported():
+    source = (
+        "G21 G90 G17\\n"
+        "G0 X0 Y0 Z5\\n"
+        "G81 X10 Y10 Z-5 R2 L1001 F100\\n"
+        "G80"
+    )
+    program = parse_gcode_text(source)
+
+    assert not _source_moves(program, 3)
+    assert any("1000 repeticiones" in warning for warning in program.warnings)
