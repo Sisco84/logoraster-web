@@ -584,11 +584,27 @@
     const warningData = safeJson($('ncParseState') && $('ncParseState').dataset.warnings);
     const warnings = Array.isArray(warningData) ? warningData : [];
     const moveCount = app() && app().getSimulationSnapshot ? app().getSimulationSnapshot().moves.length : 0;
+    const snapshot = app() && app().getPreflightSnapshot ? app().getPreflightSnapshot() : {};
+    const metadata = snapshot.metadata || {};
+    const analysis = snapshot.analysis;
+    const diagnostics = analysis && Array.isArray(analysis.diagnostics) ? analysis.diagnostics : [];
+    const dangerCount = diagnostics.filter(item => item && item[1] === 'peligro').length;
+    const diagnosticWarnings = diagnostics.filter(item => item && item[1] === 'aviso').length;
+    const bounds = snapshot.bounds;
+    const hasToolMeta = ['TOOL_DIAMETER','TOOL_ANGLE','TOOL_TYPE','TOOL_TIP_DIAMETER']
+      .some(key => metadata[key] !== undefined && metadata[key] !== null && metadata[key] !== '');
+    const boundsNote = bounds
+      ? 'X ' + Number(bounds.xmin).toFixed(2) + '…' + Number(bounds.xmax).toFixed(2) +
+        ' · Y ' + Number(bounds.ymin).toFixed(2) + '…' + Number(bounds.ymax).toFixed(2) + ' mm'
+      : 'Sin movimientos de corte con cotas';
     const checks = [
       {label:'Programa cargado', ok:!!text, pending:!text, note:text ? 'Texto NC disponible' : 'Abre o pega un programa'},
       {label:'Interpretación', ok:moveCount > 0 && parseLabel.includes('interpretado'), pending:!parseLabel || parseLabel.includes('Interpretando'), note:parseLabel || 'Pendiente'},
       {label:'Trayectoria', ok:moveCount > 0, pending:moveCount === 0, note:moveCount ? moveCount.toLocaleString('es-ES') + ' movimientos interpretados' : 'Sin movimientos interpretados'},
-      {label:'Avisos del intérprete', ok:warnings.length === 0 && !!text, pending:!text, note:warnings.length ? warnings.length + ' avisos' : (text ? 'Sin avisos de interpretación' : 'Pendiente')}
+      {label:'Avisos del intérprete', ok:warnings.length === 0 && !!text, pending:!text, note:warnings.length ? warnings.length + ' avisos' : (text ? 'Sin avisos de interpretación' : 'Pendiente')},
+      {label:'Diagnóstico CNC', ok:!!analysis && dangerCount === 0 && diagnosticWarnings === 0, pending:!analysis, note:!analysis ? 'Pulsa Validar para analizar' : dangerCount + ' peligros · ' + diagnosticWarnings + ' avisos'},
+      {label:'Metadatos de herramienta', ok:hasToolMeta, pending:!hasToolMeta, note:hasToolMeta ? 'Hay metadatos de herramienta en el NC' : 'No incluidos; verifica la herramienta en el simulador'},
+      {label:'Cotas de corte', ok:!!bounds, pending:!bounds, note:boundsNote}
     ];
     checks.forEach(item => {
       const row = node('div','aether-preflight-item ' + (item.ok ? 'ok' : item.pending ? 'pending' : 'warn'));
