@@ -609,8 +609,8 @@
     const start=t.selectionStart,end=t.selectionEnd;
     const cursorLine=editorLineFromCursor();
     const hasRange=end>start;
-    const firstLine=hasRange?t.value.slice(0,start).split('\\n').length:0;
-    const lastLine=hasRange?t.value.slice(0,end).split('\\n').length:0;
+    const firstLine=hasRange?t.value.slice(0,start).split('\n').length:0;
+    const lastLine=hasRange?t.value.slice(0,end).split('\n').length:0;
     ['ncHighlight','ncGutterNumbers'].forEach(id=>{
       const root=$(id);
       if(!root)return;
