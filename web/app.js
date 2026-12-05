@@ -98,7 +98,11 @@
     const source=useDepth?depth:img;
     if(!state.vImage||!source||(!useDepth&&(!img.naturalWidth||!img.naturalHeight))||(useDepth&&(!depth.width||!depth.height))){wrap.hidden=true;return;}
     const width=useDepth?depth.width:img.naturalWidth,height=useDepth?depth.height:img.naturalHeight;
-    const aspect=width/Math.max(1,height),maxW=stage.clientWidth*.9,maxH=stage.clientHeight*.82;
+    const aspect=width/Math.max(1,height),maxW=stage.clientWidth*.9;
+    const mobile=window.matchMedia('(max-width:720px)').matches;
+    const switchPanel=$('vPreviewSwitch');
+    const availableH=mobile&&!switchPanel.hidden?stage.clientHeight-switchPanel.offsetHeight-24:stage.clientHeight*.82;
+    const maxH=Math.max(100,availableH);
     let drawW=Math.min(maxW,maxH*aspect),drawH=drawW/aspect;
     if(!Number.isFinite(drawW)||drawW<=0||drawH<=0)return;
     wrap.hidden=false;wrap.style.width=drawW+'px';wrap.style.height=drawH+'px';
@@ -143,19 +147,20 @@
       }
       ctx.restore();
     }
+    drawVToolpath(ctx,width,height,crop);
     const ox=fx*crop.sourceWidth-crop.x,oy=fy*crop.sourceHeight-crop.y;
     const cx=crop.sourceWidth*.5-crop.x,cy=crop.sourceHeight*.5-crop.y;
     // The orange point always identifies the geometric centre of the image,
     // independently of the selected machining origin.
     if(cx>=0&&cx<=width&&cy>=0&&cy<=height){
-      const r=Math.max(5,width*.0055);ctx.save();
-      ctx.fillStyle='#ff9f43';ctx.strokeStyle='rgba(25,17,10,.9)';ctx.lineWidth=Math.max(1.5,width/950);
+      const r=Math.max(8,width*.007);ctx.save();
+      ctx.fillStyle='#ff9f43';ctx.strokeStyle='#fff0d9';ctx.lineWidth=Math.max(2.5,width/700);
       ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();ctx.stroke();
       ctx.restore();
     }
-    // A separate cyan target marks the active machining origin when it is
+    // A separate amber target marks the active machining origin when it is
     // different from the centre. If both coincide, the orange centre dot is
-    // also the X0/Y0 point.
+    // also the X0/Y0 point. Markers are painted after the toolpath so they stay visible.
     if(ox>=0&&ox<=width&&oy>=0&&oy<=height){
       const sameAsCenter=Math.abs(ox-cx)<.5&&Math.abs(oy-cy)<.5;
       if(!sameAsCenter){
@@ -168,7 +173,6 @@
       ctx.fillText('X0 Y0',Math.max(2,Math.min(width-48,ox+Math.max(8,width*.01))),Math.max(13,oy-Math.max(8,width*.012)));
       ctx.restore();
     }
-    drawVToolpath(ctx,width,height,crop);
     wrap.style.transform='translate('+state.vCamera.panX+'px,'+state.vCamera.panY+'px) scale('+state.vCamera.zoom+')';
     updateVZoomLabel();
   }
