@@ -22,6 +22,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert "100dvh" in css and "safe-area-inset-bottom" in css
     assert "body[data-theme=\"aula\"]" in css
     assert "aether-nc-layout-controls" in css
+    assert '.nc-layout[data-aether-layout="split"]>.sim-panel{order:0}' in css
 
 
 def test_centerline_and_time_breakdown_are_real_backend_features():
