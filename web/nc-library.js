@@ -10,7 +10,7 @@
     [1,'Interpolación lineal','Movimiento recto al avance F activo.','G1 X25 Y10 Z-1 F500','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado por el simulador.'],
     [2,'Arco horario','Interpolación circular en sentido horario, según el plano activo.','G2 X20 Y0 I-5 J0 P2 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos circulares/helicoidales en G17/G18/G19 con I/J, I/K, J/K o R. P admite vueltas múltiples (1–32) con convención tipo LinuxCNC; verificar el control.'],
     [3,'Arco antihorario','Interpolación circular en sentido antihorario.','G3 X0 Y20 I0 J10 P2 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos circulares/helicoidales en G17/G18/G19 con I/J, I/K, J/K o R. P admite vueltas múltiples (1–32) con convención tipo LinuxCNC; verificar el control.'],
-    [4,'Pausa temporizada','Pausa durante un tiempo P, cuando el control admite esta variante.','G4 P2','La unidad de P depende del control.','No simula el tiempo de espera como trayectoria.'],
+    [4,'Pausa temporizada','Pausa no modal; en el perfil didáctico P se interpreta en segundos.','G4 P2','LinuxCNC y controles compatibles; verificar unidad y sintaxis.','Se incorpora como evento estacionario a la reproducción y al tiempo estimado (P en segundos, perfil tipo LinuxCNC).'],
     [5,'Movimiento rápido suavizado','Variante de spline presente en algunos controles.','G5 X20 Y10 I2 J0 P2 Q0','LinuxCNC y controles concretos; no universal.','No interpretado como spline.'],
     [10,'Ajuste de datos','Define datos/offsets mediante parámetros dependientes del control.','G10 L2 P1 X0 Y0 Z0','Fanuc/LinuxCNC y variantes; sintaxis no universal.','Requiere offsets del control.'],
     [17,'Plano XY','Selecciona el plano XY, habitual para arcos en fresado.','G17','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','G17: arcos circulares/helicoidales en XY aproximados mediante segmentos.'],
@@ -40,7 +40,7 @@
     [73,'Taladrado a alta velocidad','Ciclo fijo de taladrado con picoteo, disponible en ciertos controles.','G73 X10 Y10 Z-12 R2 Q2 F120','Fanuc y controles compatibles; parámetros varían.','G17: LogoRaster expande G73 a movimientos G0/G1 con retirada corta para romper viruta; no reproduce todas las variantes de cada control.'],
     [80,'Cancelar ciclos fijos','Cancela un ciclo de mecanizado fijo activo.','G80','ISO/Fanuc; LinuxCNC; controles compatibles.','Reconocido por el análisis.'],
     [81,'Taladrado simple','Taladrado a profundidad y retorno según plano R.','G81 X10 Y10 Z-8 R2 F100','ISO/Fanuc; parámetros y retorno varían.','G17: expandido a movimientos G0/G1 con aproximación de retorno G98/G99. La sintaxis del control debe validarse.'],
-    [82,'Taladrado con pausa','Taladrado con permanencia en el fondo.','G82 X10 Y10 Z-8 R2 P1 F100','ISO/Fanuc; sintaxis variable.','G17: expandido a movimientos G0/G1; la pausa P se informa, pero aún no se suma al tiempo de simulación.'],
+    [82,'Taladrado con pausa','Taladrado con permanencia en el fondo.','G82 X10 Y10 Z-8 R2 P1 F100','LinuxCNC y controles compatibles; verificar unidad de P.','G17: expandido a movimientos G0/G1 y evento G4; P se interpreta en segundos con convención tipo LinuxCNC.'],
     [83,'Taladrado profundo','Taladrado con picoteo para evacuar viruta.','G83 X10 Y10 Z-15 R2 Q2 F100','ISO/Fanuc; Q y retorno dependen del control.','G17: expandido a picoteos G0/G1 con Q y retirada a R entre pasadas. Verifica los parámetros específicos del control.'],
     [84,'Roscado rígido','Ciclo de roscado sincronizado con el husillo.','G84 X10 Y10 Z-10 R2 F1.25','Fanuc y controles compatibles; requiere sincronización.','Ciclo no expandido ni sincronizado.'],
     [85,'Escariado','Ciclo de escariado; el comportamiento de retorno depende del control.','G85 X10 Y10 Z-8 R2 F80','ISO/Fanuc; variantes de retorno.','Ciclo no expandido.'],
@@ -102,7 +102,7 @@
   words.forEach(([code,t,d,e])=>add(code,'Direcciones · palabras',t,d,e,'Palabra ISO común; interpretación dependiente del bloque y del control.','El visor puede mostrar la palabra, pero no implica que la función esté implementada.'));
   // Coverage is mapped to the behaviour of LogoRaster's current parser
   // (engine/gcode_simulator.py), not to a promise about a physical controller.
-  const trajectoryCodes=new Set(['G0','G1','G17','G18','G19','G20','G21','G73','G81','G82','G83','G90','G91','G92','G92.1']);
+  const trajectoryCodes=new Set(['G0','G1','G4','G17','G18','G19','G20','G21','G73','G81','G82','G83','G90','G91','G92','G92.1']);
   const partialCodes=new Set(['G2','G3','G90.1','G91.1','I/J/K','R','P']);
   const recognisedCodes=new Set(['G40','G49','G80','G94']);
   const warningCodes=new Set(['G10','G28','G30','G41','G42','G43','G44','G53','G54','G55','G56','G57','G58','G59']);

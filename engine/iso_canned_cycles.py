@@ -3,7 +3,7 @@
 Supported here: G73 chip-break drilling and G81/G82/G83 drilling cycles in
 G17 (XY), with G90/G91, G20/G21, G98/G99, sticky cycle words and L repeats.
 This is a geometry adapter for simulation, not a controller/postprocessor.
-Dwell time is reported but is not included in the visual toolpath.
+G82 P dwell is emitted as a timed G4 event using a LinuxCNC-style seconds profile.
 """
 from __future__ import annotations
 
@@ -55,6 +55,7 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
     expanded_counts = {73: 0, 81: 0, 82: 0, 83: 0}
     expanded_move_count = 0
     dwell_count = 0
+    dwell_total_seconds = 0.0
 
     def emit(line: str, source_line: int) -> None:
         output.append(line)
@@ -215,8 +216,9 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
             cycle = None
             emit(f"; NC Studio: {suppressed_cycle} omitido por Q no válido", source_line)
             continue
-        if code == 82 and float(params.get("p", 0.0)) < 0:
-            warnings.append(f"Línea {source_line}: G82 tiene un P negativo; no se ha expandido.")
+        if code == 82 and (not math.isfinite(float(params.get("p", 0.0))) or
+                            float(params.get("p", 0.0)) < 0 or float(params.get("p", 0.0)) > 3600):
+            warnings.append(f"Línea {source_line}: G82 requiere P entre 0 y 3600 segundos; no se ha expandido.")
             suppressed_cycle = "G82"
             cycle = None
             emit("; NC Studio: G82 omitido por P no válido", source_line)
@@ -304,8 +306,8 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
             pecks = max(1, math.ceil(peck_ratio))
         else:
             pecks = 1
-        moves_per_hole = 4 if code in (81, 82) else (
-            2 * pecks + 4 if code == 73 else 3 * pecks + 2
+        moves_per_hole = 5 if code == 82 and float(params.get("p", 0.0)) > 0 else (
+            4 if code in (81, 82) else (2 * pecks + 4 if code == 73 else 3 * pecks + 2)
         )
         estimated_expansion = repeats * moves_per_hole + 1
         if expanded_move_count + estimated_expansion > MAX_EXPANDED_CYCLE_MOVES:
@@ -379,7 +381,10 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
                 target = pos.copy(); target[2] = bottom
                 emit_abs_move(1, target, source_line, float(params["feed"]) if "feed" in params else None)
                 if code == 82 and float(params.get("p", 0.0)) > 0:
+                    dwell_seconds = float(params["p"])
+                    emit(f"G4 P{number(dwell_seconds)}", source_line)
                     dwell_count += 1
+                    dwell_total_seconds += dwell_seconds
                 target = pos.copy(); target[2] = clear_z
                 emit_abs_move(0, target, source_line)
 
@@ -402,7 +407,7 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
         )
     if dwell_count:
         warnings.append(
-            f"G82 contiene {dwell_count} pausa(s) P; el recorrido se representa, "
-            "pero el tiempo de espera no se suma a la estimación de duración."
+            f"G82 contiene {dwell_count} pausa(s) P ({dwell_total_seconds:.3f} s); "
+            "se han insertado como eventos G4 en la reproducción con P interpretado en segundos (perfil tipo LinuxCNC)."
         )
     return CycleExpansion(output, source_map, len(source_lines), warnings)

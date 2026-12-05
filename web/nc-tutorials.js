@@ -241,6 +241,42 @@ M30
 %`
     },
     {
+      id: 'timed-dwell',
+      level: '05 · Intermedio',
+      title: 'Pausas temporizadas G4 y G82',
+      objective: 'Distinguir una pausa independiente G4 de la permanencia en el fondo del ciclo G82 y comprobar su efecto en la reproducción.',
+      concepts: [
+        ['G4', 'Pausa no modal. El eje permanece en la posición actual durante el tiempo indicado.'],
+        ['P', 'En el perfil didáctico tipo LinuxCNC, P expresa segundos.'],
+        ['G82', 'Taladrado con permanencia en el fondo; P se transforma en un evento de pausa en ese punto.'],
+        ['Reproducción', 'La herramienta no se desplaza durante la pausa, pero el reloj continúa avanzando.']
+      ],
+      steps: [
+        'Carga el ejemplo y observa el movimiento hasta el fondo del taladro.',
+        'Cuando la herramienta llegue a Z-5, comprueba que permanece inmóvil durante 1,5 segundos.',
+        'Observa que después de la pausa comienza la retirada.',
+        'Compara el tiempo total con el programa si cambias P1.5 por P3.'
+      ],
+      observe: [
+        'G4 aparece como un evento estacionario asociado a su línea de código.',
+        'El cursor de reproducción permanece en la misma coordenada mientras corre la pausa.',
+        'El tiempo de G82 incluye la permanencia antes de retirar la herramienta.'
+      ],
+      check: '¿Qué cambia entre G4 P2 y G82 ... P2?',
+      answer: 'G4 ordena una pausa independiente en el bloque donde aparece. G82 ejecuta un ciclo de taladrado y aplica la pausa P al fondo, antes de retirar la herramienta.',
+      warning: 'Esta implementación interpreta P en segundos siguiendo un perfil tipo LinuxCNC. Otros controles pueden utilizar unidades o sintaxis diferentes. No ejecutes el ejemplo en una máquina sin verificar el manual del control.',
+      program: `%
+O1008 (G82 CON PAUSA)
+G21 G17 G90 G94 G98
+G0 Z5
+G0 X10 Y10
+G82 Z-5 R2 P1.5 F100
+G80
+G0 Z10
+M30
+%`
+    },
+    {
       id: 'drilling',
       level: '05 · Intermedio',
       title: 'Taladrado G81 y G83',
@@ -268,7 +304,7 @@ M30
       ],
       check: '¿Qué diferencia principal hay entre G98 y G99?',
       answer: 'G98 retorna al plano inicial del ciclo; G99 retorna al plano R.',
-      warning: 'La expansión didáctica de LogoRaster cubre G73/G81/G82/G83 en G17 con un subconjunto modal. La pausa P de G82 no se incorpora al tiempo. G84–G89, sincronización de roscado y variantes de control no se simulan como taladros. La retirada/reentrada de G73/G83 usa 0,254 mm como aproximación visual y puede diferir del control.',
+      warning: 'La expansión didáctica cubre G73/G81/G82/G83 en G17. G82 P se incorpora a la reproducción y al tiempo con P en segundos (convención tipo LinuxCNC); verifica la unidad de tu control. G84–G89 y la sincronización de roscado no se simulan. G73/G83 usan una aproximación visual de retirada/reentrada de 0,254 mm.',
       program: `%
 O1005 (G81 SIMPLE Y G83 A PICOTEO)
 G21 G17 G90 G94 G98

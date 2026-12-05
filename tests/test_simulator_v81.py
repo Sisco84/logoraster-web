@@ -255,3 +255,41 @@ def test_ugs_line_simulation_keeps_rapid_cut_and_z_batches():
     assert batches["z_cut"][1]  # The plunge retains its dedicated Z-cut batch.
     assert len(batches["rapid"][0]) == 2 * len(batches["rapid"][1])
     assert len(batches["cut"][0]) == 2 * len(batches["cut"][1])
+
+
+
+def test_g4_dwell_is_a_stationary_move_and_contributes_to_timeline():
+    program = G.parse_gcode_text(
+        "G21 G90 G17\nG0 X0 Y0 Z5\nG4 P2.5\nG1 X10 Y0 F600"
+    )
+    dwell = [move for move in program.moves if move.code == 4]
+
+    assert len(dwell) == 1
+    assert dwell[0].source_line == 3
+    assert dwell[0].start == dwell[0].end == (0.0, 0.0, 5.0)
+    assert dwell[0].dwell_seconds == pytest.approx(2.5)
+    timeline = G.move_timeline_seconds(program.moves)
+    dwell_index = program.moves.index(dwell[0])
+    assert timeline[dwell_index + 1] - timeline[dwell_index] == pytest.approx(2.5)
+
+
+def test_g4_rejects_missing_negative_or_overlong_pause():
+    for block in ("G4", "G4 P-1", "G4 P3601", "G4 P1 X5"):
+        program = G.parse_gcode_text("G21 G90\nG0 X0 Y0 Z5\n" + block)
+        assert not [move for move in program.moves if move.code == 4]
+        assert any("G4 requiere" in warning for warning in program.warnings)
+
+
+def test_g82_p_dwell_is_inserted_into_timeline_before_retract():
+    program = G.parse_gcode_text(
+        "G21 G17 G90 G98\nG0 X0 Y0 Z5\nG82 X10 Y10 Z-5 R2 P1.25 F100\nG80"
+    )
+    dwell = [move for move in program.moves if move.code == 4]
+
+    assert len(dwell) == 1
+    assert dwell[0].source_line == 3
+    assert dwell[0].dwell_seconds == pytest.approx(1.25)
+    line_moves = [move for move in program.moves if move.source_line == 3]
+    assert next(i for i, move in enumerate(line_moves) if move.code == 4) > next(
+        i for i, move in enumerate(line_moves) if move.code == 1
+    )

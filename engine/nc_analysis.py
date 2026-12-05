@@ -19,6 +19,7 @@ G_DESCRIPTIONS = {
     1: "Interpolación lineal (G1): movimiento controlado por el avance F activo.",
     2: "Interpolación circular horaria (G2). LogoRaster aproxima arcos G17/G18/G19 con I/J, I/K, J/K o R; admite P para vueltas múltiples con convención tipo LinuxCNC.",
     3: "Interpolación circular antihoraria (G3). LogoRaster aproxima arcos G17/G18/G19 con I/J, I/K, J/K o R; admite P para vueltas múltiples con convención tipo LinuxCNC.",
+    4: "Pausa temporizada (G4). En este perfil P se interpreta en segundos, con convención tipo LinuxCNC.",
     17: "Selecciona el plano XY.", 18: "Selecciona el plano XZ.", 19: "Selecciona el plano YZ.",
     20: "Programa las dimensiones en pulgadas.", 21: "Programa las dimensiones en milímetros.",
     40: "Cancela la compensación de radio de herramienta.",
@@ -87,6 +88,8 @@ def analyze_nc_source(source: str) -> NCAnalysis:
     motion = 0  # common simulator fallback; not presented as an NC-declared mode
     motion_declared = False
     cycle_active = False
+    cycle_dwell_seconds = 0.0
+    cycle_selected_this_line = False
     feed_mode = "G94 · mm/min"
     feed_mode_declared = False
     feed_mm_min: float | None = None
@@ -115,6 +118,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
         m_values = [int(round(value)) for key, value in words if key == "M" and abs(value-round(value)) < 1e-8]
         diagnostics: list[tuple[str, str]] = []
         descriptions: list[str] = []
+        cycle_selected_this_line = False
         old_pos = tuple(pos)
         line_motion = motion
         line_has_axes = any(key in "XYZ" for key, _ in words)
@@ -141,12 +145,16 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 motion = code
                 motion_declared = True
                 cycle_active = False
+                cycle_dwell_seconds = 0.0
                 descriptions.append(G_DESCRIPTIONS[code])
             elif code == 2 or code == 3:
                 motion = code
                 motion_declared = True
                 cycle_active = False
+                cycle_dwell_seconds = 0.0
                 descriptions.append(G_DESCRIPTIONS[code])
+            elif code == 4:
+                descriptions.append(G_DESCRIPTIONS[4])
             elif code in (20, 21):
                 unit_scale = 25.4 if code == 20 else 1.0
                 units = "pulgadas" if code == 20 else "milímetros"
@@ -181,6 +189,19 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 diagnostics.append(("aviso", f"G{code} necesita datos del control/offsets y no se reconstruye completamente en la simulación."))
             elif code in (73, 81, 82, 83):
                 cycle_active = True
+                cycle_selected_this_line = True
+                cycle_dwell_seconds = 0.0
+                if code == 82:
+                    p_values = [value for key, value in words if key == "P"]
+                    p_value = p_values[-1] if p_values else 0.0
+                    l_values = [value for key, value in words if key == "L"]
+                    repeats = l_values[-1] if l_values else 1.0
+                    if (math.isfinite(p_value) and 0 <= p_value <= 3600 and
+                            math.isfinite(repeats) and repeats >= 1 and abs(repeats-round(repeats)) < 1e-8):
+                        cycle_dwell_seconds = p_value
+                        totals["estimated_seconds"] += p_value * int(round(repeats))
+                    elif p_value != 0:
+                        diagnostics.append(("aviso", "G82 P debe estar entre 0 y 3600 segundos en este perfil; revisa el control."))
                 cycle_names = {
                     73: "Taladrado a picoteo con retirada corta",
                     81: "Taladrado simple",
@@ -191,7 +212,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 diagnostics.append((
                     "info",
                     f"NC Studio expande G{code} (ciclo fijo) a movimientos G0/G1 para simular la trayectoria en G17 (XY). "
-                    "La pausa P de G82 no se suma al tiempo y la expansión no sustituye al intérprete del control."
+                    "La pausa P de G82 se incorpora al tiempo y a la reproducción como G4 (segundos, perfil tipo LinuxCNC); verifica la unidad del control físico."
                 ))
             elif 84 <= code <= 89:
                 cycle_active = True
@@ -204,6 +225,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 descriptions.append(G_DESCRIPTIONS[code])
             elif code == 80:
                 cycle_active = False
+                cycle_dwell_seconds = 0.0
                 descriptions.append(G_DESCRIPTIONS[80])
             elif code not in _KNOWN_G:
                 diagnostics.append(("aviso", f"Código G{code} no reconocido por el perfil educativo actual."))
@@ -262,7 +284,18 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                     pos[idx] = axes[axis] if absolute else pos[idx] + axes[axis]
         move_distance = math.dist(old_pos, tuple(pos)) if axes and not cycle_active else 0.0
         move_kind = "—"
-        if move_distance > 1e-9 and line_motion == 0 and not motion_declared:
+        g4_active = any(abs(value - 4.0) < 1e-8 for value in g_values)
+        if g4_active:
+            p_values = [value for key, value in words if key == "P"]
+            p_value = p_values[-1] if p_values else float("nan")
+            if len(p_values) == 1 and math.isfinite(p_value) and 0 < p_value <= 3600 and not axes:
+                totals["estimated_seconds"] += p_value
+                move_kind = "G4 pausa"
+                descriptions.append(f"Pausa G4 de {p_value:g} s; el eje permanece inmóvil.")
+            else:
+                diagnostics.append(("aviso", "G4 requiere un único P positivo de hasta 3600 segundos y no admite ejes en este perfil."))
+                move_kind = "G4 no simulado"
+        elif move_distance > 1e-9 and line_motion == 0 and not motion_declared:
             move_kind = "G0 supuesto (modal sin declarar)"
             if min(old_pos[2], pos[2]) < -0.02:
                 diagnostics.append(("aviso", "El modo de movimiento no está declarado; el cálculo provisional asume G0 en una posición negativa de Z."))
@@ -337,6 +370,9 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                     diagnostics.append(("aviso", f"G{line_motion} en {plane}: falta definir el centro con {expected_letters} o el radio R; el simulador conserva el punto final, pero no traza la curva." ))
             totals["g2_g3_count"] += 1
 
+        if cycle_active and not cycle_selected_this_line and line_has_axes and cycle_dwell_seconds > 0:
+            totals["estimated_seconds"] += cycle_dwell_seconds
+            descriptions.append(f"Pausa G82 heredada: {cycle_dwell_seconds:g} s añadidos para este taladro.")
         # G0 XY and Z-only moves are separated in the editor legend/summary.
         if "G0" in raw.upper() and move_distance <= 1e-9:
             pass
