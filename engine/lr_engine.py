@@ -996,7 +996,7 @@ def _trace_centerline_paths(skeleton):
     return paths
 
 
-def _emit_centerline(em, paths, frame, depths, feed_cut, feed_plunge, z_travel):
+def _emit_centerline(g, paths, frame, depths, feed_cut, feed_plunge, z_travel):
     """Emite trazados de eje medio con profundidad V-bit local y enlaces levantados."""
     first_approach = True
     chains = 0
@@ -1011,15 +1011,15 @@ def _emit_centerline(em, paths, frame, depths, feed_cut, feed_plunge, z_travel):
             continue
 
         if not first_approach:
-            em.g0(z=z_travel)
-            em.g0(x=x, y=y)
+            g.g0(z=z_travel)
+            g.g0(x=x, y=y)
         else:
             # La primera aproximación conserva el avance lento del generador V-Carve.
-            em.g1(FIRST_APPROACH_FEED, x=x, y=y)
-            em.feed = None
-            em.g1(FIRST_APPROACH_FEED, z=z_travel)
+            g.g1(FIRST_APPROACH_FEED, x=x, y=y)
+            g.feed = None
+            g.g1(FIRST_APPROACH_FEED, z=z_travel)
             first_approach = False
-        em.g1(feed_plunge, z=-depth)
+        g.g1(feed_plunge, z=-depth)
         previous_depth = depth
         chains += 1
 
@@ -1029,9 +1029,9 @@ def _emit_centerline(em, paths, frame, depths, feed_cut, feed_plunge, z_travel):
             if depth < 0.03:
                 continue
             transition_depth = min(previous_depth, depth)
-            em.g1(feed_cut, x=x, y=y, z=-transition_depth)
+            g.g1(feed_cut, x=x, y=y, z=-transition_depth)
             if depth > transition_depth + 1e-9:
-                em.g1(feed_plunge, z=-depth)
+                g.g1(feed_plunge, z=-depth)
             previous_depth = depth
     return chains
 
