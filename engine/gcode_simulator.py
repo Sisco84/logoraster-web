@@ -1,8 +1,10 @@
 """LogoRaster G-code visualisation and 2.5D stock-removal simulation.
 
-Supports modal GRBL-style linear moves and G17 XY arcs (G2/G3 with I/J or R).
-Arcs are sampled into short linear chords for trajectory and 2.5D stock
-simulation; canned cycles, probing and macros remain explicitly unsupported.
+Supports modal 3-axis milling moves, G17 XY arcs, and a documented subset of
+ISO drilling cycles (G73/G81/G82/G83) expanded to explicit G0/G1 moves before
+the geometric parser. Arcs are sampled into short linear chords. Probing,
+macros, subprograms, controller offsets and other controller-specific cycles
+remain explicitly unsupported unless a dedicated adapter is implemented.
 """
 from __future__ import annotations
 
@@ -434,13 +436,13 @@ def _linearize_xy_arc(start, end, center, radius: float, start_angle: float,
 
 
 def parse_gcode_text(text: str) -> ParsedProgram:
-    """Parse GRBL-style motion into work-coordinate millimetres.
+    """Parse LogoRaster's documented 3-axis milling subset into work mm.
 
-    G0/G1 remain linear moves. Valid G2/G3 arcs in the XY plane (G17), defined
-    with I/J or signed R, are approximated as short linear segments for the
-    trajectory and 2.5D stock simulator. Unsupported planes/arc definitions
-    are omitted with an explicit warning; the known programmed endpoint is
-    still retained. G92 coordinate resets are translated into work offsets.
+    Supported drilling cycles are first expanded into geometric G0/G1 moves
+    while preserving the original NC source-line mapping. Valid G2/G3 arcs in
+    G17 (XY), defined with I/J or signed R, are approximated as short chords.
+    Unsupported planes, offsets, macros and controller-specific blocks are
+    omitted with explicit warnings; the source NC text is never rewritten.
     """
     words_re = re.compile(r"([A-Za-z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))")
     pos = [0.0, 0.0, 0.0]  # canonical work-coordinate position, in mm
