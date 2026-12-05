@@ -44,7 +44,7 @@ No asumir que `logoraster.onrender.com` es el dominio operativo: la URL pública
 - Editor NC, análisis y simulación sincronizada.
 - Subconjunto documentado de fresado ISO de 3 ejes: G0/G1; arcos G2/G3 G17 aproximados; ciclos G73/G81/G82/G83 expandidos a movimientos G0/G1 para trayectoria; parámetros modales básicos R/Z/Q/P/L y retornos G98/G99. La expansión conserva el número de línea NC fuente.
 - Biblioteca de tutoriales prácticos ISO: preparación modal, contorno absoluto, movimientos incrementales, arcos y ciclos de taladrado. Los ejemplos reemplazan el editor solo tras confirmación; el progreso se guarda localmente en el navegador (no sincronizado con cuenta).
-- G82 registra una advertencia de permanencia P, pero la pausa aún no se suma al tiempo de simulación. G84-G89, macros, subprogramas, sondeo, offsets/controladores, compensaciones y otros ciclos quedan fuera de la geometría actual.
+- G82 registra una advertencia de permanencia P, pero la pausa aún no se suma al tiempo de simulación. G73/G83 usan 0,254 mm como aproximación visual de retirada/reentrada; la distancia real puede diferir según control. La expansión limita ciclos extremos para proteger el rendimiento. G84-G89, macros, subprogramas, sondeo, offsets/controladores, compensaciones y otros ciclos quedan fuera de la geometría actual.
 - Trayectorias XY 2D y XYZ 3D, con movimientos rápidos y de corte diferenciados.
 - Segmentos ya ejecutados resaltados en cian; marcador/posición interpolados durante reproducción.
 - Seguimiento automático suave de línea actual en editor durante reproducción; scroll manual permitido al pausar y seguimiento reanudado al continuar.
