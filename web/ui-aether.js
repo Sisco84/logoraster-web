@@ -321,8 +321,8 @@
     layout.insertBefore(divider, simulation);
     const applyRatio = (next) => {
       ratio = Math.max(0.28, Math.min(0.72, next));
-      layout.style.setProperty('--aether-editor-ratio', ratio);
-      layout.style.setProperty('--aether-sim-ratio', 1 - ratio);
+      layout.style.setProperty('--aether-editor-ratio', ratio + 'fr');
+      layout.style.setProperty('--aether-sim-ratio', (1 - ratio) + 'fr');
       try { localStorage.setItem('logoraster-nc-ratio', String(ratio)); } catch (_) {}
     };
     try {
