@@ -164,6 +164,47 @@ M30
 %`
     },
     {
+      id: 'arcs-three-planes',
+      level: '04 · Intermedio',
+      title: 'Arcos en los tres planos',
+      objective: 'Identificar cómo cambia el plano, las letras de centro I/J/K y el eje helicoidal al programar G17, G18 y G19.',
+      concepts: [
+        ['G17 · XY', 'Arco en XY, eje perpendicular Z; centro con I/J y hélice en Z.'],
+        ['G18 · XZ', 'Arco en XZ, eje perpendicular Y; centro con I/K y hélice en Y.'],
+        ['G19 · YZ', 'Arco en YZ, eje perpendicular X; centro con J/K y hélice en X.'],
+        ['G2 / G3', 'Sentido horario/antihorario visto desde el extremo positivo del eje perpendicular al plano.']
+      ],
+      steps: [
+        'Ejecuta el primer arco y observa cómo se mueve X/Y mientras Z permanece constante.',
+        'Al seleccionar G18, identifica que I/K definen el centro y que Y puede moverse como eje helicoidal.',
+        'Al seleccionar G19, utiliza J/K para el centro y X como posible eje helicoidal.',
+        'Compara el sentido de G2/G3 teniendo en cuenta el eje positivo de cada plano.'
+      ],
+      observe: [
+        'Los tres arcos deben aparecer como segmentos de trayectoria dentro del mismo programa.',
+        'G18 produce un arco en XZ y G19 en YZ; el tercer eje se interpola linealmente si se programa.',
+        'La dirección se define desde el extremo positivo del eje perpendicular al plano, no desde una vista fija de pantalla.'
+      ],
+      check: 'En G18, ¿qué letras definen el centro del arco y qué eje puede actuar como hélice?',
+      answer: 'I y K definen el centro en X y Z; Y es el eje perpendicular y puede interpolarse como hélice.',
+      warning: 'La simulación geométrica usa la convención de los planos principales y aproxima los arcos mediante segmentos. La disponibilidad de G18/G19 y la sintaxis exacta deben validarse en el control concreto.',
+      program: `%
+O1006 (ARCO EN LOS TRES PLANOS)
+G21 G90 G91.1 G94
+G17
+G0 X10 Y0 Z5
+G2 X20 Y0 I5 J0 F300
+G18
+G0 X10 Y0 Z0
+G2 X20 Z0 I5 K0 F300
+G19
+G0 X0 Y10 Z0
+G2 Y20 Z0 J5 K0 F300
+G0 Z10
+M30
+%`
+    },
+    {
       id: 'drilling',
       level: '05 · Intermedio',
       title: 'Taladrado G81 y G83',
