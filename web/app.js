@@ -134,11 +134,11 @@
         ctx.fillStyle='rgba(181,239,239,.96)';ctx.fillText(text,bx+pad,by+2);
       };
       if(majorX>2){
-        const first=-Math.ceil(originX/majorX),last=Math.floor((width-originX)/majorX);
+        const first=Math.ceil(-originX/majorX),last=Math.floor((width-originX)/majorX);
         for(let n=first;n<=last;n++){const x=originX+n*majorX;badge(label(n*majorStep),x+3,3);}
       }
       if(majorY>2){
-        const first=-Math.ceil((height-originY)/majorY),last=Math.floor(originY/majorY);
+        const first=Math.ceil((originY-height)/majorY),last=Math.floor(originY/majorY);
         for(let n=first;n<=last;n++){const y=originY-n*majorY;badge(label(n*majorStep),3,y+3);}
       }
       ctx.restore();
