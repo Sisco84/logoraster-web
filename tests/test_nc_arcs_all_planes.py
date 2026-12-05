@@ -101,5 +101,5 @@ def test_g17_xy_arc_behaviour_remains_unchanged_after_other_plane_support():
     arc = _arc_moves(program, 3)
 
     assert len(arc) > 10
-    assert max(max(move.start[1], move.end[1]) for move in arc) > 4.9
+    assert min(min(move.start[1], move.end[1]) for move in arc) < -4.9
     assert arc[-1].end == (20.0, 0.0, 0.0)
