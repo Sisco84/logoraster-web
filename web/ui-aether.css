@@ -314,3 +314,7 @@ body[data-theme="aula"] .aether-mobile-primary{background:#0c8889;color:#fff;bor
   .nc-layout[data-aether-layout="split"]>.sim-panel{order:0}
   .nc-layout[data-aether-layout="split"]>.editor-panel{order:2}
 }
+
+.aether-time-suggestions{display:grid;gap:5px;margin:2px 0 0;padding-left:17px;color:#aabfce;font-size:9px;line-height:1.55}
+.aether-time-suggestions li::marker{color:#49bdb6}
+body[data-theme="aula"] .aether-time-suggestions{color:#526b80}
