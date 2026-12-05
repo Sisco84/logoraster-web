@@ -1,0 +1,139 @@
+# LogoRaster Web — contexto compartido del proyecto
+
+> Documento vivo para que cualquier asistente o colaborador pueda retomar el trabajo sin depender del historial de un chat. Actualizarlo cuando cambien arquitectura, decisiones, estado de producción o prioridades.
+>
+> Última revisión: 2026-12-05
+
+## 1. Identidad y objetivo
+
+- Repositorio: https://github.com/Sisco84/logoraster-web
+- Rama de producción: `main`
+- Aplicación pública: https://logoraster-web.onrender.com
+- Servicio Render de producción: `srv-dc8v4mt9el5s739cievg`
+- Base de datos Render: PostgreSQL `logoraster-db` (plan Free, almacenamiento indicado: 1 GB).
+- Objetivo: aplicación web CNC/CAM integral para uso profesional y educativo, con V-Carve, Z-Depth, NC Studio, simulación, biblioteca de herramientas y aprendizaje de código CNC.
+
+No asumir que `logoraster.onrender.com` es el dominio operativo: la URL pública confirmada es `https://logoraster-web.onrender.com`.
+
+## 2. Estado actual verificado
+
+- La PR #31 está integrada en `main`: https://github.com/Sisco84/logoraster-web/pull/31
+- Commit integrado de PR #31: `111021032bae8112023babba020e0a08e28a4a7f`.
+- Render deploy asociado: `dep-dc9s4568bjmc738jfgkg`, estado `live`; compilación y arranque finalizados.
+- PR #30 está integrada: https://github.com/Sisco84/logoraster-web/pull/30. Incluye presets de resolución de malla 3D y feedback del paso efectivo.
+- PR #16 sigue abierta y NO está integrada: https://github.com/Sisco84/logoraster-web/pull/16. Mantiene visible el botón Guardar proyecto en el encabezado móvil. Revisar CI/diff antes de decidir integrarla.
+- Las mejoras #28 y #29 aparecen en el historial de despliegues: superposición de trayectoria V-Carve y gestos táctiles de paneo/zoom en el visor de material 3D.
+- Confirmar siempre el estado actual en GitHub y Render antes de afirmar que algo está publicado. Un merge no equivale por sí solo a un despliegue Live.
+
+## 3. Funcionalidades incorporadas (referencia histórica)
+
+### CAM
+- Motores V-Carve y Z-Depth basados en los motores Python de LogoRaster V8.6.
+- V-Carve: vista de imagen y mapa de profundidad Z; motor geométrico V-bit real, mapa de profundidad por distancia a bordes y geometría de herramienta.
+- En el mapa V-Carve: blanco = superficie/no mecanizado, grises = profundidad intermedia, negro = profundidad máxima. La geometría barrida nunca debe salirse de la región mecanizable/dibujo objetivo.
+- Recorte automático de márgenes blancos exteriores para V-Carve Depth Z, conservando zonas blancas interiores.
+- Rejilla métrica y marcadores independientes de origen XY y centro geométrico.
+- Hover en vista de profundidad con coordenadas XYZ.
+- Diagnóstico de fabricabilidad V-Carve: área, profundidad máxima, anchura, detalle mínimo P5, pérdida de huecos negativos, márgenes y avisos. Estado APTO / REVISAR / NO RECOMENDADO. Acordeón cerrado por defecto.
+- Superposición opcional de la trayectoria V-Carve generada sobre la imagen y mapa de profundidad; proteger contra parámetros CAM obsoletos.
+- En Z-Depth: negro = profundidad máxima, blanco = Z0/superficie; mantener compensación geométrica según herramienta y optimización de recorridos.
+- Los perfiles de herramienta/material se aplican explícitamente a CAM desde la biblioteca. No se aplican silenciosamente ni generan NC automáticamente. El usuario debe revisar y pulsar Generar.
+- Aplicación de perfil a CAM: V-Carve exige V-bit; Z-Depth admite V-bit, plana y esférica. Se mapean únicamente campos con equivalencia real; informar de los omitidos. No inventar conversión de profundidad de pasada ni RPM donde no hay campo.
+
+### NC Studio
+- Editor NC, análisis y simulación sincronizada.
+- Trayectorias XY 2D y XYZ 3D, con movimientos rápidos y de corte diferenciados.
+- Segmentos ya ejecutados resaltados en cian; marcador/posición interpolados durante reproducción.
+- Seguimiento automático suave de línea actual en editor durante reproducción; scroll manual permitido al pausar y seguimiento reanudado al continuar.
+- Zoom/paneo 2D centrado en cursor; zoom/orbitación 3D; en móvil, pinch zoom 2D/3D y gestos táctiles.
+- Controles de reproducción: un botón alterna play/pause.
+- Simulación de retirada de material 2.5D por campo de alturas. No representa socavados.
+- Malla de material 3D con presets Rápida 1,2 mm, Equilibrada 0,8 mm, Detalle fino 0,4 mm y Personalizada. Límite del motor: 150.000 celdas; se informa del paso efectivo si el límite obliga a aumentarlo.
+- Biblioteca didáctica de 83 referencias: 52 G, 16 M y 15 palabras/direcciones; ejemplos insertables en el editor NC.
+- Biblioteca local de herramientas: V-bit 30/60/90/120°, fresas planas, esféricas y perfiles personalizados. Los perfiles se guardan en localStorage del navegador; no se sincronizan en nube.
+- Herramienta seleccionada puede modificar la geometría de simulación, no el G-code.
+- Los ejemplos insertados muestran aviso para revisar unidades, origen, herramienta y seguridad.
+
+### Acceso, usuarios y aula
+- Autenticación, roles profesor/alumno, clases, invitaciones, actividades, entregas y feedback.
+- Invitado/guest permite usar CAM y NC Studio, no equivale a cuenta con funciones de aula/proyectos cloud.
+- Revisar README.md para los detalles de instalación, variables, API y límites de la versión desplegada.
+
+## 4. Decisiones de ingeniería que no se deben romper
+
+1. **No degradar los motores geométricos heredados.** Para V-Carve, conservar el motor V8.6 y `engine/geometry_v5.py` / `build_vbit_depth_map(...)` como referencia geométrica. No sustituir por una aproximación visual.
+2. **La previsualización debe corresponder al NC generado.** Evitar mapas/overlays obsoletos cuando cambien parámetros CAM o la imagen.
+3. **No modificar silenciosamente el G-code del usuario.** Aplicar perfiles, insertar ejemplos o cambiar geometría debe ser una acción explícita y explicada.
+4. **No inventar equivalencias de parámetros.** Si un campo no existe en el modo elegido, mostrarlo como no aplicado.
+5. **No presentar la simulación 2.5D como verificación completa de seguridad.** No detecta socavados ni colisiones con mordazas, fijaciones o portaherramientas.
+6. **No asumir dialecto CNC universal.** G/M codes dependen del control (GRBL, Fagor, Fanuc, LinuxCNC, Siemens, etc.). Declarar qué se interpreta, qué se simula y qué solo se documenta.
+7. **No cambiar límites de profundidad, avances, geometría o parámetros de seguridad por intuición.** Mantener el comportamiento funcional existente; cualquier cambio CNC debe justificarse con pruebas.
+8. **Rendimiento/memoria:** la simulación 3D de material tiene actualmente un límite de 150.000 celdas. No eliminarlo sin medir consumo y proteger equipos modestos/móviles.
+
+## 5. Hardware y caso de uso de referencia
+
+- CNC del usuario: Genmitsu 4030 V2 Pro.
+- Material de pruebas habitual: contrachapado de abedul.
+- Tamaño objetivo recurrente de grabado: 250 × 250 mm.
+- Herramientas: V-bit, fresa cilíndrica plana y fresa esférica.
+- Prioridad: trayectorias y tiempos razonables, precisión geométrica y seguridad explícita. No asumir velocidades máximas de máquina sin datos medidos.
+- El usuario prefiere distribución portable para la aplicación de escritorio; la versión web debe funcionar bien en móvil y escritorio.
+
+## 6. Reparto de trabajo recomendado: Claude + ChatGPT
+
+### Claude — interfaz, estética y experiencia de uso
+- Auditoría visual de toda la aplicación.
+- Sistema visual, jerarquía, tipografía, color, espaciado y consistencia.
+- Responsive/mobile-first, paneles, navegación, controles táctiles, accesibilidad y microinteracciones.
+- Mejoras de presentación y usabilidad sin cambiar la semántica ni el comportamiento CNC.
+- Antes de editar, revisar el estado real de `main` y este documento.
+
+### ChatGPT — ingeniería CNC y validación técnica
+- Geometría CAM, V-Carve, Z-Depth, compensación real de herramientas.
+- Generación y optimización de recorridos, reducción de movimientos en vacío y tiempo de mecanizado.
+- Interpretación G-code, simulación de trayectorias, retirada de material y consistencia entre CAM/NC.
+- Backend, rendimiento, seguridad, pruebas de regresión e integración técnica.
+
+### Trabajo conjunto
+- No asumir que un modelo es mejor que el otro por identidad. Comparar resultados mediante casos de prueba: precisión geométrica, longitud/tiempo de recorrido, movimientos en vacío, calidad visual, rendimiento y seguridad.
+- Evitar que ambos editen simultáneamente los mismos archivos.
+- Coordinar cambios que afecten a contratos entre frontend/backend, estado global, HTML IDs, CSS selectors, APIs o formatos de datos.
+- Claude no debe desplegar ni integrar directamente en producción sin coordinación explícita. La integración final se realiza mediante PR revisada y CI.
+- Si Claude trabaja en un branch separado, compartir nombre del branch y PR para revisar conflictos antes de integrar.
+
+## 7. Flujo de trabajo GitHub / producción
+
+- Repositorio único: `Sisco84/logoraster-web`.
+- `main` es la rama de producción; Render despliega automáticamente desde `main`.
+- Trabajar en ramas descriptivas; abrir PR hacia `main`.
+- Ejecutar CI/pruebas relevantes y revisar los cambios antes de merge.
+- Evitar crear servicios Render adicionales o previews públicos salvo autorización expresa.
+- Después del merge, consultar Render y esperar estado `live`; revisar logs/health y solo entonces anunciar publicación.
+- No guardar secretos, contraseñas, tokens ni claves API en Git, issues, PRs o este documento. Usar variables de entorno/secretos de Render.
+- No reescribir historial ni forzar pushes a `main`.
+
+## 8. Prioridades pendientes / próximas líneas de trabajo
+
+Estas son líneas de trabajo, no promesas de que ya estén implementadas:
+1. Revisar PR #16 (guardar proyecto visible en móvil): estado de CI, compatibilidad con el main actual y decidir si se integra o se cierra.
+2. Validar manualmente en móvil: zoom/paneo 2D, zoom/orbitación 3D, controles de reproducción, botón Guardar, modales y formularios.
+3. Mejorar ergonomía móvil en vertical: reducir scroll innecesario, mantener visibles controles esenciales y aprovechar altura de pantalla.
+4. Mejorar el visor 3D de material: paneo intuitivo, zoom inicial apropiado, resolución adaptable y respuesta fluida en dispositivos modestos.
+5. Mejorar visibilidad de la estimación de tiempo CAM: que el cálculo no cambie de menú ni oculte el resultado.
+6. Mejorar generación/optimización de recorridos con pruebas geométricas y métricas comparables; no sacrificar fidelidad por velocidad.
+7. Ampliar perfiles de control CNC e intérprete con dialectos claramente identificados, ciclos y compensaciones, solo con cobertura de tests.
+8. Añadir ejercicios interactivos y explicación contextual de líneas NC para el aprendizaje.
+
+## 9. Cómo retomar el proyecto en una sesión nueva
+
+Al comenzar:
+1. Leer este archivo y `README.md`.
+2. Consultar el estado de `main`, PR abiertas, últimos workflows y último deploy Render.
+3. No dar por hecho que las prioridades anteriores siguen pendientes: verificar primero.
+4. Identificar qué archivos toca el trabajo propio y comprobar si Claude u otro colaborador trabaja en ellos.
+5. Proponer un cambio acotado, implementarlo en una rama, añadir pruebas y abrir PR.
+6. Actualizar este documento cuando el estado o las decisiones cambien.
+
+## 10. Mensaje de arranque para Claude
+
+Lee `PROJECT_CONTEXT.md` y `README.md` completos antes de tocar código. Trabaja principalmente en UI/UX, estética y responsive, manteniendo intacta la lógica CNC salvo coordinación expresa. Comprueba el estado actual de `main` y PR abiertas; no asumas que este documento sustituye la inspección del código. Trabaja en tu propia rama, evita editar los mismos archivos que otro colaborador y abre PR con capturas/notas de cambios y pruebas realizadas. No despliegues ni hagas merge directamente. Si detectas un problema técnico de geometría, generación NC o simulación, documenta el caso reproducible y coordínalo antes de cambiarlo.
