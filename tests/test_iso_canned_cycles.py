@@ -76,7 +76,7 @@ def test_incremental_cycle_l_repeats_xy_delta_and_axis_only_blocks_repeat_cycle(
     source = (
         "G21 G90 G17\n"
         "G0 X0 Y0 Z5\n"
-        "G91 G81 X10 Y0 Z-2 R2 L3 F100\n"
+        "G91 G81 X10 Y0 Z-9 R2 L3 F100\n"
         "X0 Y10\n"
         "G80"
     )
@@ -84,9 +84,9 @@ def test_incremental_cycle_l_repeats_xy_delta_and_axis_only_blocks_repeat_cycle(
     first_cycle = _source_moves(program, 3)
     continued_cycle = _source_moves(program, 4)
 
-    assert [move.end[0] for move in first_cycle if move.code == 1] == [0.0]
-    assert [move.end[0] for move in continued_cycle if move.code == 1] == [10.0, 20.0, 30.0]
-    assert [move.end[1] for move in continued_cycle if move.code == 1] == [10.0, 10.0, 10.0]
+    assert [move.end[0] for move in first_cycle if move.code == 1] == [10.0, 20.0, 30.0]
+    assert [move.end[0] for move in continued_cycle if move.code == 1] == [30.0]
+    assert [move.end[1] for move in continued_cycle if move.code == 1] == [10.0]
     assert program.line_count == 5
 
 
