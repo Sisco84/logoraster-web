@@ -591,6 +591,7 @@
 
   // NC Studio editor and trajectory state
   function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+  ['keyup','click','select','mouseup'].forEach(eventName=>$('ncCode').addEventListener(eventName,updateCursorReadout));
   function highlightLine(line){
     const commentStart=line.indexOf('(');let code=line,comment='';
     if(commentStart>=0){code=line.slice(0,commentStart);comment=line.slice(commentStart);}
@@ -602,9 +603,28 @@
     return html||' ';
   }
   function editorLineFromCursor(){const t=$('ncCode'),p=t.selectionStart;return t.value.slice(0,p).split('\n').length;}
+  function updateEditorSelectionMarkers(){
+    const t=$('ncCode');
+    if(!t)return;
+    const start=t.selectionStart,end=t.selectionEnd;
+    const cursorLine=editorLineFromCursor();
+    const hasRange=end>start;
+    const firstLine=hasRange?t.value.slice(0,start).split('\\n').length:0;
+    const lastLine=hasRange?t.value.slice(0,end).split('\\n').length:0;
+    ['ncHighlight','ncGutterNumbers'].forEach(id=>{
+      const root=$(id);
+      if(!root)return;
+      root.querySelectorAll('[data-line]').forEach(element=>{
+        const line=Number(element.dataset.line)||0;
+        element.classList.toggle('cursor-line',line===cursorLine);
+        element.classList.toggle('selected-line',hasRange&&line>=firstLine&&line<=lastLine);
+      });
+    });
+  }
   function updateCursorReadout(){
     const t=$('ncCode'),line=editorLineFromCursor();state.selectedLine=line;
     $('ncCursor').textContent=`LÍN ${line} · COL ${pColumn(t.value,t.selectionStart)}`;
+    updateEditorSelectionMarkers();
   }
   function renderVirtualEditor(force=false){
     const t=$('ncCode'),lines=state.editorLines,total=lines.length;
@@ -646,7 +666,7 @@
     $('ncGutterMarker').style.display='none';$('ncEditorLineMarker').style.display='none';
   }
   function pColumn(text,pos){return pos-text.lastIndexOf('\n',pos-1);}
-  function syncEditorScroll(){const t=$('ncCode'),p=$('ncHighlight'),g=$('ncGutter');p.scrollTop=t.scrollTop;p.scrollLeft=t.scrollLeft;g.scrollTop=t.scrollTop;if(state.editorFastMode)renderVirtualEditor(false);updateExecutionMarker();}
+  function syncEditorScroll(){const t=$('ncCode'),p=$('ncHighlight'),g=$('ncGutter');p.scrollTop=t.scrollTop;p.scrollLeft=t.scrollLeft;g.scrollTop=t.scrollTop;if(state.editorFastMode)renderVirtualEditor(false);updateCursorReadout();updateExecutionMarker();}
   function setDirty(dirty){state.dirty=dirty;$('ncDirty').textContent=dirty?'● Sin guardar':'Guardado';$('ncDirty').style.color=dirty?'#e7bb72':'#6e879c';}
   function openNcText(text,name,parsedResult=null,dirty=false){
     stopPlayback();state.currentProjectId=null;state.currentProjectTitle='';
