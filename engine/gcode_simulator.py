@@ -323,6 +323,8 @@ class StockPlaybackState:
 ARC_CHORD_ERROR_MM = 0.05
 ARC_MAX_STEP_DEGREES = 5.0
 ARC_MAX_SEGMENTS = 4096
+# LinuxCNC-style P total-turn extension; deliberately bounded.
+ARC_MAX_TURNS = 32
 
 
 def _directed_arc_sweep(start_angle: float, end_angle: float, clockwise: bool) -> float:
@@ -524,6 +526,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
     approximated_arcs = 0
     capped_arcs = 0
     arc_segments = 0
+    multi_turn_arcs = 0
     arc_plane_counts: dict[int, int] = {}
     arc_issue_counts: dict[str, int] = {}
     omitted_coordinate_blocks = 0
@@ -641,6 +644,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
 
         axes = {k: v * unit_scale for k, v in words if k in "XYZ"}
         arc_words = {k: v * unit_scale for k, v in words if k in ("I", "J", "K", "R")}
+        p_words = [v for k, v in words if k == "P"]
         fs = [v for k, v in words if k == "F"]
         if fs:
             feed = fs[-1] * unit_scale
@@ -678,6 +682,17 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                     arc_words=arc_words, center_absolute=arc_center_absolute,
                     coord_offset=coord_offset
                 )
+                turns = p_words[-1] if p_words else 1.0
+                if not math.isfinite(turns) or turns < 1 or abs(turns - round(turns)) > 1e-8:
+                    raise ValueError("P en G2/G3 debe ser un entero positivo (número de vueltas)")
+                turns = int(round(turns))
+                if turns > ARC_MAX_TURNS:
+                    raise ValueError(f"P en G2/G3 supera el límite de {ARC_MAX_TURNS} vueltas")
+                if turns > 1 and "R" in arc_words:
+                    raise ValueError("P con varias vueltas requiere centro I/J/K; no se admite junto a R")
+                if turns > 1:
+                    sweep += math.copysign(2.0 * math.pi * (turns - 1), sweep)
+                    multi_turn_arcs += 1
                 points, was_capped = _linearize_plane_arc(
                     start, end, axes_map, center, radius, start_angle, sweep
                 )
@@ -731,6 +746,11 @@ def parse_gcode_text(text: str) -> ParsedProgram:
             f"se han aproximado mediante {arc_segments} segmentos lineales "
             f"(error de cuerda objetivo {ARC_CHORD_ERROR_MM:.2f} mm). "
             "Es una aproximación para visualización y simulación 2.5D, no una reescritura del NC."
+        )
+    if multi_turn_arcs:
+        warnings.append(
+            f"{multi_turn_arcs} arco(s) usan P para vueltas múltiples. Se aplica la convención de vueltas totales tipo LinuxCNC; "
+            "la interpretación de P debe verificarse en el control físico."
         )
     if capped_arcs:
         warnings.append(
