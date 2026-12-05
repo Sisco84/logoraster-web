@@ -142,3 +142,9 @@ Al comenzar:
 ## 10. Mensaje de arranque para Claude
 
 Lee `PROJECT_CONTEXT.md` y `README.md` completos antes de tocar código. Trabaja principalmente en UI/UX, estética y responsive, manteniendo intacta la lógica CNC salvo coordinación expresa. Comprueba el estado actual de `main` y PR abiertas; no asumas que este documento sustituye la inspección del código. Trabaja en tu propia rama, evita editar los mismos archivos que otro colaborador y abre PR con capturas/notas de cambios y pruebas realizadas. No despliegues ni hagas merge directamente. Si detectas un problema técnico de geometría, generación NC o simulación, documenta el caso reproducible y coordínalo antes de cambiarlo.
+
+
+### G2/G3 multi-turn extension (2026-12-05)
+- The trajectory parser supports `P` as a total-turn count in G17/G18/G19 using a LinuxCNC-style convention; valid integer range 1–32.
+- `P>1` requires center format I/J/K; R-format multi-turn arcs are rejected. P is a count and is never scaled by G20/G21.
+- This is a simulator profile, not a universal ISO/controller guarantee. The NC inspector and tutorial explain the compatibility caveat.
