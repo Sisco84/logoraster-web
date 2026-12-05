@@ -2,7 +2,7 @@
   'use strict';
   const $ = (id) => document.getElementById(id);
   const app = () => window.LogoRasterApp;
-  const isMobile = () => window.matchMedia('(max-width: 720px)').matches;
+  const isMobile = () => window.matchMedia('(max-width: 820px)').matches;
   const svg = (body, viewBox='0 0 24 24') => '<svg viewBox="' + viewBox + '" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + body + '</g></svg>';
   const icons = {
     vcarve: svg('<path d="M4 5h16M4 19h16M5 5l7 14L19 5"/>'),
