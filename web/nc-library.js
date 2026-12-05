@@ -8,8 +8,8 @@
   const g=[
     [0,'Movimiento rápido','Posicionamiento rápido de los ejes. No debe utilizarse para cortar.','G0 X0 Y0 Z5','ISO/Fanuc; GRBL; LinuxCNC; Fagor, con diferencias de trayectoria.','Se interpola como rápido; comprobar movimientos por encima de la pieza.'],
     [1,'Interpolación lineal','Movimiento recto al avance F activo.','G1 X25 Y10 Z-1 F500','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado por el simulador.'],
-    [2,'Arco horario','Interpolación circular en sentido horario, según el plano activo.','G2 X20 Y0 I-5 J0 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos circulares/helicoidales en G17/G18/G19 con los offsets I/J, I/K o J/K, o con R.'],
-    [3,'Arco antihorario','Interpolación circular en sentido antihorario.','G3 X0 Y20 I0 J10 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos circulares/helicoidales en G17/G18/G19 con los offsets I/J, I/K o J/K, o con R.'],
+    [2,'Arco horario','Interpolación circular en sentido horario, según el plano activo.','G2 X20 Y0 I-5 J0 P2 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos circulares/helicoidales en G17/G18/G19 con I/J, I/K, J/K o R. P admite vueltas múltiples (1–32) con convención tipo LinuxCNC; verificar el control.'],
+    [3,'Arco antihorario','Interpolación circular en sentido antihorario.','G3 X0 Y20 I0 J10 P2 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos circulares/helicoidales en G17/G18/G19 con I/J, I/K, J/K o R. P admite vueltas múltiples (1–32) con convención tipo LinuxCNC; verificar el control.'],
     [4,'Pausa temporizada','Pausa durante un tiempo P, cuando el control admite esta variante.','G4 P2','La unidad de P depende del control.','No simula el tiempo de espera como trayectoria.'],
     [5,'Movimiento rápido suavizado','Variante de spline presente en algunos controles.','G5 X20 Y10 I2 J0 P2 Q0','LinuxCNC y controles concretos; no universal.','No interpretado como spline.'],
     [10,'Ajuste de datos','Define datos/offsets mediante parámetros dependientes del control.','G10 L2 P1 X0 Y0 Z0','Fanuc/LinuxCNC y variantes; sintaxis no universal.','Requiere offsets del control.'],
@@ -93,7 +93,7 @@
     ['S','Husillo','Velocidad o consigna del husillo; depende de G96/G97 y del control.','M3 S10000'],
     ['T','Herramienta','Número de herramienta solicitado.','T1 M6'],
     ['N','Número de bloque','Identificador de línea o bloque, útil para referencias y saltos.','N120 G1 X10'],
-    ['P','Parámetro','Tiempo, número de subprograma u otro parámetro según instrucción.','G4 P1'],
+    ['P','Parámetro','Tiempo, número de subprograma, vueltas de arco u otro parámetro según instrucción y control.','G3 X10 Y0 I-10 J0 P2'],
     ['Q','Parámetro Q','Profundidad de picoteo u otro parámetro de ciclo/control.','G83 Z-12 Q2'],
     ['L','Repeticiones','Número de repeticiones en ciclos o subprogramas, según control.','M98 P1000 L3'],
     ['D/H','Correctores','Índices de corrector de radio (D) o longitud (H), según control.','G43 H1'],
@@ -103,7 +103,7 @@
   // Coverage is mapped to the behaviour of LogoRaster's current parser
   // (engine/gcode_simulator.py), not to a promise about a physical controller.
   const trajectoryCodes=new Set(['G0','G1','G17','G18','G19','G20','G21','G73','G81','G82','G83','G90','G91','G92','G92.1']);
-  const partialCodes=new Set(['G2','G3','G90.1','G91.1','I/J/K','R']);
+  const partialCodes=new Set(['G2','G3','G90.1','G91.1','I/J/K','R','P']);
   const recognisedCodes=new Set(['G40','G49','G80','G94']);
   const warningCodes=new Set(['G10','G28','G30','G41','G42','G43','G44','G53','G54','G55','G56','G57','G58','G59']);
   function supportFor(item){
