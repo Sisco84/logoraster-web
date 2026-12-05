@@ -285,7 +285,7 @@
     if (persist) {
       try { localStorage.setItem(isMobile() ? 'logoraster-nc-layout-mobile' : 'logoraster-nc-layout-desktop', layout); } catch (_) {}
     }
-    if (layout !== 'code' && app()) app().setMode('nc');
+    if (layout !== 'code' && persist && app()) app().setMode('nc');
     window.dispatchEvent(new Event('resize'));
   }
   function buildNcLayoutControls() {
