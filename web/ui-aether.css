@@ -282,3 +282,14 @@ body[data-theme="aula"] .aether-mobile-primary{background:#0c8889;color:#fff;bor
   .aether-speed-slider{width:100%;min-width:0;height:18px;margin:0;accent-color:#36c4be}
   body[data-theme="aula"] .aether-speed-wrap{color:#405a70}
 }
+
+.aether-nc-divider{order:1}
+.nc-layout[data-aether-layout="split"]>.editor-panel{order:0}
+.nc-layout[data-aether-layout="split"]>.sim-panel{order:2}
+.line-gutter{position:relative}
+@media(max-width:980px) and (min-width:721px){
+  .nc-layout[data-aether-layout="split"]{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(540px,auto) minmax(480px,auto);gap:10px}
+  .nc-layout[data-aether-layout="split"]>.sim-panel{order:0}
+  .nc-layout[data-aether-layout="split"]>.editor-panel{order:2}
+  .nc-layout[data-aether-layout="split"]>.aether-nc-divider{display:none}
+}
