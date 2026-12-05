@@ -321,7 +321,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 if not plane_spec:
                     diagnostics.append(("aviso", f"G{line_motion} en {plane}: el simulador no interpreta arcos en este plano." ))
                 elif arc_has_radius_and_center:
-                    diagnostics.append(("aviso", f"G{line_motion}: no combines I/J/K del plano y R en el mismo bloque de arco." ))
+                    diagnostics.append(("aviso", f"G{line_motion}: no combines {'/'.join(sorted(center_letters))} y R en el mismo bloque de arco." ))
                 elif forbidden_letter in arc_words:
                     diagnostics.append(("aviso", f"G{line_motion} en {plane}: la palabra {forbidden_letter} no pertenece a este plano de arco; no se simula la curva." ))
                 else:
