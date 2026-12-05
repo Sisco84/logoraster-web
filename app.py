@@ -197,7 +197,7 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "version": "3.1.0", "engine": "LogoRaster V8.6.0", "modes": ["vcarve", "zdepth", "nc"]}
+    return {"ok": True, "version": "3.1.0", "engine": "LogoRaster V8.7.0", "modes": ["vcarve", "zdepth", "nc"]}
 
 
 @app.post("/api/vcarve/preview")
