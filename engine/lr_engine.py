@@ -41,7 +41,7 @@ from geometry_v5 import (build_distance_field, build_vbit_depth_map, build_vbit_
 from zdepth_v6 import (load_heightmap, zdepth_grid, shaded_relief, generate_zdepth_gcode,
                        compensate_toolpath_heightmap, simulate_tool_sweep, validate_gcode_file)
 
-VERSION = "8.6.0"
+VERSION = "8.7.0"
 FIRST_APPROACH_FEED = 300.0  # mm/min: aproximación inicial XY y descenso a Z Travel
 
 
@@ -887,14 +887,159 @@ def _emit_rows(em, active, frame, current_x=None):
             current_x = frame.col_x(cols[-1])
 
 
+def _zhang_suen_skeleton(mask):
+    """Adelgaza una máscara binaria hasta su eje medio de un píxel (Zhang-Suen)."""
+    image = np.asarray(mask, dtype=bool).copy()
+    if image.ndim != 2:
+        raise ValueError("El contorneado central necesita una máscara 2D.")
+    if not image.any():
+        return image
+    changed = True
+    while changed:
+        changed = False
+        for second_pass in (False, True):
+            p = np.pad(image, 1, mode="constant", constant_values=False)
+            p2 = p[:-2, 1:-1]
+            p3 = p[:-2, 2:]
+            p4 = p[1:-1, 2:]
+            p5 = p[2:, 2:]
+            p6 = p[2:, 1:-1]
+            p7 = p[2:, :-2]
+            p8 = p[1:-1, :-2]
+            p9 = p[:-2, :-2]
+            neighbours = (p2, p3, p4, p5, p6, p7, p8, p9)
+            count = sum(n.astype(np.uint8) for n in neighbours)
+            ring = (p2, p3, p4, p5, p6, p7, p8, p9, p2)
+            transitions = np.zeros(image.shape, dtype=np.uint8)
+            for before, after in zip(ring[:-1], ring[1:]):
+                transitions += (~before & after).astype(np.uint8)
+            common = image & (count >= 2) & (count <= 6) & (transitions == 1)
+            if second_pass:
+                removable = common & ~(p2 & p4 & p8) & ~(p2 & p6 & p8)
+            else:
+                removable = common & ~(p2 & p4 & p6) & ~(p4 & p6 & p8)
+            if removable.any():
+                image[removable] = False
+                changed = True
+    return image
+
+
+def _trace_centerline_paths(skeleton):
+    """Convierte el esqueleto 8-conexo en trazados ordenados, incluidos los bucles."""
+    points = [tuple(map(int, point)) for point in np.argwhere(np.asarray(skeleton, dtype=bool))]
+    if not points:
+        return []
+    # Evita agotar memoria al crear el grafo Python de una malla patológicamente densa.
+    if len(points) > 100_000:
+        raise ValueError(
+            "El esqueleto contiene más de 100.000 puntos. Aumenta el paso raster o reduce la resolución."
+        )
+    nodes = set(points)
+    adjacency = {}
+    for row, col in points:
+        neighbours = []
+        for dr in (-1, 0, 1):
+            for dc in (-1, 0, 1):
+                if dr == 0 and dc == 0:
+                    continue
+                candidate = (row + dr, col + dc)
+                if candidate in nodes:
+                    neighbours.append(candidate)
+        adjacency[(row, col)] = neighbours
+
+
+    visited_edges = set()
+    paths = []
+
+    def edge_key(a, b):
+        return (a, b) if a < b else (b, a)
+
+    def trace(start, neighbour):
+        path = [start]
+        previous, current = start, neighbour
+        visited_edges.add(edge_key(previous, current))
+        path.append(current)
+        while len(adjacency[current]) == 2:
+            candidates = [p for p in adjacency[current] if p != previous]
+            if not candidates:
+                break
+            nxt = candidates[0]
+            key = edge_key(current, nxt)
+            if key in visited_edges:
+                break
+            visited_edges.add(key)
+            previous, current = current, nxt
+            path.append(current)
+            if current == start:
+                break
+        return path
+
+    # Primero, ramificaciones y extremos: así se dividen explícitamente las uniones.
+    for point in points:
+        if len(adjacency[point]) == 2:
+            continue
+        for neighbour in adjacency[point]:
+            key = edge_key(point, neighbour)
+            if key not in visited_edges:
+                path = trace(point, neighbour)
+                if len(path) >= 2:
+                    paths.append(path)
+
+    # Segundo, componentes cerradas sin extremos.
+    for point in points:
+        for neighbour in adjacency[point]:
+            key = edge_key(point, neighbour)
+            if key not in visited_edges:
+                path = trace(point, neighbour)
+                if len(path) >= 2:
+                    paths.append(path)
+    return paths
+
+
+def _emit_centerline(g, paths, frame, depths, feed_cut, feed_plunge, z_travel):
+    """Emite trazados de eje medio con profundidad V-bit local y enlaces levantados."""
+    first_approach = True
+    chains = 0
+    for path in paths:
+        if len(path) < 2:
+            continue
+        points = [(int(r), int(c)) for r, c in path]
+        row, col = points[0]
+        x, y = frame.col_x(col), frame.row_y(row)
+        depth = float(depths[row, col])
+        if depth < 0.03:
+            continue
+
+        if not first_approach:
+            g.g0(z=z_travel)
+            g.g0(x=x, y=y)
+        else:
+            # La primera aproximación conserva el avance lento del generador V-Carve.
+            g.g1(FIRST_APPROACH_FEED, x=x, y=y)
+            g.feed = None
+            g.g1(FIRST_APPROACH_FEED, z=z_travel)
+            first_approach = False
+        g.g1(feed_plunge, z=-depth)
+        previous_depth = depth
+        chains += 1
+
+        for row, col in points[1:]:
+            x, y = frame.col_x(col), frame.row_y(row)
+            depth = float(depths[row, col])
+            if depth < 0.03:
+                continue
+            transition_depth = min(previous_depth, depth)
+            g.g1(feed_cut, x=x, y=y, z=-transition_depth)
+            if depth > transition_depth + 1e-9:
+                g.g1(feed_plunge, z=-depth)
+            previous_depth = depth
+    return chains
+
+
 def build_raster_program(mask, safe_depth, *, size_mm=None, step=None, depth_mm=None, adaptive=True,
                          feed_cut, feed_plunge, rapid, z_safe, z_travel, spindle,
                          frame=None, planner="islands"):
-    """Genera el programa V-Carve raster adaptativo. Lo usan el G-code y la estimación en vivo.
-
-    planner = "islands" (V8.6, por defecto) | "rows" (V8.4). Devuelve (Emitter, nº de pasadas con
-    herramienta abajo). ``size_mm``/``step`` se conservan por compatibilidad (marco centrado).
-    """
+    """Genera NC V-Carve raster, islas, filas o contorneado central (V8.7)."""
     ny, nx = mask.shape
     if frame is None:
         if size_mm is None or step is None:
@@ -912,15 +1057,28 @@ def build_raster_program(mask, safe_depth, *, size_mm=None, step=None, depth_mm=
     em = _RasterEmitter(g, frame, q, feed_cut, feed_plunge, z_travel)
     if planner == "rows":
         _emit_rows(em, active, frame)
+        chains = em.chains
     elif planner == "islands":
         _emit_islands(em, active, frame, (0.0, 0.0))
+        chains = em.chains
+    elif planner == "centerline":
+        skeleton = _zhang_suen_skeleton(active)
+        paths = _trace_centerline_paths(skeleton)
+        if not paths:
+            raise ValueError("No se ha podido obtener una línea central continua. Ajusta la imagen o el paso raster.")
+        centerline_count = sum(len(path) for path in paths)
+        if centerline_count > 100_000:
+            raise ValueError("El contorneado central supera 100.000 puntos. Aumenta el paso raster.")
+        chains = _emit_centerline(g, paths, frame, q, feed_cut, feed_plunge, z_travel)
+        if chains == 0:
+            raise ValueError("No hay trazados centrales con profundidad suficiente para mecanizar.")
     else:
         raise ValueError("Planificador desconocido: " + str(planner))
     g.g0(z=z_safe)
     g.raw("M5")
     g.raw("M30")
-    g.chains = em.chains
-    return g, em.chains
+    g.chains = chains
+    return g, chains
 
 
 def png_to_gcode(
@@ -1032,7 +1190,7 @@ def png_to_gcode(
         f"(Area: {frame.width:g}x{frame.height:g} mm, centro X{frame.center[0]:g} Y{frame.center[1]:g}, Z0 superficie)",
         f"(Origen: {ORIGIN_NAMES[(frame.fx, frame.fy)]} | X {frame.xmin:g} a {frame.xmax:g} | Y {frame.ymin:g} a {frame.ymax:g})",
         f"(Herramienta V {tool_angle:g} grados | punta {float(tool_tip_diameter):g} mm | diametro max {diameter_text} mm | longitud de corte {float(tool_cut_length):g} mm | profundidad solicitada {depth_mm:g} mm | profundidad maxima geometrica {effective_max_depth:.3f} mm)",
-        "(Operacion: ACABADO raster)",
+        (f"(Operacion: CONTORNEADO POR LINEA CENTRAL)" if planner == "centerline" else "(Operacion: ACABADO raster)"),
         ("(V-carve adaptativo: profundidad limitada por la distancia al borde del dibujo)" if adaptive_vcarve
          else f"(Profundidad fija con compensacion de radio nominal {compensation_radius:.3f} mm)"),
         "(Z adaptativa local, cuantizada hacia abajo a 0.05 mm para seguridad)",

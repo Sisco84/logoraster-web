@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#0a0f1b" />
   <title>LogoRaster Web 3.1 · Aether</title>
   <link rel="stylesheet" href="/assets/style.css?v=aether-audit-1" />
+  <link rel="stylesheet" href="/assets/ui-aether.css?v=aether-pro-full-1" />
   <link rel="stylesheet" href="/assets/cam-mobile-fixes.css" />
 </head>
 <body>
@@ -23,7 +24,7 @@
       <button class="nav-item active" data-mode="vcarve"><span class="nav-icon">◇</span><span>V-CARVE</span></button>
       <button class="nav-item" data-mode="zdepth"><span class="nav-icon">▦</span><span>Z-DEPTH</span></button>
       <button class="nav-item" data-mode="nc"><span class="nav-icon">&lt;/&gt;</span><span>NC STUDIO</span></button><button class="nav-item nav-aula" id="navAula" type="button"><span class="nav-icon">▤</span><span>AULA</span></button>
-      <div class="sidebar-bottom"><span class="tiny-muted">V8.6 ENGINE</span><span class="tiny-muted">LOCAL CAM</span></div>
+      <div class="sidebar-bottom"><span class="tiny-muted">V8.7 ENGINE</span><span class="tiny-muted">LOCAL CAM</span></div>
     </aside>
 
     <main class="main-area">
@@ -115,7 +116,7 @@
                 <label class="field"><span>G0 rápido</span><div class="input-unit"><input type="number" id="vRapid" value="5000" min="1"><em>mm/min</em></div></label>
                 <label class="field"><span>Husillo</span><div class="input-unit"><input type="number" id="vSpindle" value="10000" min="1" max="30000"><em>RPM</em></div></label>
               </div>
-              <label class="field select-field"><span>Estrategia de trayectorias</span><select id="vPlanner"><option value="islands" selected>Islas optimizadas · V8.6</option><option value="rows">Filas raster clásica · V8.4</option></select></label>
+              <label class="field select-field"><span>Estrategia de trayectorias</span><select id="vPlanner"><option value="islands" selected>Islas optimizadas · V8.6</option><option value="rows">Filas raster clásica · V8.4</option><option value="centerline">Contorneado por línea central · V8.7</option></select></label>
               <div class="panel-note">La compensación geométrica V-bit y el límite de profundidad del motor se aplican al generar.</div>
             </section>
           </aside>
@@ -349,5 +350,6 @@
   <script src="/assets/nc-library.js"></script>
   <script src="/assets/nc-tutorials.js"></script>
   <script src="/assets/app.js?v=aether-audit-1"></script>
+  <script src="/assets/ui-aether.js?v=aether-pro-full-1"></script>
 </body>
 </html>
