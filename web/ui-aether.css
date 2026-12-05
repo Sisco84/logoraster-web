@@ -487,3 +487,113 @@ body[data-theme="aula"] .aether-account-action{background:#f2f6fa!important;colo
 body[data-theme="aula"] .aether-theme-toggle{background:#fff!important;color:#344b60!important;border-color:#cbd7e2!important}
 body[data-theme="aula"] .nc-preflight-issue,body[data-theme="aula"] .nc-exercise-option,
 body[data-theme="aula"] .nc-exercise-feedback{background:#f7f9fc!important;color:#344b60!important;border-color:#d2dde7!important}
+
+
+/* Aula complete palette: all NC tutorials, exercises, preflight and tool cards. */
+body[data-theme="aula"] .nc-exercises-heading,
+body[data-theme="aula"] .nc-exercise-card,
+body[data-theme="aula"] .nc-exercise-option,
+body[data-theme="aula"] .nc-exercise-feedback,
+body[data-theme="aula"] .nc-preflight,
+body[data-theme="aula"] .nc-preflight-count,
+body[data-theme="aula"] .nc-preflight-issue,
+body[data-theme="aula"] .nc-tool-material-profile,
+body[data-theme="aula"] .nc-tutorials-heading,
+body[data-theme="aula"] .nc-tutorial-row,
+body[data-theme="aula"] .nc-tutorial-detail,
+body[data-theme="aula"] .nc-tutorial-concept,
+body[data-theme="aula"] .nc-tutorial-code,
+body[data-theme="aula"] .nc-tutorial-check{
+  background:#fff!important;color:#344b60!important;border-color:#d2dde7!important;box-shadow:none!important
+}
+body[data-theme="aula"] .nc-exercises-heading h3,
+body[data-theme="aula"] .nc-exercise-card h3,
+body[data-theme="aula"] .nc-exercise-options,
+body[data-theme="aula"] .nc-exercise-option,
+body[data-theme="aula"] .nc-exercise-feedback,
+body[data-theme="aula"] .nc-preflight-heading>div>b,
+body[data-theme="aula"] .nc-preflight-list-head>b,
+body[data-theme="aula"] .nc-preflight-count>b,
+body[data-theme="aula"] .nc-preflight-data b,
+body[data-theme="aula"] .nc-preflight-issue,
+body[data-theme="aula"] .nc-tutorials-heading h3,
+body[data-theme="aula"] .nc-tutorial-row-main b,
+body[data-theme="aula"] .nc-tutorial-detail>h3,
+body[data-theme="aula"] .nc-tutorial-section h4,
+body[data-theme="aula"] .nc-tutorial-code,
+body[data-theme="aula"] .nc-tutorial-check>b,
+body[data-theme="aula"] .nc-tutorial-check>p{
+  color:#344b60!important
+}
+body[data-theme="aula"] .nc-exercises-heading p,
+body[data-theme="aula"] .nc-exercise-card>p,
+body[data-theme="aula"] .nc-exercise-meta,
+body[data-theme="aula"] .nc-preflight-total,
+body[data-theme="aula"] .nc-preflight-list-head>span,
+body[data-theme="aula"] .nc-preflight-count>span,
+body[data-theme="aula"] .nc-preflight-data,
+body[data-theme="aula"] .nc-preflight-clear,
+body[data-theme="aula"] .nc-preflight-more,
+body[data-theme="aula"] .nc-tool-material-heading>span,
+body[data-theme="aula"] .nc-tutorials-heading p,
+body[data-theme="aula"] .nc-tutorials-progress small,
+body[data-theme="aula"] .nc-tutorial-row-index,
+body[data-theme="aula"] .nc-tutorial-row-state,
+body[data-theme="aula"] .nc-tutorial-row-main small,
+body[data-theme="aula"] .nc-tutorial-meta,
+body[data-theme="aula"] .nc-tutorial-objective,
+body[data-theme="aula"] .nc-tutorial-concept>span,
+body[data-theme="aula"] .nc-tutorial-steps,
+body[data-theme="aula"] .nc-tutorial-observe,
+body[data-theme="aula"] .nc-tutorial-code-heading span,
+body[data-theme="aula"] .nc-tutorial-check details,
+body[data-theme="aula"] .nc-tutorial-check details p{
+  color:#526a80!important
+}
+body[data-theme="aula"] .nc-preflight-count.count-danger{border-color:#d99a91!important}
+body[data-theme="aula"] .nc-preflight-count.count-danger>b,
+body[data-theme="aula"] .nc-preflight-issue.issue-danger>span:nth-child(2){color:#a63d33!important}
+body[data-theme="aula"] .nc-preflight-count.count-warning{border-color:#dfc28a!important}
+body[data-theme="aula"] .nc-preflight-count.count-warning>b,
+body[data-theme="aula"] .nc-preflight-issue.issue-warning>span:nth-child(2){color:#8b5a11!important}
+body[data-theme="aula"] .nc-preflight-caution,
+body[data-theme="aula"] .nc-tutorial-warning{
+  background:#fff8eb!important;color:#76501c!important;border-left-color:#c18b53!important
+}
+body[data-theme="aula"] .nc-exercise-option:has(input:checked),
+body[data-theme="aula"] .nc-tutorial-row:hover,
+body[data-theme="aula"] .nc-tutorial-row.selected{
+  background:#e9f5f4!important;border-color:#78aaa6!important;color:#145e60!important
+}
+body[data-theme="aula"] .nc-exercise-option input{accent-color:#087f85}
+body[data-theme="aula"] .nc-preflight-issue:hover{background:#edf5f8!important;border-color:#80aeba!important}
+body[data-theme="aula"] .nc-preflight-issue>b,
+body[data-theme="aula"] .nc-tutorial-concept>b,
+body[data-theme="aula"] .nc-tutorial-meta,
+body[data-theme="aula"] .nc-tutorial-row-main small,
+body[data-theme="aula"] .nc-tutorials-progress strong{color:#087f85!important}
+body[data-theme="aula"] .nc-tutorial-progress-track{background:#e2eaf0}
+body[data-theme="aula"] .nc-tutorial-code{background:#f4f7fa!important;color:#26394d!important}
+body[data-theme="aula"] .nc-tool-material-profile select,
+body[data-theme="aula"] #ncGridPreset,
+body[data-theme="aula"] .nc-inline-search input,
+body[data-theme="aula"] .nc-inline-search button{
+  background:#fff!important;color:#26394d!important;border-color:#cbd7e2!important
+}
+body[data-theme="aula"] .nc-inline-search{background:#f4f7fa!important;border-color:#d2dde7!important}
+body[data-theme="aula"] .nc-inline-search>span{color:#526a80!important}
+body[data-theme="aula"] .nc-inline-search button:hover{border-color:#087f85!important;color:#075d60!important}
+body[data-theme="aula"] .nc-library-profile-note{
+  background:#eef5f8!important;color:#526a80!important;border-left-color:#6a9da7!important
+}
+body[data-theme="aula"] .nc-support-pill{background:#f1f5f8!important;border-color:#d1dce5!important;color:#526a80!important}
+body[data-theme="aula"] .nc-support-pill.level-trajectory{background:#e5f4f0!important;border-color:#8bc4b2!important;color:#176b57!important}
+body[data-theme="aula"] .nc-support-pill.level-partial{background:#fff5df!important;border-color:#dfc58a!important;color:#805a17!important}
+body[data-theme="aula"] .nc-support-pill.level-recognised{background:#eef2f6!important;border-color:#cbd7e2!important;color:#526a80!important}
+body[data-theme="aula"] .nc-support-pill.level-warning{background:#fff0e8!important;border-color:#e4b99e!important;color:#9a542d!important}
+body[data-theme="aula"] .nc-support-pill.level-reference{background:#f0f2f6!important;border-color:#d1d8e2!important;color:#637286!important}
+body[data-theme="aula"] .v-toolpath-toggle{background:rgba(255,255,255,.94)!important;border-color:#cbd7e2!important;color:#31566a!important}
+body[data-theme="aula"] .v-toolpath-legend,
+body[data-theme="aula"] .v-toolpath-note,
+body[data-theme="aula"] .nc-grid-resolution-note{color:#526a80!important}
+body[data-theme="aula"] .stock-view-tools input[type="range"]{accent-color:#087f85}
