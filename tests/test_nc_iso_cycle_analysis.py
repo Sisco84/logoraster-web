@@ -8,11 +8,11 @@ from nc_analysis import analyze_nc_source
 
 def test_analysis_explains_supported_drilling_cycles_and_marks_cycle_blocks():
     source = (
-        "G21 G17 G90 G94\\n"
-        "G0 X0 Y0 Z5\\n"
-        "G81 Z-5 R2 F100\\n"
-        "X20 Y10\\n"
-        "G80\\n"
+        "G21 G17 G90 G94\n"
+        "G0 X0 Y0 Z5\n"
+        "G81 Z-5 R2 F100\n"
+        "X20 Y10\n"
+        "G80\n"
         "G1 X25 Y10 F300"
     )
     result = analyze_nc_source(source)
