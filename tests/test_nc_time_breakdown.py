@@ -16,5 +16,6 @@ def test_nc_time_breakdown_separates_cut_entry_rapid_and_dwell():
     assert result["cut_seconds"] == 3.0
     assert result["dwell_seconds"] == 2.0
     assert result["total_seconds"] == 12.2
+    assert isinstance(result["suggestions"], list) and result["suggestions"]
     assert result["rapid_moves"] == result["entry_moves"] == result["cut_moves"] == result["dwell_moves"] == 1
     assert "aceleraciones" in result["basis"]
