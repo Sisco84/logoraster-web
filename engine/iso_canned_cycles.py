@@ -13,6 +13,10 @@ import re
 
 
 _WORD_RE = re.compile(r"([A-Z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))", re.I)
+MAX_CYCLE_REPEATS = 1000
+MAX_CYCLE_PECKS = 5000
+MAX_EXPANDED_CYCLE_MOVES = 50000
+PECK_REENTRY_CLEARANCE_MM = 0.254  # Visual approximation, not a controller parameter.
 
 
 @dataclass
@@ -49,6 +53,7 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
     cycle: dict[str, float | int] | None = None
     suppressed_cycle: str | None = None
     expanded_counts = {73: 0, 81: 0, 82: 0, 83: 0}
+    expanded_move_count = 0
     dwell_count = 0
 
     def emit(line: str, source_line: int) -> None:
@@ -63,6 +68,7 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
         return f"{value:.6f}".rstrip("0").rstrip(".") or "0"
 
     def emit_abs_move(code: int, target: list[float], src: int, feed: float | None = None) -> None:
+        nonlocal expanded_move_count
         coords = " ".join(
             f"{axis}{number((target[idx] - offset[idx]) / unit_scale)}"
             for idx, axis in enumerate(("X", "Y", "Z"))
@@ -72,6 +78,7 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
             return
         fword = f" F{number(feed)}" if code == 1 and feed is not None else ""
         emit(f"G90 G{code} {coords}{fword}", src)
+        expanded_move_count += 1
         pos[:] = target
 
     for source_line, raw in enumerate(source_lines, 1):
@@ -242,6 +249,51 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
             cycle = None
             emit(f"; NC Studio: {suppressed_cycle} omitido por L no válido", source_line)
             continue
+        if repeats > MAX_CYCLE_REPEATS:
+            warnings.append(
+                f"Línea {source_line}: L{repeats} supera el límite de {MAX_CYCLE_REPEATS} repeticiones "
+                "por seguridad de rendimiento; el ciclo se omite."
+            )
+            suppressed_cycle = f"G{code}"
+            cycle = None
+            emit(f"; NC Studio: {suppressed_cycle} omitido por límite de repeticiones", source_line)
+            continue
+        if feed_word is not None and (not math.isfinite(feed_word) or feed_word <= 0):
+            warnings.append(f"Línea {source_line}: el avance F debe ser positivo y finito; el ciclo se omite.")
+            suppressed_cycle = f"G{code}"
+            cycle = None
+            emit(f"; NC Studio: {suppressed_cycle} omitido por avance no válido", source_line)
+            continue
+        if not math.isfinite(r_word) or not math.isfinite(z_word):
+            warnings.append(f"Línea {source_line}: R/Z deben ser valores finitos; el ciclo se omite.")
+            suppressed_cycle = f"G{code}"
+            cycle = None
+            emit(f"; NC Studio: {suppressed_cycle} omitido por R/Z no finitos", source_line)
+            continue
+        q_value = float(params.get("q", 0.0)) * unit_scale if code in (73, 83) else 0.0
+        pecks = max(1, math.ceil((r_plane - bottom) / q_value)) if code in (73, 83) and q_value > 0 else 1
+        if code in (73, 83) and (not math.isfinite(q_value) or q_value <= 0 or pecks > MAX_CYCLE_PECKS):
+            warnings.append(
+                f"Línea {source_line}: Q genera más de {MAX_CYCLE_PECKS} picoteos o no es finito; "
+                "el ciclo se omite para proteger el rendimiento."
+            )
+            suppressed_cycle = f"G{code}"
+            cycle = None
+            emit(f"; NC Studio: {suppressed_cycle} omitido por límite de picoteos", source_line)
+            continue
+        moves_per_hole = 4 if code in (81, 82) else (
+            2 * pecks + 4 if code == 73 else 3 * pecks + 2
+        )
+        estimated_expansion = repeats * moves_per_hole + 1
+        if expanded_move_count + estimated_expansion > MAX_EXPANDED_CYCLE_MOVES:
+            warnings.append(
+                f"Línea {source_line}: la expansión superaría el límite de "
+                f"{MAX_EXPANDED_CYCLE_MOVES} movimientos de ciclo; se omite para proteger el rendimiento."
+            )
+            suppressed_cycle = f"G{code}"
+            cycle = None
+            emit(f"; NC Studio: {suppressed_cycle} omitido por límite de movimientos", source_line)
+            continue
         xy_delta = {axis: axes_words.get(axis, 0.0) * unit_scale for axis in ("X", "Y")}
         clear_z = initial[2] if retract_mode == 98 else r_plane
         if retract_mode == 98 and initial[2] < r_plane - 1e-8:
@@ -271,10 +323,9 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
             emit_abs_move(0, target, source_line)
 
             if code in (73, 83):
-                q = float(params["q"]) * unit_scale
+                q = q_value
                 current_depth = r_plane
-                sign = -1.0
-                clearance = 0.254
+                clearance = PECK_REENTRY_CLEARANCE_MM
                 while current_depth > bottom + 1e-8:
                     next_depth = max(bottom, current_depth - q)
                     target = pos.copy(); target[2] = next_depth
