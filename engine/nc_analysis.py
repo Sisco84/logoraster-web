@@ -1,7 +1,7 @@
 """Didactic NC analysis: modal state, per-line explanations and diagnostics.
 
 This is not a universal CNC interpreter. It explains the documented LogoRaster
-3-axis milling subset, including sampled G17 XY arcs and the simulated G73/G81/
+3-axis milling subset, including sampled G17/G18/G19 circular and helical arcs and the simulated G73/G81/
 G82/G83 drilling cycles, and flags unsupported planes and controller-specific
 blocks explicitly.
 """
@@ -17,8 +17,8 @@ _COMMENT_PARENS_RE = re.compile(r"\([^)]*\)")
 G_DESCRIPTIONS = {
     0: "Movimiento rápido (G0): posicionamiento sin avance programado; no debe cortar material.",
     1: "Interpolación lineal (G1): movimiento controlado por el avance F activo.",
-    2: "Interpolación circular horaria (G2). La simulación de LogoRaster admite arcos XY G17 definidos con I/J o R.",
-    3: "Interpolación circular antihoraria (G3). La simulación de LogoRaster admite arcos XY G17 definidos con I/J o R.",
+    2: "Interpolación circular horaria (G2). La simulación de LogoRaster aproxima arcos circulares/helicoidales en G17/G18/G19 con los offsets I/J, I/K o J/K, o con R.",
+    3: "Interpolación circular antihoraria (G3). La simulación de LogoRaster aproxima arcos circulares/helicoidales en G17/G18/G19 con los offsets I/J, I/K o J/K, o con R.",
     17: "Selecciona el plano XY.", 18: "Selecciona el plano XZ.", 19: "Selecciona el plano YZ.",
     20: "Programa las dimensiones en pulgadas.", 21: "Programa las dimensiones en milímetros.",
     40: "Cancela la compensación de radio de herramienta.",
