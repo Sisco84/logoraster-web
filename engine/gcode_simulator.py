@@ -1,6 +1,6 @@
 """LogoRaster G-code visualisation and 2.5D stock-removal simulation.
 
-Supports modal 3-axis milling moves, G17 XY arcs, and a documented subset of
+Supports modal 3-axis milling moves, G17/G18/G19 circular and helical arcs, and a documented subset of
 ISO drilling cycles (G73/G81/G82/G83) expanded to explicit G0/G1 moves before
 the geometric parser. Arcs are sampled into short linear chords. Probing,
 macros, subprograms, controller offsets and other controller-specific cycles
