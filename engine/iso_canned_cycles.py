@@ -197,19 +197,22 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
             params["feed"] = feed_word
         if "r" not in params or "z" not in params:
             warnings.append(f"Línea {source_line}: G{int(params['code'])} sin R o Z; no se ha expandido.")
+            suppressed_cycle = f"G{int(params['code'])}"
             cycle = None
-            emit(raw, source_line)
+            emit(f"; NC Studio: {suppressed_cycle} omitido por parámetros incompletos", source_line)
             continue
         code = int(params["code"])
         if code in (73, 83) and ("q" not in params or float(params["q"]) <= 0):
             warnings.append(f"Línea {source_line}: G{code} necesita Q positivo; no se ha expandido.")
+            suppressed_cycle = f"G{code}"
             cycle = None
-            emit(raw, source_line)
+            emit(f"; NC Studio: {suppressed_cycle} omitido por Q no válido", source_line)
             continue
         if code == 82 and float(params.get("p", 0.0)) < 0:
             warnings.append(f"Línea {source_line}: G82 tiene un P negativo; no se ha expandido.")
+            suppressed_cycle = "G82"
             cycle = None
-            emit(raw, source_line)
+            emit("; NC Studio: G82 omitido por P no válido", source_line)
             continue
 
         r_word = float(params["r"])
@@ -226,16 +229,18 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
                 f"Línea {source_line}: G{code} usa R por debajo de Z en el sentido de taladrado "
                 "(se espera R >= Z); no se ha expandido."
             )
+            suppressed_cycle = f"G{code}"
             cycle = None
-            emit(raw, source_line)
+            emit(f"; NC Studio: {suppressed_cycle} omitido por orden Z/R no válido", source_line)
             continue
 
         l_values = [value for key, value in words if key == "L"]
         repeats = int(round(l_values[-1])) if l_values else 1
         if repeats < 1 or (l_values and abs(l_values[-1] - repeats) > 1e-7):
             warnings.append(f"Línea {source_line}: L debe ser un entero positivo; no se ha expandido.")
+            suppressed_cycle = f"G{code}"
             cycle = None
-            emit(raw, source_line)
+            emit(f"; NC Studio: {suppressed_cycle} omitido por L no válido", source_line)
             continue
         xy_delta = {axis: axes_words.get(axis, 0.0) * unit_scale for axis in ("X", "Y")}
         clear_z = initial[2] if retract_mode == 98 else r_plane
