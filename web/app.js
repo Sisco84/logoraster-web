@@ -558,7 +558,7 @@
           effective_max_depth:result.metrics.effective_max_depth,
         });
         if(state.vPreviewMode==='depth')setVPreviewMode('depth');
-      } else {$('zDownload').disabled=false;$('zOpenNC').disabled=false;$('zPreviewImage').src=`data:image/png;base64,${result.preview_png}`;}
+      } else {$('zDownload').disabled=false;$('zOpenNC').disabled=false;$('zPreviewImage').src=`data:image/png;base64,${result.preview_png}`;$('zCanvasInfo').textContent='Trayectoria calculada · NC disponible';}
       if(result.warnings?.length)toast(result.warnings[0]);
       else toast('G-code generado correctamente.');
       let parsedOutput=null;
