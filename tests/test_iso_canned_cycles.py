@@ -120,10 +120,10 @@ def test_cycle_expansion_does_not_replace_the_original_nc_source_lines():
 
 def test_cycle_can_start_at_current_xy_and_inherit_r_z_and_feed_on_next_block():
     source = (
-        "G21 G90 G17 G94\\n"
-        "G0 X10 Y10 Z5\\n"
-        "G81 Z-5 R2 F100\\n"
-        "X30 Y10\\n"
+        "G21 G90 G17 G94\n"
+        "G0 X10 Y10 Z5\n"
+        "G81 Z-5 R2 F100\n"
+        "X30 Y10\n"
         "G80"
     )
     program = parse_gcode_text(source)
@@ -137,9 +137,9 @@ def test_cycle_can_start_at_current_xy_and_inherit_r_z_and_feed_on_next_block():
 
 def test_g98_returns_to_initial_plane_even_when_initial_plane_is_below_r():
     source = (
-        "G21 G90 G17\\n"
-        "G0 X0 Y0 Z5\\n"
-        "G98 G81 X10 Y10 Z-5 R7 F100\\n"
+        "G21 G90 G17\n"
+        "G0 X0 Y0 Z5\n"
+        "G98 G81 X10 Y10 Z-5 R7 F100\n"
         "G80"
     )
     program = parse_gcode_text(source)
@@ -150,11 +150,11 @@ def test_g98_returns_to_initial_plane_even_when_initial_plane_is_below_r():
 
 def test_unsupported_tapping_cycle_is_not_faked_as_a_linear_move():
     source = (
-        "G21 G90 G17\\n"
-        "G0 X0 Y0 Z5\\n"
-        "G84 X10 Y10 Z-10 R2 F1.25\\n"
-        "X20 Y10\\n"
-        "G80\\n"
+        "G21 G90 G17\n"
+        "G0 X0 Y0 Z5\n"
+        "G84 X10 Y10 Z-10 R2 F1.25\n"
+        "X20 Y10\n"
+        "G80\n"
         "G0 X30 Y30"
     )
     program = parse_gcode_text(source)
@@ -167,11 +167,11 @@ def test_unsupported_tapping_cycle_is_not_faked_as_a_linear_move():
 
 def test_invalid_g83_parameters_are_suppressed_until_cycle_cancel():
     source = (
-        "G21 G90 G17\\n"
-        "G0 X0 Y0 Z5\\n"
-        "G83 X10 Y10 Z-10 R2 Q0 F100\\n"
-        "X20 Y10\\n"
-        "G80\\n"
+        "G21 G90 G17\n"
+        "G0 X0 Y0 Z5\n"
+        "G83 X10 Y10 Z-10 R2 Q0 F100\n"
+        "X20 Y10\n"
+        "G80\n"
         "G0 X30 Y30"
     )
     program = parse_gcode_text(source)
