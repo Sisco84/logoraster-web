@@ -17,8 +17,8 @@ _COMMENT_PARENS_RE = re.compile(r"\([^)]*\)")
 G_DESCRIPTIONS = {
     0: "Movimiento rápido (G0): posicionamiento sin avance programado; no debe cortar material.",
     1: "Interpolación lineal (G1): movimiento controlado por el avance F activo.",
-    2: "Interpolación circular horaria (G2). La simulación de LogoRaster aproxima arcos circulares/helicoidales en G17/G18/G19 con los offsets I/J, I/K o J/K, o con R.",
-    3: "Interpolación circular antihoraria (G3). La simulación de LogoRaster aproxima arcos circulares/helicoidales en G17/G18/G19 con los offsets I/J, I/K o J/K, o con R.",
+    2: "Interpolación circular horaria (G2). LogoRaster aproxima arcos G17/G18/G19 con I/J, I/K, J/K o R; admite P para vueltas múltiples con convención tipo LinuxCNC.",
+    3: "Interpolación circular antihoraria (G3). LogoRaster aproxima arcos G17/G18/G19 con I/J, I/K, J/K o R; admite P para vueltas múltiples con convención tipo LinuxCNC.",
     17: "Selecciona el plano XY.", 18: "Selecciona el plano XZ.", 19: "Selecciona el plano YZ.",
     20: "Programa las dimensiones en pulgadas.", 21: "Programa las dimensiones en milímetros.",
     40: "Cancela la compensación de radio de herramienta.",
@@ -287,6 +287,11 @@ def analyze_nc_source(source: str) -> NCAnalysis:
             # signed R. The inspector does not duplicate geometric validation,
             # so this is deliberately labelled as a candidate, not guaranteed.
             arc_words = {key for key, _value in words if key in {"I", "J", "K", "R"}}
+            p_values = [value for key, value in words if key == "P"]
+            p_turns = p_values[-1] if p_values else 1.0
+            p_invalid = (not math.isfinite(p_turns) or p_turns < 1 or
+                         abs(p_turns - round(p_turns)) > 1e-8 or p_turns > 32 or
+                         (p_turns > 1 and "R" in arc_words))
             plane_specs = {
                 "XY (G17)": ("XY", {"I", "J"}, "K"),
                 "XZ (G18)": ("XZ", {"I", "K"}, "J"),
@@ -303,7 +308,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 arc_has_center = False
                 arc_has_radius_and_center = False
                 used_center_letters = set()
-            if plane_spec and arc_has_center and not arc_has_radius_and_center and forbidden_letter not in arc_words:
+            if plane_spec and arc_has_center and not arc_has_radius_and_center and forbidden_letter not in arc_words and not p_invalid:
                 move_kind = f"G{line_motion} arco {plane_label} aproximado"
                 center_note = (
                     f"{'/'.join(sorted(used_center_letters))} se interpretan como "
@@ -311,9 +316,10 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                     if used_center_letters
                     else "El radio R define la curva; su signo puede seleccionar el arco menor o mayor."
                 )
+                turn_note = (f" P{int(round(p_turns))} solicita {int(round(p_turns))} vueltas totales con la convención tipo LinuxCNC; comprueba que el control físico use la misma semántica." if p_turns > 1 else "")
                 descriptions.append(
                     f"G{line_motion} en {plane}: el motor de trayectoria aproxima el arco {plane_label} "
-                    f"con segmentos lineales si la definición geométrica es válida. {center_note} "
+                    f"con segmentos lineales si la definición geométrica es válida. {center_note}{turn_note} "
                     "La distancia mostrada entre extremos es la cuerda, no la longitud real del arco."
                 )
             else:
@@ -324,6 +330,8 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                     diagnostics.append(("aviso", f"G{line_motion}: no combines {'/'.join(sorted(center_letters))} y R en el mismo bloque de arco." ))
                 elif forbidden_letter in arc_words:
                     diagnostics.append(("aviso", f"G{line_motion} en {plane}: la palabra {forbidden_letter} no pertenece a este plano de arco; no se simula la curva." ))
+                elif p_invalid:
+                    diagnostics.append(("aviso", "P en G2/G3 debe ser un entero de 1 a 32; P>1 requiere centro I/J/K y no admite R en este perfil."))
                 else:
                     expected_letters = "/".join(sorted(center_letters))
                     diagnostics.append(("aviso", f"G{line_motion} en {plane}: falta definir el centro con {expected_letters} o el radio R; el simulador conserva el punto final, pero no traza la curva." ))
