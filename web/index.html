@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0a0f1b" />
   <title>LogoRaster Web 3.1 · Aether</title>
   <link rel="stylesheet" href="/assets/style.css?v=aether-audit-1" />
-  <link rel="stylesheet" href="/assets/ui-aether.css?v=aether-pro-full-1" />
+  <link rel="stylesheet" href="/assets/ui-aether.css?v=nc-stock-time-1" />
   <link rel="stylesheet" href="/assets/cam-mobile-fixes.css" />
 </head>
 <body>
@@ -179,14 +179,19 @@
                 <button class="btn small secondary" id="trajectory3dReset" type="button">Restablecer</button>
               </div>
             </div>
+            <div class="nc-stock-size-quick" role="group" aria-label="Dimensiones del bloque para simulación 3D">
+              <strong>Bloque para simulación 3D</strong>
+              <label class="field"><span>X</span><div class="input-unit"><input id="ncStockX" type="number" min="0.1" step="0.1" placeholder="Automático"><em>mm</em></div></label>
+              <label class="field"><span>Y</span><div class="input-unit"><input id="ncStockY" type="number" min="0.1" step="0.1" placeholder="Automático"><em>mm</em></div></label>
+              <label class="field"><span>Z · Espesor</span><div class="input-unit"><input id="ncStockZ" type="number" min="0.1" step="0.1" placeholder="Automático"><em>mm</em></div></label>
+              <button class="btn small primary" id="stockBlockApply" type="button">Aplicar y recalcular 3D</button>
+              <small>Dimensiones solo para el bloque simulado; no modifican el G-code. En blanco se usan los metadatos NC cuando existen.</small>
+            </div>
             <details class="nc-config" id="ncConfig">
               <summary>Configuración de bloque bruto y herramienta · ajustes manuales para NC externos</summary>
               <div class="nc-config-grid">
-                <label class="field"><span>Bloque X</span><div class="input-unit"><input id="ncStockX" type="number" min="0.1" step="0.1"><em>mm</em></div></label>
-                <label class="field"><span>Bloque Y</span><div class="input-unit"><input id="ncStockY" type="number" min="0.1" step="0.1"><em>mm</em></div></label>
                 <label class="field"><span>Centro X</span><div class="input-unit"><input id="ncStockCX" type="number" step="0.1"><em>mm</em></div></label>
                 <label class="field"><span>Centro Y</span><div class="input-unit"><input id="ncStockCY" type="number" step="0.1"><em>mm</em></div></label>
-                <label class="field"><span>Espesor bruto Z</span><div class="input-unit"><input id="ncStockZ" type="number" min="0.1" step="0.1"><em>mm</em></div></label>
                  <label class="field"><span>Calidad de malla 3D</span><select id="ncGridPreset" aria-label="Calidad de malla 3D"><option value="1.2">Rápida · 1,2 mm</option><option value="0.8" selected>Equilibrada · 0,8 mm</option><option value="0.4">Detalle fino · 0,4 mm</option><option value="custom">Personalizada</option></select></label>
                  <label class="field"><span>Resolución 3D (paso de malla)</span><div class="input-unit"><input id="ncGridStep" type="number" value="0.8" min="0.08" step="0.05"><em>mm</em></div></label>
                  <p class="nc-grid-resolution-note" id="ncGridResolutionNote">Menor paso = más detalle y mayor consumo. La malla se limita a 150.000 celdas.</p>
@@ -204,7 +209,17 @@
             <div class="stock-stage" id="stockStage" hidden>
               <div class="stock-empty" id="stockEmpty"><div class="upload-symbol">▱</div><b>Material retirado 3D</b><span>La simulación física 2.5D se calcula bajo demanda.</span><button class="btn primary" id="stockCalcAgain">Calcular bloque bruto</button></div>
               <canvas id="stock3dCanvas" aria-label="Vista 3D navegable del bloque mecanizado" hidden></canvas>
-              <div class="stock-view-tools" id="stockViewTools" hidden><span>Izquierdo: orbitar · derecho/Mayús: desplazar · 2 dedos: paneo y zoom</span><label><input type="checkbox" id="stockShowTool" checked> Fresa V</label><button class="btn small secondary" id="stockCameraReset">Vista inicial</button></div>
+              <div class="stock-view-tools" id="stockViewTools" hidden>
+                <span class="stock-gesture-help">Ratón: arrastrar para orbitar · botón derecho/Mayús para paneo · rueda para zoom · táctil: 1 dedo orbita, 2 dedos panean y acercan</span>
+                <div class="stock-zoom-tools" aria-label="Controles de zoom del bloque 3D">
+                  <button class="trajectory-zoom-btn" id="stockZoomOut" type="button" aria-label="Alejar bloque 3D">−</button>
+                  <input id="stockZoomRange" type="range" min="50" max="300" step="5" value="100" aria-label="Nivel de zoom del bloque 3D">
+                  <span id="stockZoomLabel">100 %</span>
+                  <button class="trajectory-zoom-btn" id="stockZoomIn" type="button" aria-label="Acercar bloque 3D">+</button>
+                </div>
+                <label class="stock-tool-toggle"><input type="checkbox" id="stockShowTool" checked> Mostrar fresa</label>
+                <button class="btn small secondary" id="stockCameraReset" type="button">Vista inicial</button>
+              </div>
               <div class="stock-webgl-fallback" id="stockWebglFallback" hidden><img id="stockImage" alt="Vista estática del material retirado"/><span>WebGL no disponible: se muestra una imagen estática.</span></div>
               <div class="stock-stats" id="stockStats"></div>
             </div>
@@ -344,12 +359,12 @@
   <div class="toast" id="toast" role="status"></div>
   <div class="calc-overlay" id="calcOverlay" hidden role="status" aria-live="polite"><div class="calc-card panel"><div class="calc-spinner"></div><h2 id="calcTitle">Calculando trayectorias CNC…</h2><p id="calcMessage">Procesando imagen y geometría de herramienta. Puedes seguir viendo el progreso aquí.</p><div class="calc-progress"><span></span></div><small>El tiempo depende de la resolución, el detalle y la estrategia seleccionada.</small></div></div>
   <div class="modal-backdrop" id="modalBackdrop" hidden><div class="modal panel"><div class="panel-head"><div><span class="panel-kicker">LOGORASTER WEB</span><h2>LogoRaster Web 3.1 · Aether</h2></div><button class="icon-btn" id="closeModal">×</button></div><p>LogoRaster Web 3.1 ejecuta los cálculos CAM en el servidor y permite guardar proyectos en tu espacio de trabajo.</p><p class="muted">El simulador de material utiliza un modelo de campo de alturas. Comprueba siempre el programa y la configuración antes de mecanizar. No sustituye una comprobación de fijaciones, colisiones o seguridad en máquina.</p><button class="btn primary" id="modalOk">Entendido</button></div></div>
-  <script src="/assets/stock3d.js"></script>
+  <script src="/assets/stock3d.js?v=nc-stock-canvas-1"></script>
   <script src="/assets/account.js"></script>
   <script src="/assets/playback-core.js"></script>
   <script src="/assets/nc-library.js"></script>
   <script src="/assets/nc-tutorials.js"></script>
-  <script src="/assets/app.js?v=aether-audit-1"></script>
-  <script src="/assets/ui-aether.js?v=aether-pro-full-1"></script>
+  <script src="/assets/app.js?v=nc-stock-controls-1"></script>
+  <script src="/assets/ui-aether.js?v=nc-stock-time-1"></script>
 </body>
 </html>

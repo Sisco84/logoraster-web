@@ -4,9 +4,9 @@
 (() => {
   'use strict';
   const Stock3D = (() => {
-    let canvas = null, gl = null, program = null, meshes = null;
-    let width = 1, height = 1, dpr = 1, raf = 0;
-    let yaw = 0.78, pitch = 0.58, distance = 2.65;
+    let canvas = null, gl = null, ctx = null, program = null, meshes = null, renderer = 'none';
+    let width = 1, height = 1, dpr = 1, raf = 0, controlsBound = false, resizeObserver = null;
+    let yaw = 0.78, pitch = 0.58, distance = 2.05, baseDistance = 2.05;
     let target = [0, -0.05, 0], verticalScale = 4.0, modelScale = 1;
     let toolOffset = [0, 0, 0], showTool = true, pointers = new Map(), pinch = null;
     let uniforms = null;
@@ -177,8 +177,233 @@
       return multiply(matPerspective(Math.PI/4,width/Math.max(1,height),.01,80),matLookAt(eye,target,[0,1,0]));
     }
     function drawMesh(mesh,offset=[0,0,0],alpha=1){if(!mesh)return;gl.bindVertexArray(mesh.vao);gl.uniform3fv(uniforms.offset,offset);gl.uniform1f(uniforms.alpha,alpha);if(mesh.indexed)gl.drawElements(mesh.mode,mesh.count,gl.UNSIGNED_INT,0);else gl.drawArrays(mesh.mode,0,mesh.count);}
+    function sampleIndices(count, maxSamples=100) {
+      if (count <= 1) return [0];
+      const stride = Math.max(1, Math.ceil((count - 1) / (maxSamples - 1)));
+      const indices = [];
+      for (let i = 0; i < count - 1; i += stride) indices.push(i);
+      if (indices[indices.length - 1] !== count - 1) indices.push(count - 1);
+      return indices;
+    }
+    function buildSoftwareStock(data) {
+      const [ny,nx]=data.heightfield_shape, frame=data.heightfield_frame, stats=data.stats;
+      const raw=atob(data.heightfield), bytes=new Uint8Array(raw.length);
+      for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+      if(bytes.byteLength%4)throw new Error('El mapa de alturas no está alineado a float32.');
+      const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+      const hmap=new Float32Array(bytes.byteLength/4);
+      for(let i=0;i<hmap.length;i++)hmap[i]=view.getFloat32(i*4,true);
+      if(hmap.length!==nx*ny)throw new Error('La malla de alturas tiene dimensiones incoherentes.');
+
+      const maxDim=Math.max(frame.width,frame.height,stats.stock_thickness,1);
+      const verticalScale=4.5;
+      const cx=frame.x_min+frame.width/2,cy=frame.y_min+frame.height/2;
+      const xIndices=sampleIndices(nx,80),yIndices=sampleIndices(ny,80);
+      const grid=[];
+      let maxDepth=Math.max(.05,Math.abs(Number(stats.minimum_z)||.05));
+      const bottom=-Number(stats.stock_thickness||10)/maxDim*verticalScale;
+      for(let j=0;j<yIndices.length;j++){
+        const row=[];
+        const sourceY=yIndices[j];
+        for(let i=0;i<xIndices.length;i++){
+          const sourceX=xIndices[i],rawHeight=hmap[sourceY*nx+sourceX];
+          row.push({
+            x:(frame.x_min+sourceX*frame.step-cx)/maxDim,
+            y:rawHeight/maxDim*verticalScale,
+            z:(frame.y_min+sourceY*frame.step-cy)/maxDim,
+            depth:Math.max(0,-rawHeight)
+          });
+        }
+        grid.push(row);
+      }
+
+      const faces=[];
+      function addFace(a,b,c,kind='top',depth=0){
+        const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z;
+        const vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
+        let nxn=uy*vz-uz*vy,nyn=uz*vx-ux*vz,nzn=ux*vy-uy*vx;
+        const length=Math.hypot(nxn,nyn,nzn)||1;
+        nxn/=length;nyn/=length;nzn/=length;
+        faces.push({a,b,c,normal:[nxn,nyn,nzn],kind,depth});
+      }
+      for(let j=0;j<grid.length-1;j++){
+        for(let i=0;i<grid[j].length-1;i++){
+          const a=grid[j][i],b=grid[j][i+1],cc=grid[j+1][i],d=grid[j+1][i+1];
+          const depth=(a.depth+b.depth+cc.depth+d.depth)*.25;
+          addFace(a,cc,b,'top',depth);
+          addFace(b,cc,d,'top',depth);
+        }
+      }
+      const bottomPoint=p=>({x:p.x,y:bottom,z:p.z,depth:0});
+      const topLeft=grid[0],topRight=grid[grid.length-1];
+      for(let i=0;i<topLeft.length-1;i++){
+        const a=topLeft[i],b=topLeft[i+1],ab=bottomPoint(a),bb=bottomPoint(b);
+        addFace(a,ab,b,'side',0);addFace(b,ab,bb,'side',0);
+        const c0=topRight[i],d0=topRight[i+1],cb=bottomPoint(c0),db=bottomPoint(d0);
+        addFace(c0,d0,cb,'side',0);addFace(d0,db,cb,'side',0);
+      }
+      for(let j=0;j<grid.length-1;j++){
+        const a=grid[j][0],b=grid[j+1][0],ab=bottomPoint(a),bb=bottomPoint(b);
+        addFace(a,b,ab,'side',0);addFace(b,bb,ab,'side',0);
+        const c0=grid[j][grid[j].length-1],d0=grid[j+1][grid[j+1].length-1],cb=bottomPoint(c0),db=bottomPoint(d0);
+        addFace(c0,cb,d0,'side',0);addFace(d0,cb,db,'side',0);
+      }
+      const p00=bottomPoint(grid[0][0]);
+      const p10=bottomPoint(grid[0][grid[0].length-1]);
+      const p11=bottomPoint(grid[grid.length-1][grid[0].length-1]);
+      const p01=bottomPoint(grid[grid.length-1][0]);
+      addFace(p00,p01,p10,'bottom',0);addFace(p10,p01,p11,'bottom',0);
+
+      const tool=data.tool||{},kind=String(tool.type||'V-bit').toLowerCase();
+      const diameter=Math.max(.2,Number(tool.diameter)||3.175);
+      const angle=(Number(tool.angle)||120)*Math.PI/180;
+      const tip=Math.max(0,Number(tool.tip_diameter)||.2);
+      const cutLength=Math.max(.2,Number(tool.cut_length)||12);
+      const radius=diameter*.5/maxDim,tipRadius=tip*.5/maxDim;
+      const toolFaces=[],segments=32,toolHeight=cutLength/maxDim*verticalScale;
+      function toolPoint(r,y,a){return {x:Math.cos(a)*r,y,z:Math.sin(a)*r};}
+      function addToolFace(a,b,cc){
+        const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z,vx=cc.x-a.x,vy=cc.y-a.y,vz=cc.z-a.z;
+        let nxn=uy*vz-uz*vy,nyn=uz*vx-ux*vz,nzn=ux*vy-uy*vx;
+        const length=Math.hypot(nxn,nyn,nzn)||1;nxn/=length;nyn/=length;nzn/=length;
+        toolFaces.push({a,b,c:cc,normal:[nxn,nyn,nzn],kind:'tool',depth:0});
+      }
+      function cylinder(r,y0,y1){
+        for(let k=0;k<segments;k++){
+          const a0=k/segments*Math.PI*2,a1=(k+1)/segments*Math.PI*2;
+          const p0=toolPoint(r,y0,a0),p1=toolPoint(r,y0,a1),q0=toolPoint(r,y1,a0),q1=toolPoint(r,y1,a1);
+          addToolFace(p0,q0,q1);addToolFace(p0,q1,p1);
+        }
+      }
+      if(kind==='flat'||kind==='endmill'||kind==='plana'){
+        cylinder(radius,0,toolHeight);
+      }else if(kind==='ball'||kind==='ballnose'||kind==='esferica'||kind==='bola'){
+        const ballR=radius,rings=10;
+        for(let ring=0;ring<rings;ring++){
+          const p0=ring/rings*(Math.PI/2),p1=(ring+1)/rings*(Math.PI/2);
+          const r0=ballR*Math.sin(p0),r1=ballR*Math.sin(p1);
+          const y0=ballR*(1-Math.cos(p0)),y1=ballR*(1-Math.cos(p1));
+          for(let k=0;k<segments;k++){
+            const a0=k/segments*Math.PI*2,a1=(k+1)/segments*Math.PI*2;
+            const a=toolPoint(r0,y0,a0),b=toolPoint(r0,y0,a1),cc=toolPoint(r1,y1,a1),d=toolPoint(r1,y1,a0);
+            addToolFace(a,d,cc);addToolFace(a,cc,b);
+          }
+        }
+        if(toolHeight>radius)cylinder(radius,radius,toolHeight);
+      }else{
+        const coneMm=Math.max(.2,Math.min(cutLength,(diameter-tip)/(2*Math.tan(angle/2))));
+        const coneH=coneMm/maxDim*verticalScale;
+        for(let k=0;k<segments;k++){
+          const a0=k/segments*Math.PI*2,a1=(k+1)/segments*Math.PI*2;
+          const p0=toolPoint(tipRadius,0,a0),p1=toolPoint(tipRadius,0,a1);
+          const q0=toolPoint(radius,coneH,a0),q1=toolPoint(radius,coneH,a1);
+          addToolFace(p0,q0,q1);addToolFace(p0,q1,p1);
+        }
+        if(toolHeight>coneH)cylinder(radius,coneH,toolHeight);
+      }
+      return {faces,toolFaces,surfaceGrid:grid,frame,stats,cx,cy,maxDim,verticalScale,bottom,toolPosition:data.tool_position||null};
+    }
+    function normaliseVector(v){
+      const length=Math.hypot(v[0],v[1],v[2])||1;
+      return [v[0]/length,v[1]/length,v[2]/length];
+    }
+    function cross3(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+    function dot3(a,b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];}
+    function renderSoftware(){
+      if(!ctx||!meshes)return;
+      const rect=canvas.getBoundingClientRect();
+      const cssWidth=Math.max(1,rect.width),cssHeight=Math.max(1,rect.height);
+      const pixelRatio=Math.min(2,window.devicePixelRatio||1);
+      const w=Math.max(1,Math.round(cssWidth*pixelRatio)),h=Math.max(1,Math.round(cssHeight*pixelRatio));
+      if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+      width=cssWidth;height=cssHeight;dpr=pixelRatio;
+      ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
+      ctx.clearRect(0,0,cssWidth,cssHeight);
+      const background=ctx.createLinearGradient(0,0,cssWidth,cssHeight);
+      background.addColorStop(0,'#101d2d');background.addColorStop(1,'#07111d');
+      ctx.fillStyle=background;ctx.fillRect(0,0,cssWidth,cssHeight);
+
+      const cp=Math.cos(pitch);
+      const eye=[target[0]+distance*cp*Math.sin(yaw),target[1]+distance*Math.sin(pitch),target[2]+distance*cp*Math.cos(yaw)];
+      const forward=normaliseVector([target[0]-eye[0],target[1]-eye[1],target[2]-eye[2]]);
+      const right=normaliseVector(cross3(forward,[0,1,0]));
+      const up=normaliseVector(cross3(right,forward));
+      const focal=Math.min(cssWidth,cssHeight)*1.25;
+      function project(point){
+        const relative=[point.x-eye[0],point.y-eye[1],point.z-eye[2]];
+        const cameraX=dot3(relative,right),cameraY=dot3(relative,up),depth=dot3(relative,forward);
+        const safeDepth=Math.max(.22,depth),scale=focal/safeDepth;
+        return {x:cssWidth*.5+cameraX*scale,y:cssHeight*.53-cameraY*scale,depth};
+      }
+      const light=normaliseVector([-.45,.82,.38]);
+      const projected=meshes.faces.map(face=>{
+        const a=project(face.a),b=project(face.b),cc=project(face.c);
+        return {face,a,b,c:cc,depth:(a.depth+b.depth+cc.depth)/3};
+      });
+      projected.sort((a,b)=>b.depth-a.depth);
+      for(const item of projected){
+        const f=item.face,n=f.normal;
+        const diffuse=Math.max(0,dot3(n,light));
+        const shade=.42+.58*diffuse;
+        let base;
+        if(f.kind==='side')base=[116,78,53];
+        else if(f.kind==='bottom')base=[65,49,39];
+        else{
+          const ratio=clamp(f.depth/Math.max(.05,Math.abs(Number(meshes.stats.minimum_z)||.05)),0,1);
+          base=[204-72*ratio,166-70*ratio,121-56*ratio];
+        }
+        const color=base.map(v=>Math.round(clamp(v*shade,0,255)));
+        ctx.fillStyle='rgb('+color.join(',')+')';
+        ctx.beginPath();ctx.moveTo(item.a.x,item.a.y);ctx.lineTo(item.b.x,item.b.y);ctx.lineTo(item.c.x,item.c.y);ctx.closePath();ctx.fill();
+        if(f.kind!=='top'||Math.abs(item.a.x-item.b.x)+Math.abs(item.b.y-item.c.y)>20){
+          ctx.strokeStyle=f.kind==='top'?'rgba(75,58,43,.07)':'rgba(34,24,18,.28)';
+          ctx.lineWidth=f.kind==='top'?.35:.7;ctx.stroke();
+        }
+      }
+
+      // Surface grid follows the machined topography, like the WebGL stock mesh.
+      if(meshes.surfaceGrid&&meshes.surfaceGrid.length){
+        ctx.strokeStyle='rgba(62,48,35,.30)';ctx.lineWidth=.55;ctx.beginPath();
+        const grid=meshes.surfaceGrid,rowStride=Math.max(1,Math.floor(grid.length/28));
+        const colStride=Math.max(1,Math.floor((grid[0]?.length||1)/28));
+        for(let j=0;j<grid.length;j+=rowStride){
+          let started=false;
+          for(let i=0;i<grid[j].length;i++){
+            const p=project(grid[j][i]);
+            if(!started){ctx.moveTo(p.x,p.y);started=true;}else ctx.lineTo(p.x,p.y);
+          }
+        }
+        for(let i=0;i<(grid[0]?.length||0);i+=colStride){
+          let started=false;
+          for(let j=0;j<grid.length;j++){
+            const p=project(grid[j][i]);
+            if(!started){ctx.moveTo(p.x,p.y);started=true;}else ctx.lineTo(p.x,p.y);
+          }
+        }
+        ctx.stroke();
+      }
+
+      if(showTool&&meshes.toolFaces&&meshes.toolFaces.length){
+        const ox=toolOffset[0],oy=toolOffset[1],oz=toolOffset[2];
+        const toolProjected=meshes.toolFaces.map(face=>{
+          const move=p=>({x:p.x+ox,y:p.y+oy,z:p.z+oz});
+          const a=project(move(face.a)),b=project(move(face.b)),cc=project(move(face.c));
+          return {face,a,b,c:cc,depth:(a.depth+b.depth+cc.depth)/3};
+        });
+        toolProjected.sort((a,b)=>b.depth-a.depth);
+        for(const item of toolProjected){
+          const n=item.face.normal,diffuse=Math.max(0,dot3(n,light)),shade=.48+.52*diffuse;
+          const base=[155,190,211],color=base.map(v=>Math.round(v*shade));
+          ctx.fillStyle='rgb('+color.join(',')+')';
+          ctx.beginPath();ctx.moveTo(item.a.x,item.a.y);ctx.lineTo(item.b.x,item.b.y);ctx.lineTo(item.c.x,item.c.y);ctx.closePath();ctx.fill();
+        }
+      }
+    }
     function render(){
-      raf=0;if(!gl||!meshes)return;const rect=canvas.getBoundingClientRect();const nd=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(rect.width*nd)),h=Math.max(1,Math.round(rect.height*nd));
+      raf=0;if(!meshes)return;
+      if(renderer==='canvas'){renderSoftware();return;}
+      if(!gl)return;
+      const rect=canvas.getBoundingClientRect();const nd=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(rect.width*nd)),h=Math.max(1,Math.round(rect.height*nd));
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;width=w;height=h;gl.viewport(0,0,w,h);}else{width=w;height=h;}
       gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);gl.clearColor(.025,.055,.085,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.useProgram(program);gl.uniformMatrix4fv(uniforms.vp,false,cameraMatrix());gl.uniform3fv(uniforms.offset,[0,0,0]);
@@ -189,17 +414,20 @@
     function requestDraw(){if(!raf)raf=requestAnimationFrame(render);}
     function updateTool(position){if(!meshes||!position)return;const f=meshes.frame,d=meshes.maxDim,depth=Math.max(0,(meshes.depthSign||-1)*Number(position[2]||0));toolOffset=[(Number(position[0])-meshes.cx)/d,-depth/d*meshes.verticalScale,(Number(position[1])-meshes.cy)/d];requestDraw();}
     function supported(){
-      if(gl)return true;
+      if(renderer==='webgl'||renderer==='canvas')return true;
       if(!canvas)canvas=document.getElementById('stock3dCanvas');
       if(!canvas)return false;
-      try{gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});}catch(e){gl=null;}
-      return !!gl;
+      if(!gl){
+        try{gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});}catch(e){gl=null;}
+      }
+      if(gl)return true;
+      try{ctx=canvas.getContext('2d',{alpha:false});}catch(e){ctx=null;}
+      if(ctx)renderer='canvas';
+      return !!ctx;
     }
-    function init(targetCanvas){
-      canvas=targetCanvas;if(!gl) supported();
-      if(!gl)return false;
-      try{program=makeProgram();gl.useProgram(program);uniforms={vp:gl.getUniformLocation(program,'uViewProjection'),offset:gl.getUniformLocation(program,'uOffset'),alpha:gl.getUniformLocation(program,'uAlpha')};}
-      catch(e){gl=null;return false;}
+    function bindCameraControls(){
+      if(controlsBound||!canvas)return;
+      controlsBound=true;
       canvas.addEventListener('contextmenu',e=>e.preventDefault());
       const pointerDistance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
       const pointerMidpoint=(a,b)=>({x:(a.x+b.x)*.5,y:(a.y+b.y)*.5});
@@ -209,7 +437,8 @@
       };
       canvas.addEventListener('pointerdown',e=>{
         if(pointers.size>=2)return;
-        e.preventDefault();canvas.setPointerCapture(e.pointerId);
+        e.preventDefault();
+        try{canvas.setPointerCapture(e.pointerId);}catch(_){}
         const mode=e.pointerType==='mouse'&&(e.button===1||e.button===2||e.shiftKey)?'pan':'orbit';
         pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,mode});
         if(pointers.size===2){
@@ -236,10 +465,50 @@
       canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);canvas.addEventListener('lostpointercapture',end);
       canvas.addEventListener('wheel',e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.0012),.75,12);requestDraw();},{passive:false});
       canvas.addEventListener('dblclick',resetCamera);
-      if(typeof ResizeObserver!=='undefined')new ResizeObserver(requestDraw).observe(canvas);
+      if(typeof ResizeObserver!=='undefined')resizeObserver=new ResizeObserver(requestDraw);
+      if(resizeObserver)resizeObserver.observe(canvas);
+    }
+    function init(targetCanvas){
+      canvas=targetCanvas||canvas||document.getElementById('stock3dCanvas');
+      if(!canvas)return false;
+      if(!gl&&!ctx)supported();
+      if(gl&&!program){
+        try{
+          program=makeProgram();gl.useProgram(program);
+          uniforms={vp:gl.getUniformLocation(program,'uViewProjection'),offset:gl.getUniformLocation(program,'uOffset'),alpha:gl.getUniformLocation(program,'uAlpha')};
+          renderer='webgl';
+        }catch(e){
+          console.error('Stock3D WebGL; se probará Canvas 2D:',e);
+          gl=null;program=null;uniforms=null;
+          try{ctx=canvas.getContext('2d',{alpha:false});}catch(_){ctx=null;}
+          renderer=ctx?'canvas':'none';
+        }
+      }
+      if(!gl&&!ctx){
+        try{ctx=canvas.getContext('2d',{alpha:false});}catch(e){ctx=null;}
+        renderer=ctx?'canvas':'none';
+      }
+      if(renderer==='none')return false;
+      bindCameraControls();
+      if(renderer==='webgl')gl.useProgram(program);
       return true;
     }
-    function resetCamera(){yaw=.78;pitch=.58;distance=2.65;if(meshes)target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];requestDraw();}
+    function resetCamera(){
+      yaw=.78;pitch=.58;distance=baseDistance;
+      if(meshes)target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];
+      requestDraw();
+    }
+    function zoomBy(factor){
+      distance=clamp(distance*Number(factor||1),.75,12);requestDraw();
+      return getZoomPercent();
+    }
+    function setZoomPercent(percent){
+      const value=clamp(Number(percent)||100,50,300);
+      distance=clamp(baseDistance*100/value,.75,12);requestDraw();
+      return getZoomPercent();
+    }
+    function getZoomPercent(){return Math.round(baseDistance/distance*100);}
+    function rendererName(){return renderer==='webgl'?'WebGL2':renderer==='canvas'?'Canvas 2D interactivo':'No disponible';}
     function setViewPreset(preset){
       if(preset==='top'){yaw=0;pitch=1.46;}
       else if(preset==='front'){yaw=0;pitch=0.08;}
@@ -248,14 +517,19 @@
       requestDraw();
     }
     function load(data){
-      if(!canvas)canvas=document.getElementById('stock3dCanvas');if(!gl&&!init(canvas))return false;
-      try{meshes=buildStock(data);target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];yaw=.78;pitch=.58;distance=2.65;
+      if(!canvas)canvas=document.getElementById('stock3dCanvas');
+      // supported() may already have selected Canvas 2D; init still needs to bind pointer controls.
+      if(!controlsBound&&!init(canvas))return false;
+      try{
+        meshes=renderer==='webgl'?buildStock(data):buildSoftwareStock(data);
+        target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];
+        yaw=.78;pitch=.58;baseDistance=2.05;distance=baseDistance;
         const meta=data.tool_position||[0,0,0];updateTool(meta);requestDraw();return true;
       }catch(e){console.error('Stock3D:',e);meshes=null;return false;}
     }
     function resize(){requestDraw();}
     function setShowTool(value){showTool=!!value;requestDraw();}
-    return {init,load,resize,resetCamera,setViewPreset,setShowTool,updateTool,supported};
+    return {init,load,resize,resetCamera,setViewPreset,setShowTool,updateTool,supported,zoomBy,setZoomPercent,getZoomPercent,rendererName};
   })();
   window.Stock3D=Stock3D;
 })();

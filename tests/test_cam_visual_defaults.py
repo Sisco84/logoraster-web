@@ -142,4 +142,7 @@ def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
     assert 'href="/assets/style.css?v=aether-audit-1"' in html
-    assert '<script src="/assets/app.js?v=aether-audit-1"></script>' in html
+    assert '<script src="/assets/app.js?v=nc-stock-controls-1"></script>' in html
+    assert '<script src="/assets/stock3d.js?v=nc-stock-canvas-1"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=nc-stock-time-1"></script>' in html
+    assert 'href="/assets/ui-aether.css?v=nc-stock-time-1"' in html

@@ -12,9 +12,9 @@ Esta iteración completa la siguiente capa del informe de auditoría de Claude y
 - Divisor accesible por ratón, táctil y teclado para cambiar la proporción del editor y simulador en escritorio.
 - Modo Enfoque y adaptación vertical en móvil/tablet: simulación primero, editor a demanda.
 - Agrupación de acciones por Archivo, Análisis, Aprender y Simulación sin sustituir sus controles ni escuchadores existentes.
-- Transporte móvil con Reproducir/Pausar, avance de bloque y selector de velocidad deslizante conectado al control de velocidad NC.
-- Lectura dinámica XYZ/F/S, tiempo de reproducción y marcas de rápidos/cortes en la línea de tiempo.
-- Cámara con cubo XYZ clicable (planos XY/XZ/YZ) y vistas Planta, Frente, Lateral, Isométrica y Restablecer para trayectorias y bloque 3D.
+- Transporte con botones uniformes Reproducir, Anterior, Siguiente y Reiniciar; en móvil añade Reproducir/Pausar, avance de bloque y selector de velocidad conectado al control NC.
+- Lectura dinámica XYZ/F/S, tiempo transcurrido, restante y total estimado en la cabecera de simulación, además de marcas de rápidos/cortes en la línea de tiempo. El tiempo total se mantiene visible también en la vista de material retirado.
+- Cámara de material 3D con órbita, paneo y zoom mediante ratón o táctil; alternativa Canvas 2D interactiva cuando WebGL2 no está disponible. Los tamaños X/Y/Z del bloque se editan desde la vista de material retirado.
 - Inspector extendido con Estadísticas, Tiempos y preflight unificado: interpreta el resultado del parser, las alertas del análisis CNC, los metadatos de herramienta y las cotas reales de corte. El contador de avisos abre el panel de diagnósticos mediante ratón o teclado.
 - Marcas en el margen del editor para rápidos, cortes y entradas Z; resaltados independientes para caret, rango de selección y bloque ejecutado, además del seguimiento sincronizado.
 
@@ -51,3 +51,12 @@ Esta iteración completa la siguiente capa del informe de auditoría de Claude y
 ## Verificación
 
 La suite CI incluye compilación Python, regresiones previas, pruebas de esqueletización/centroline, cálculo temporal, contrato de IDs y comprobaciones estáticas del nuevo shell adaptativo; también se comprueba la sintaxis de `web/ui-aether.js`. Las pruebas de navegador automatizadas de Playwright del informe original no sustituyen una comprobación visual en equipos físicos.
+
+
+## Ajustes NC Studio · bloque 3D y transporte
+
+- Los cuatro botones del transporte tienen dimensiones iguales.
+- El cubo y los botones redundantes de vistas Planta/Frente/Lateral/Isométrica se han retirado del visor sincronizado; el tiempo estimado total, transcurrido y restante ocupa esa zona.
+- Los campos X/Y/Z del bloque simulado quedan visibles junto a las vistas. Son parámetros de la representación del material, no modifican el programa G-code.
+- El visor de material retirado conserva órbita (arrastre izquierdo), paneo (botón derecho/Mayús), zoom (rueda y controles en pantalla), y gesto de dos dedos en táctil.
+- Si WebGL2 no está disponible, se genera un modelo 3D simplificado en Canvas 2D con los mismos gestos de cámara; solo se usa el PNG estático si no se puede inicializar ninguno de los dos renderizadores.

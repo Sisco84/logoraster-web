@@ -404,20 +404,64 @@
   function addPlaybackReadout() {
     const panel = document.querySelector('#mode-nc .sim-panel');
     const toolbar = panel && panel.querySelector('.sim-toolbar');
-    if (!panel || !toolbar) return;
+    const controls = $('trajectoryViewControls');
+    if (!panel || !toolbar || !controls) return;
+
     const readout = node('div','aether-sim-readout');
-    readout.innerHTML = '<span class="aether-sim-coords">X — · Y — · Z —</span><span class="aether-sim-modal">F — · S —</span><span class="aether-sim-time">00 s / 00 s</span>';
+    readout.innerHTML = '<span class="aether-sim-coords">X — · Y — · Z —</span><span class="aether-sim-modal">F — · S —</span>';
     toolbar.appendChild(readout);
 
-    const timeLabel = readout.querySelector('.aether-sim-time');
+    const timePanel = node('section','aether-time-estimate-panel');
+    timePanel.setAttribute('aria-label','Tiempo estimado de ejecución del programa NC');
+    timePanel.setAttribute('aria-live','polite');
+    timePanel.innerHTML = '<div class="aether-time-estimate-main"><span>TIEMPO TOTAL ESTIMADO</span><strong class="aether-time-estimate-total">—</strong></div><div class="aether-time-estimate-detail"><span>Transcurrido <b class="aether-time-estimate-elapsed">—</b></span><span>Restante <b class="aether-time-estimate-remaining">—</b></span></div><div class="aether-time-estimate-track"><i></i></div>';
+    controls.appendChild(timePanel);
+
     const coordsLabel = readout.querySelector('.aether-sim-coords');
     const modalLabel = readout.querySelector('.aether-sim-modal');
+    const totalLabel = timePanel.querySelector('.aether-time-estimate-total');
+    const elapsedLabel = timePanel.querySelector('.aether-time-estimate-elapsed');
+    const remainingLabel = timePanel.querySelector('.aether-time-estimate-remaining');
+    const progressBar = timePanel.querySelector('.aether-time-estimate-track i');
+    let cachedMoves = null, cachedDurations = [], cachedPlaybackDurations = [], cachedTotal = 0;
+
+    function estimateProgramMoveSeconds(move) {
+      const code = Number(move && move.code);
+      if (code === 4) return Math.max(0, Number(move.dwell_seconds) || 0);
+      const start = move && Array.isArray(move.start) ? move.start : [0,0,0];
+      const end = move && Array.isArray(move.end) ? move.end : start;
+      const dx = Number(end[0] || 0) - Number(start[0] || 0);
+      const dy = Number(end[1] || 0) - Number(start[1] || 0);
+      const dz = Number(end[2] || 0) - Number(start[2] || 0);
+      if (code === 0) return Math.max(Math.abs(dx),Math.abs(dy),Math.abs(dz)) / 5000 * 60;
+      const xy = Math.hypot(dx,dy);
+      const distance = Math.hypot(dx,dy,dz);
+      let feed = Number(move.feed) || 0;
+      if (!(feed > 0)) feed = Math.abs(dz) > 1e-9 && xy <= .03 ? 800 : 3000;
+      return distance / Math.max(feed,1) * 60;
+    }
+    function durationData(moves, Playback) {
+      if (moves !== cachedMoves) {
+        cachedMoves = moves;
+        cachedDurations = [];
+        cachedPlaybackDurations = [];
+        cachedTotal = 0;
+        const opts = { rapidFeed: 5000, defaultFeed: 3000 };
+        moves.forEach(move => {
+          const duration = estimateProgramMoveSeconds(move);
+          cachedDurations.push(duration);
+          cachedPlaybackDurations.push(Playback ? Playback.moveDuration(move,opts) : duration);
+          cachedTotal += duration;
+        });
+      }
+      return { durations: cachedDurations, playbackDurations: cachedPlaybackDurations, total: cachedTotal };
+    }
     function update() {
       const snapshot = app() && app().getSimulationSnapshot ? app().getSimulationSnapshot() : null;
       if (!snapshot) return;
       const moves = snapshot.moves || [];
-      const current = Math.max(0, Math.min(moves.length - 1, snapshot.currentMove || 0));
-      const move = moves[current];
+      const current = moves.length ? Math.max(0, Math.min(moves.length - 1, snapshot.currentMove || 0)) : -1;
+      const move = current >= 0 ? moves[current] : null;
       if (move && move.end) coordsLabel.textContent = 'X ' + Number(move.end[0]).toFixed(3) + ' · Y ' + Number(move.end[1]).toFixed(3) + ' · Z ' + Number(move.end[2]).toFixed(3);
       let f = '—', s = '—';
       const code = $('ncCode') ? $('ncCode').value : '';
@@ -429,21 +473,28 @@
       if (fMatches.length) f = fMatches[fMatches.length - 1][1];
       if (sMatches.length) s = sMatches[sMatches.length - 1][1];
       modalLabel.textContent = 'F ' + f + ' · S ' + s;
+
       const Playback = window.LogoRasterPlayback;
-      let total = 0, elapsed = 0;
-      if (Playback) {
-        const opts = { rapidFeed: 5000, defaultFeed: 3000 };
-        moves.forEach((m, index) => {
-          const duration = Playback.moveDuration(m, opts);
-          total += duration;
-          if (index < current) elapsed += duration;
-          else if (index === current && snapshot) {
-            elapsed += Math.min(duration, Math.max(0, Number(snapshot.moveElapsed) || 0));
-          }
-        });
+      const timing = durationData(moves, Playback);
+      let elapsed = 0;
+      for (let index = 0; index < current; index++) elapsed += timing.durations[index] || 0;
+      if (current >= 0) {
+        const expectedDuration = timing.durations[current] || 0;
+        const playbackDuration = timing.playbackDurations[current] || expectedDuration;
+        const fraction = playbackDuration > 0
+          ? Math.max(0,Math.min(1,(Number(snapshot.moveElapsed)||0)/playbackDuration))
+          : 1;
+        elapsed += expectedDuration * fraction;
       }
-      timeLabel.textContent = formatTime(elapsed) + ' / ' + formatTime(total);
-      updateTimelineMarkers(moves,current);
+      elapsed = Math.min(timing.total, elapsed);
+      const remaining = Math.max(0, timing.total - elapsed);
+      const hasMoves = moves.length > 0;
+      totalLabel.textContent = hasMoves ? formatTime(timing.total) : '—';
+      elapsedLabel.textContent = hasMoves ? formatTime(elapsed) : '—';
+      remainingLabel.textContent = hasMoves ? formatTime(remaining) : '—';
+      progressBar.style.width = (timing.total > 0 ? elapsed / timing.total * 100 : 0) + '%';
+      timePanel.classList.toggle('has-program',hasMoves);
+      updateTimelineMarkers(moves,Math.max(0,current));
     }
     const observer = new MutationObserver(update);
     ['ncPosition','nc3dPosition','ncLineLabel','ncBlockLabel','ncParseState'].forEach(id => {
@@ -455,10 +506,13 @@
     update();
     window.addEventListener('resize',update);
   }
+    let timelineMarkerMoves = null;
   function updateTimelineMarkers(moves,current) {
     const row = document.querySelector('#mode-nc .timeline-row');
     if (!row) return;
     const marks = row.querySelector('.aether-timeline-markers') || node('div','aether-timeline-markers');
+    if (timelineMarkerMoves === moves && marks.parentElement) return;
+    timelineMarkerMoves = moves;
     marks.setAttribute('aria-hidden','true');
     marks.replaceChildren();
     const max = Math.max(1,moves.length - 1);
@@ -651,33 +705,6 @@
     if (totalEl) totalEl.textContent = 'Total estimado: ' + (data.total_text || '—');
   }
 
-  function setCameraPreset(preset) {
-    const chosen = preset === 'reset' ? 'iso' : preset;
-    window.dispatchEvent(new CustomEvent('logoraster:trajectory-view',{detail:{preset:chosen}}));
-    if (window.Stock3D) window.Stock3D.setViewPreset(chosen);
-  }
-  function addCameraPresets() {
-    const controls = $('trajectoryViewControls');
-    if (!controls) return;
-    const bar = node('div','aether-camera-presets');
-    bar.setAttribute('role','group');
-    bar.setAttribute('aria-label','Orientación de cámara 3D');
-    const cube = node('div','aether-view-cube');
-    cube.setAttribute('role','group');
-    cube.setAttribute('aria-label','Cubo de orientación XYZ');
-    [['top','XY','Planta'],['front','XZ','Frente'],['side','YZ','Lateral']].forEach(([preset,label,title]) => {
-      const face = button('aether-cube-face aether-cube-'+preset,label,() => setCameraPreset(preset));
-      face.title = 'Vista '+title;
-      face.setAttribute('aria-label','Vista '+title+' · plano '+label);
-      cube.appendChild(face);
-    });
-    bar.appendChild(cube);
-    [['top','Planta'],['front','Frente'],['side','Lateral'],['iso','Isométrica'],['reset','Restablecer']].forEach(([preset,label]) => {
-      bar.appendChild(button('aether-view-preset',label,() => setCameraPreset(preset)));
-    });
-    controls.appendChild(bar);
-  }
-
   function addToolProfileDiagram() {
     const form = document.querySelector('.nc-tool-form');
     if (!form) return;
@@ -848,7 +875,6 @@
     addCamBreakdowns();
     addInspectorExtensions();
     addPlaybackReadout();
-    addCameraPresets();
     addToolProfileDiagram();
     addTutorialDiagrams();
     const lessonObserver = $('ncTutorialDetail') ? new MutationObserver(addTutorialInsertAction) : null;

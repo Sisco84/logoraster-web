@@ -8,14 +8,19 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=aether-pro-full-1"' in html
-    assert '<script src="/assets/ui-aether.js?v=aether-pro-full-1"></script>' in html
+    assert 'href="/assets/ui-aether.css?v=nc-stock-time-1"' in html
+    assert '<script src="/assets/ui-aether.js?v=nc-stock-time-1"></script>' in html
+    assert '<script src="/assets/stock3d.js?v=nc-stock-canvas-1"></script>' in html
+    assert '<script src="/assets/app.js?v=nc-stock-controls-1"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
     assert ".aether-time-suggestions" in ui or "renderTimeSuggestions" in ui
     assert "setTheme" in ui and "aether-lesson-diagrams" in ui
-    assert "aether-view-cube" in ui and "aether-cube-face" in ui
+    assert "aether-time-estimate-panel" in ui
+    assert "TIEMPO TOTAL ESTIMADO" in ui
+    assert "Transcurrido" in ui and "Restante" in ui
+    assert "addCameraPresets" not in ui and "aether-view-cube" not in ui
     assert "aetherInspectorStats" in ui and "aetherInspectorTime" in ui
     assert "Diagnóstico CNC" in ui and "Metadatos de herramienta" in ui
     assert "makeWarningInteractive" in ui
