@@ -299,3 +299,8 @@ body[data-theme="aula"] .aether-mobile-primary{background:#0c8889;color:#fff;bor
   #mode-vcarve.aether-step-settings .aether-cam-time-detail,#mode-zdepth.aether-step-settings .aether-cam-time-detail{display:none!important}
   .nc-layout[data-aether-layout="split"]>.aether-nc-divider{display:none!important}
 }
+
+@media(max-width:820px){
+  body.aether-dashboard-active .aether-bottom-nav,body.aether-dashboard-active .aether-mobile-actionbar,
+  body.aether-library-active .aether-bottom-nav,body.aether-library-active .aether-mobile-actionbar{display:none!important}
+}
