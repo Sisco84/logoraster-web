@@ -63,7 +63,8 @@
     updateWorkflowSteps();
     if(mode==='nc') { requestAnimationFrame(()=>state.trajectoryView==='3d'?resizeTrajectory3D():resizeTrajectory()); }
   }
-  document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+  document.querySelectorAll('.nav-item[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+  $('navAula')?.addEventListener('click',()=>{$('dashboardOpen')?.click();});
   $('aboutBtn').onclick=()=>$('modalBackdrop').hidden=false;
   $('closeModal').onclick=$('modalOk').onclick=()=>$('modalBackdrop').hidden=true;
   $('modalBackdrop').addEventListener('click',e=>{if(e.target===$('modalBackdrop')) $('modalBackdrop').hidden=true;});
@@ -1287,7 +1288,7 @@
 
   // Initial editor defaults and quick start sample.
   openNcText('', 'sin-programa.nc', {moves:[],metadata:{},warnings:[],line_count:0,stats:{moves:0}}, false);
-  updateFrameReadout('v');updateFrameReadout('z');
+  updateFrameReadout('v');updateFrameReadout('z');updateWorkflowSteps();
   const PROJECT_PARAM_IDS = [
     'vWidth','vHeight','vKeepRatio','vThreshold','vInvert','vCrop','vGrid','vStep','vAngle','vDiameter','vTip','vCutLength','vDepth','vFeed','vPlunge','vRapid','vSpindle','vPlanner',
     'zWidth','zHeight','zKeepRatio','zCrop','zInvert','zResolution','zStep','zDepth','zOffset','zGamma','zContrast','zToolType','zAngle','zDiameter','zTip','zCutLength','zFeed','zPlunge',
