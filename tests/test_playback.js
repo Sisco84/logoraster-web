@@ -32,3 +32,13 @@ test('falls back to the nominal feed and minimum duration for degenerate moves',
   assert.equal(moveDuration(noFeed), 0.06);
   assert.equal(moveDuration(still), 0.018);
 });
+
+
+test('G4 dwell consumes its declared seconds without moving the tool', () => {
+  const dwell = { start: [12, -3, 5], end: [12, -3, 5], code: 4, dwell_seconds: 2.5 };
+  assert.equal(moveDuration(dwell), 2.5);
+  const sample = positionAt(dwell, 1.25);
+  assert.equal(sample.progress, 0.5);
+  assert.deepEqual(sample.position, [12, -3, 5]);
+  assert.equal(sample.duration, 2.5);
+});
