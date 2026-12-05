@@ -423,23 +423,38 @@
     const elapsedLabel = timePanel.querySelector('.aether-time-estimate-elapsed');
     const remainingLabel = timePanel.querySelector('.aether-time-estimate-remaining');
     const progressBar = timePanel.querySelector('.aether-time-estimate-track i');
-    let cachedMoves = null, cachedDurations = [], cachedTotal = 0;
+    let cachedMoves = null, cachedDurations = [], cachedPlaybackDurations = [], cachedTotal = 0;
 
+    function estimateProgramMoveSeconds(move) {
+      const code = Number(move && move.code);
+      if (code === 4) return Math.max(0, Number(move.dwell_seconds) || 0);
+      const start = move && Array.isArray(move.start) ? move.start : [0,0,0];
+      const end = move && Array.isArray(move.end) ? move.end : start;
+      const dx = Number(end[0] || 0) - Number(start[0] || 0);
+      const dy = Number(end[1] || 0) - Number(start[1] || 0);
+      const dz = Number(end[2] || 0) - Number(start[2] || 0);
+      if (code === 0) return Math.max(Math.abs(dx),Math.abs(dy),Math.abs(dz)) / 5000 * 60;
+      const xy = Math.hypot(dx,dy);
+      const distance = Math.hypot(dx,dy,dz);
+      let feed = Number(move.feed) || 0;
+      if (!(feed > 0)) feed = Math.abs(dz) > 1e-9 && xy <= .03 ? 800 : 3000;
+      return distance / Math.max(feed,1) * 60;
+    }
     function durationData(moves, Playback) {
       if (moves !== cachedMoves) {
         cachedMoves = moves;
         cachedDurations = [];
+        cachedPlaybackDurations = [];
         cachedTotal = 0;
-        if (Playback) {
-          const opts = { rapidFeed: 5000, defaultFeed: 3000 };
-          moves.forEach(move => {
-            const duration = Playback.moveDuration(move, opts);
-            cachedDurations.push(duration);
-            cachedTotal += duration;
-          });
-        }
+        const opts = { rapidFeed: 5000, defaultFeed: 3000 };
+        moves.forEach(move => {
+          const duration = estimateProgramMoveSeconds(move);
+          cachedDurations.push(duration);
+          cachedPlaybackDurations.push(Playback ? Playback.moveDuration(move,opts) : duration);
+          cachedTotal += duration;
+        });
       }
-      return { durations: cachedDurations, total: cachedTotal };
+      return { durations: cachedDurations, playbackDurations: cachedPlaybackDurations, total: cachedTotal };
     }
     function update() {
       const snapshot = app() && app().getSimulationSnapshot ? app().getSimulationSnapshot() : null;
@@ -464,8 +479,12 @@
       let elapsed = 0;
       for (let index = 0; index < current; index++) elapsed += timing.durations[index] || 0;
       if (current >= 0) {
-        const duration = timing.durations[current] || 0;
-        elapsed += Math.min(duration, Math.max(0, Number(snapshot.moveElapsed) || 0));
+        const expectedDuration = timing.durations[current] || 0;
+        const playbackDuration = timing.playbackDurations[current] || expectedDuration;
+        const fraction = playbackDuration > 0
+          ? Math.max(0,Math.min(1,(Number(snapshot.moveElapsed)||0)/playbackDuration))
+          : 1;
+        elapsed += expectedDuration * fraction;
       }
       elapsed = Math.min(timing.total, elapsed);
       const remaining = Math.max(0, timing.total - elapsed);
