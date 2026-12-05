@@ -434,3 +434,8 @@ body[data-theme="aula"] .stock-tool-toggle{color:#324a60}
   .stock-tool-toggle{font-size:8px}
   #stockCameraReset{flex:0 0 auto}
 }
+
+@media(max-width:980px){
+  .trajectory-view-controls{flex-wrap:wrap}
+  .aether-time-estimate-panel{flex:1 1 100%;width:100%;margin-left:0}
+}
