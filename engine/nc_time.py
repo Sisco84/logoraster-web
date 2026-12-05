@@ -90,7 +90,28 @@ def estimate_time_breakdown(
         counts[counter] += 1
 
     total = sum(buckets.values())
+    suggestions = []
+    if total <= 0:
+        suggestions.append("No hay movimientos temporizados para analizar.")
+    else:
+        if buckets["rapid_seconds"] / total >= 0.30:
+            suggestions.append(
+                "Los desplazamientos rápidos ocupan una parte importante del tiempo. Revisa los enlaces y recorridos en vacío del planificador, sin atravesar mordazas ni zonas de riesgo."
+            )
+        if buckets["entry_seconds"] / total >= 0.15:
+            suggestions.append(
+                "Las entradas verticales tienen un peso apreciable. Revisa el orden de trayectorias y las entradas Z; no aumentes el avance de penetración sin validar herramienta y material."
+            )
+        if buckets["dwell_seconds"] / total >= 0.05:
+            suggestions.append(
+                "Las pausas G4 aportan tiempo al ciclo. Comprueba que cada espera sea necesaria para el proceso."
+            )
+        if not suggestions:
+            suggestions.append(
+                "No destaca un desequilibrio temporal claro. Usa este desglose para comparar estrategias y conserva avances seguros para herramienta y material."
+            )
     result = {
+        "suggestions": suggestions,
         **{key: round(seconds, 3) for key, seconds in buckets.items()},
         **counts,
         "total_seconds": round(total, 3),
