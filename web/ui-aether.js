@@ -534,6 +534,15 @@
     timePane.innerHTML = '<div class="aether-nc-time"><h3>Desglose temporal</h3><b class="aether-time-total">Total estimado: —</b><div class="aether-time-bars"></div><small>Estimación geométrica teórica. No incluye aceleraciones ni retardos del control.</small></div>';
     body.append(statsPane,timePane);
 
+    // Los cuatro tabs originales deben ocultar las dos extensiones Aether al cambiar de sección.
+    document.querySelectorAll('.inspector-tab[data-inspector-tab]').forEach(tab => {
+      tab.addEventListener('click', () => {
+        if (tab.dataset.inspectorTab) {
+          if ($('aetherInspectorStats')) $('aetherInspectorStats').hidden = true;
+          if ($('aetherInspectorTime')) $('aetherInspectorTime').hidden = true;
+        }
+      });
+    });
     const refresh = () => {
       renderPreflight();
       renderNcTime();
