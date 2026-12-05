@@ -39,6 +39,7 @@ import lr_engine as E
 import zdepth_v6 as Z
 import gcode_simulator as GS
 import nc_analysis as NA
+from nc_time import estimate_time_breakdown
 
 MAX_UPLOAD = 25 * 1024 * 1024
 MAX_VCARVE_PREVIEW_CELLS = 2_500_000
@@ -185,6 +186,7 @@ def _parse_payload(text: str) -> dict[str, Any]:
         "stats": summary["stats"],
         "bounds": summary["bounds"],
         "tool": _tool_meta(parsed.metadata),
+        "time_breakdown": estimate_time_breakdown(parsed.moves),
     }
 
 
@@ -316,6 +318,7 @@ def vcarve(
                 "black_percent", "runs", "lines", "cut_distance", "rapid_axis_distance", "time_minutes",
                 "time_text", "time_practical_low", "time_practical_high", "effective_max_depth", "max_path_depth",
                 "model_width_mm", "model_height_mm", "geometry_alerts")}
+            metrics["time_breakdown"] = moves["time_breakdown"]
             return {"ok": True, "filename": Path(file.filename or "output").stem + ".nc",
                     "nc": nc_text, "preview_png": preview, "depth_preview_png": depth_preview, "metrics": metrics, **moves}
         except HTTPException:
@@ -381,6 +384,7 @@ def zdepth(
                 "lines", "cut_moves", "rapid_moves", "cut_length_mm", "rapid_length_mm", "segments",
                 "skipped_pixels", "width_mm", "height_mm", "tool_radius_mm", "residual_pixels",
                 "overcut_pixels", "optimized_travel_mm", "unoptimized_travel_mm", "max_path_depth")}
+            metrics["time_breakdown"] = summary["time_breakdown"]
             return {"ok": True, "filename": Path(file.filename or "heightmap").stem + "_zdepth.nc",
                     "nc": nc_text, "preview_png": _image_b64(preview), "metrics": metrics, **summary}
         except Exception as exc:
@@ -431,6 +435,7 @@ def nc_analyze(payload: NCText, user: User = Depends(current_user)):
             } for line in analysis.lines],
             "diagnostics": analysis.diagnostics,
             "stats": analysis.stats,
+"time_breakdown": _parse_payload(payload.text)["time_breakdown"],
         }
     except Exception as exc:
         raise HTTPException(400, str(exc)) from exc
