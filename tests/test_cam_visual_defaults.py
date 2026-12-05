@@ -27,7 +27,7 @@ def test_workpiece_centre_remains_orange_when_machining_origin_changes():
 
     assert "The orange point always identifies the geometric centre" in app
     assert "ctx.fillStyle='#ff9f43'" in app
-    assert "A separate cyan target marks the active machining origin" in app
+    assert "A separate amber target marks the active machining origin" in app
     assert "const sameAsCenter=Math.abs(ox-cx)<.5&&Math.abs(oy-cy)<.5" in app
 
 
