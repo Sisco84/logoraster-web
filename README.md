@@ -176,3 +176,11 @@ python -m pytest -q
 ```
 
 Las pruebas cubren los motores heredados, autenticación, permisos por rol, aislamiento de proyectos, clases, invitaciones de profesor, actividades, entregas, devoluciones, CSRF y servicio de frontend.
+
+
+### CAM image setup and XY references (2026-12-05)
+- Importing a new image in V-Carve or Z-Depth sets the workpiece height to 180 mm and calculates X width from the source image aspect ratio, regardless of the keep-ratio toggle. Users can then edit dimensions normally.
+- V-Carve and Z-Depth V-bit angle default to 90 degrees; importing a new image reapplies that angle. Other Z-Depth tool families remain selectable.
+- The orange dot identifies the geometric centre of the source image independently of the selected machining origin. A separate amber/cyan-highlighted crosshair and `X0 Y0` label identifies a non-central active origin; when the origin is at the centre, the orange dot is also X0/Y0.
+- The optional V-Carve grid includes signed coordinate reference labels every 50 mm along the upper and left edges, measured from the selected XY origin.
+- The implementation is in `web/app.js`; `web/style.css` is untouched.
