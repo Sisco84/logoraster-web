@@ -506,10 +506,13 @@
     update();
     window.addEventListener('resize',update);
   }
-    function updateTimelineMarkers(moves,current) {
+    let timelineMarkerMoves = null;
+  function updateTimelineMarkers(moves,current) {
     const row = document.querySelector('#mode-nc .timeline-row');
     if (!row) return;
     const marks = row.querySelector('.aether-timeline-markers') || node('div','aether-timeline-markers');
+    if (timelineMarkerMoves === moves && marks.parentElement) return;
+    timelineMarkerMoves = moves;
     marks.setAttribute('aria-hidden','true');
     marks.replaceChildren();
     const max = Math.max(1,moves.length - 1);
