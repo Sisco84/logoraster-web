@@ -47,6 +47,7 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
     motion: int | None = None
     feed_word: float | None = None
     cycle: dict[str, float | int] | None = None
+    suppressed_cycle: str | None = None
     expanded_counts = {73: 0, 81: 0, 82: 0, 83: 0}
     dwell_count = 0
 
@@ -125,26 +126,47 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
         new_cycle = next((int(round(value)) for value in g_values
                           if abs(value - round(value)) < 1e-7 and int(round(value)) in (73, 81, 82, 83)),
                          None)
+        unsupported_cycle = next((int(round(value)) for value in g_values
+                                  if abs(value - round(value)) < 1e-7 and 84 <= int(round(value)) <= 89),
+                                 None)
         cancel_cycle = 80 in g_ints
         if explicit_motion is not None:
             cycle = None
+            suppressed_cycle = None
             motion = explicit_motion
         if cancel_cycle:
             cycle = None
+            suppressed_cycle = None
+        if new_cycle is not None:
+            suppressed_cycle = None
+        if unsupported_cycle is not None and not cancel_cycle:
+            cycle = None
+            suppressed_cycle = f"G{unsupported_cycle}"
+            warnings.append(
+                f"Línea {source_line}: {suppressed_cycle} no se expande ni se simula; "
+                "su secuencia depende del control. Los bloques modales asociados se omiten hasta G80 o un nuevo movimiento explícito."
+            )
+            emit(f"; NC Studio: {suppressed_cycle} no simulado", source_line)
+            continue
         if new_cycle is not None:
             if plane != 17:
                 cycle = None
+                suppressed_cycle = f"G{new_cycle}"
                 warnings.append(
                     f"Línea {source_line}: G{new_cycle} no se expande fuera del plano G17; "
-                    "se conserva como código no simulado."
+                    "el bloque y sus repeticiones modales se omiten hasta G80 o un nuevo movimiento."
                 )
-                emit(raw, source_line)
+                emit(f"; NC Studio: G{new_cycle} no simulado fuera de G17", source_line)
                 continue
             # R/Z/Q/P are sticky cycle words on common milling controls.
             # A newly selected cycle inherits the previous values unless the
             # current block overrides them.
             cycle = {**(cycle or {}), "code": new_cycle}
             expanded_counts[new_cycle] += 1
+
+        if suppressed_cycle is not None:
+            emit(f"; NC Studio: bloque perteneciente a {suppressed_cycle} omitido", source_line)
+            continue
 
         # No cycle on this block: pass it through and update the logical
         # position used as the reference for a later canned cycle.
@@ -159,17 +181,18 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
                 pos[:] = target
             continue
 
-        # A block with a cycle active and only axis/argument words repeats it.
-        # Motion-setting blocks (G0..G3) cancelled the previous cycle above.
-        if new_cycle is None and (not axes_words or cancel_cycle):
-            emit(raw, source_line)
-            continue
-
+        # Update modal cycle words before a later axis-only block repeats the cycle.
         for key in ("R", "Z", "Q", "P"):
             vals = [value for word, value in words if word == key]
             if vals:
                 cycle[key.lower()] = vals[-1]
         params = dict(cycle)
+
+        # A block with a cycle active and no XY/Z motion only updates modal
+        # cycle parameters; an axis-only XY block repeats the active cycle.
+        if new_cycle is None and (not axes_words or cancel_cycle):
+            emit(raw, source_line)
+            continue
         if feed_word is not None:
             params["feed"] = feed_word
         if "r" not in params or "z" not in params:
