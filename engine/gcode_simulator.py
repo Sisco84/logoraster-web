@@ -461,8 +461,14 @@ def parse_gcode_text(text: str) -> ParsedProgram:
     arc_issue_counts: dict[str, int] = {}
     omitted_coordinate_blocks = 0
     metadata: dict[str, str] = {}
-    lines = text.splitlines()
-    for line_no, raw in enumerate(lines, 1):
+    from iso_canned_cycles import expand_drilling_cycles
+    expansion = expand_drilling_cycles(text.splitlines())
+    lines = expansion.lines
+    source_line_count = expansion.original_line_count
+    warnings = list(expansion.warnings)
+    for expanded_index, raw in enumerate(lines):
+        line_no = expanded_index + 1
+        source_line_no = expansion.source_line_map[expanded_index]
         for key, value in re.findall(r"\(\s*LR_META:([A-Z0-9_]+)=([^)]*)\)", raw, flags=re.I):
             # Older LogoRaster exports can contain empty optional metadata fields;
             # never let those blanks erase useful values from the Area header.
@@ -550,7 +556,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                 mode = g
             elif g in (17, 18, 19):
                 plane = g
-            elif g in (40, 49, 80, 94):
+            elif g in (40, 49, 80, 94, 98, 99):
                 # Compensation cancellation and feed mode are modal but do
                 # not alter the programmed work-coordinate position.
                 pass
@@ -624,7 +630,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                         # cutter-removal kernel can process their full path.
                         # source_motion preserves the original G2/G3 identity.
                         moves.append(Move(
-                            len(moves), line_no, 1, previous, point, feed, False, mode
+                            len(moves), source_line_no, 1, previous, point, feed, False, mode
                         ))
                     previous = point
                 approximated_arcs += 1
@@ -652,7 +658,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
         if moved:
             # Cutting is classified after parsing the complete file, once its
             # positive/negative depth convention is known.
-            moves.append(Move(len(moves), line_no, mode, start, end, feed, False))
+            moves.append(Move(len(moves), source_line_no, mode, start, end, feed, False))
         pos[:] = target
 
     depth_sign = infer_gcode_depth_sign(moves)
@@ -689,7 +695,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
     if not moves:
         warnings.append("No se encontraron movimientos G0/G1 ni arcos XY admitidos con coordenadas.")
     # The normalized parser always stores mm; the label is informational.
-    return ParsedProgram(moves, warnings, len(lines), "mm", metadata)
+    return ParsedProgram(moves, warnings, source_line_count, "mm", metadata)
 
 
 def parse_gcode_file(path: str) -> ParsedProgram:
