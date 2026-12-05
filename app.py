@@ -147,7 +147,7 @@ def _moves_json(parsed: GS.ParsedProgram, limit: int = 250_000) -> list[dict[str
         "source_motion": m.source_motion,
         "start": [round(float(v), 4) for v in m.start],
         "end": [round(float(v), 4) for v in m.end],
-        "feed": m.feed, "cutting": bool(m.cutting),
+        "feed": m.feed, "cutting": bool(m.cutting), "dwell_seconds": float(m.dwell_seconds),
     } for m in moves]
 
 
