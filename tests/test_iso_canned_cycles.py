@@ -147,3 +147,36 @@ def test_g98_returns_to_initial_plane_even_when_initial_plane_is_below_r():
 
     assert cycle_moves[-1].end == (10.0, 10.0, 5.0)
     assert any("G98 vuelve al nivel inicial" in warning for warning in program.warnings)
+
+def test_unsupported_tapping_cycle_is_not_faked_as_a_linear_move():
+    source = (
+        "G21 G90 G17\\n"
+        "G0 X0 Y0 Z5\\n"
+        "G84 X10 Y10 Z-10 R2 F1.25\\n"
+        "X20 Y10\\n"
+        "G80\\n"
+        "G0 X30 Y30"
+    )
+    program = parse_gcode_text(source)
+
+    assert not _source_moves(program, 3)
+    assert not _source_moves(program, 4)
+    assert any("G84 no se expande" in warning for warning in program.warnings)
+    assert any(move.source_line == 6 and move.end[:2] == (30.0, 30.0) for move in program.moves)
+
+
+def test_invalid_g83_parameters_are_suppressed_until_cycle_cancel():
+    source = (
+        "G21 G90 G17\\n"
+        "G0 X0 Y0 Z5\\n"
+        "G83 X10 Y10 Z-10 R2 Q0 F100\\n"
+        "X20 Y10\\n"
+        "G80\\n"
+        "G0 X30 Y30"
+    )
+    program = parse_gcode_text(source)
+
+    assert not _source_moves(program, 3)
+    assert not _source_moves(program, 4)
+    assert any("Q positivo" in warning for warning in program.warnings)
+    assert any(move.source_line == 6 and move.end[:2] == (30.0, 30.0) for move in program.moves)
