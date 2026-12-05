@@ -115,7 +115,7 @@
     if($('vGrid').checked){
       ctx.lineWidth=Math.max(1,width/1200);ctx.strokeStyle='rgba(16,190,196,.38)';ctx.beginPath();
       const pxPerMm=crop.sourceWidth/fullW,pyPerMm=crop.sourceHeight/fullH;
-      const originX=fx*crop.sourceWidth-crop.x,originY=fy*crop.sourceHeight-crop.y;
+      const originX=fx*crop.sourceWidth-crop.x,originY=(1-fy)*crop.sourceHeight-crop.y;
       const sx=step*pxPerMm,sy=step*pyPerMm;
       if(sx>2)for(let x=originX-Math.ceil(originX/sx)*sx;x<=width;x+=sx){if(x>=0){ctx.moveTo(x,0);ctx.lineTo(x,height);}}
       if(sy>2)for(let y=originY-Math.ceil(originY/sy)*sy;y<=height;y+=sy){if(y>=0){ctx.moveTo(0,y);ctx.lineTo(width,y);}}
@@ -166,12 +166,25 @@
     const oy=(1-fy)*crop.sourceHeight-crop.y;
     const cx=crop.sourceWidth*.5-crop.x,cy=crop.sourceHeight*.5-crop.y;
     const sameAsCenter=Math.abs(ox-cx)<.5&&Math.abs(oy-cy)<.5;
+    // DOM markers are positioned in CSS pixels, while cx/ox are in the
+    // source image's pixel space. Convert through the displayed viewport size.
+    const markerX=x=>x*(drawW/width);
+    const markerY=y=>y*(drawH/height);
     const makeMarker=(kind,x,y,label)=>{
       const marker=document.createElement('span');
-      marker.style.cssText='position:absolute;left:'+x+'px;top:'+y+'px;transform:translate(-50%,-50%);display:block;width:'+(kind==='center'?20:18)+'px;height:'+(kind==='center'?20:18)+'px;border-radius:50%;background:#ff941f;border:3px solid #fff;box-shadow:0 0 0 3px rgba(7,15,25,.96),0 0 16px 5px rgba(255,132,24,.9);';
+      marker.style.cssText='position:absolute;left:'+markerX(x)+'px;top:'+markerY(y)+'px;transform:translate(-50%,-50%);display:block;box-sizing:border-box;border-radius:50%;';
+      if(kind==='center'){
+        marker.style.cssText+='width:9px;height:9px;background:#ff941f;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(7,15,25,.95),0 0 4px 1px rgba(255,132,24,.55);';
+      }else{
+        marker.style.cssText+='width:15px;height:15px;background:rgba(255,148,31,.08);border:2px solid #ff941f;box-shadow:0 0 0 1.5px rgba(7,15,25,.96),0 0 6px 1px rgba(255,132,24,.55);';
+        const horizontal=document.createElement('i'),vertical=document.createElement('i');
+        horizontal.style.cssText='position:absolute;left:50%;top:50%;width:21px;height:1px;transform:translate(-50%,-50%);background:#fff2df;';
+        vertical.style.cssText='position:absolute;left:50%;top:50%;width:1px;height:21px;transform:translate(-50%,-50%);background:#fff2df;';
+        marker.append(horizontal,vertical);
+      }
       if(label){
         const tag=document.createElement('span');tag.textContent=label;
-        tag.style.cssText='position:absolute;left:13px;top:-13px;padding:3px 5px;border:1px solid rgba(255,190,112,.9);border-radius:4px;background:rgba(5,14,24,.96);color:#fff3df;font:700 11px/1.2 sans-serif;white-space:nowrap;text-shadow:0 1px 2px #000;box-shadow:0 2px 8px rgba(0,0,0,.65);';
+        tag.style.cssText='position:absolute;left:11px;top:-11px;padding:2px 4px;border:1px solid rgba(255,190,112,.9);border-radius:4px;background:rgba(5,14,24,.96);color:#fff3df;font:700 10px/1.2 sans-serif;white-space:nowrap;text-shadow:0 1px 2px #000;box-shadow:0 1px 5px rgba(0,0,0,.55);';
         marker.appendChild(tag);
       }
       markerLayer.appendChild(marker);
