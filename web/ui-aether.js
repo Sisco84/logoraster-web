@@ -67,7 +67,10 @@
     if (!header) return;
     const themeButton = button('aether-theme-toggle', '', () => setTheme(document.body.dataset.theme === 'aula' ? 'dark' : 'aula'));
     themeButton.id = 'aetherThemeToggle';
-    header.appendChild(themeButton);
+    const headerRight = header.querySelector('.header-right');
+    const aboutButton = $('aboutBtn');
+    if (headerRight) headerRight.insertBefore(themeButton, aboutButton || null);
+    else header.appendChild(themeButton);
 
     const mobileMenu = node('details', 'aether-account-menu');
     const summary = node('summary', '', 'Cuenta ▾');
