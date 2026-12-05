@@ -198,7 +198,7 @@
       const maxDim=Math.max(frame.width,frame.height,stats.stock_thickness,1);
       const verticalScale=4.5;
       const cx=frame.x_min+frame.width/2,cy=frame.y_min+frame.height/2;
-      const xIndices=sampleIndices(nx),yIndices=sampleIndices(ny);
+      const xIndices=sampleIndices(nx,80),yIndices=sampleIndices(ny,80);
       const grid=[];
       let maxDepth=Math.max(.05,Math.abs(Number(stats.minimum_z)||.05));
       const bottom=-Number(stats.stock_thickness||10)/maxDim*verticalScale;
@@ -301,7 +301,7 @@
         }
         if(toolHeight>coneH)cylinder(radius,coneH,toolHeight);
       }
-      return {faces,toolFaces,frame,stats,cx,cy,maxDim,verticalScale,bottom,toolPosition:data.tool_position||null};
+      return {faces,toolFaces,surfaceGrid:grid,frame,stats,cx,cy,maxDim,verticalScale,bottom,toolPosition:data.tool_position||null};
     }
     function normaliseVector(v){
       const length=Math.hypot(v[0],v[1],v[2])||1;
@@ -340,7 +340,7 @@
         const a=project(face.a),b=project(face.b),cc=project(face.c);
         return {face,a,b,c:cc,depth:(a.depth+b.depth+cc.depth)/3};
       });
-      projected.sort((a,b)=>a.depth-b.depth);
+      projected.sort((a,b)=>b.depth-a.depth);
       for(const item of projected){
         const f=item.face,n=f.normal;
         const diffuse=Math.max(0,dot3(n,light));
@@ -361,6 +361,28 @@
         }
       }
 
+      // Surface grid follows the machined topography, like the WebGL stock mesh.
+      if(meshes.surfaceGrid&&meshes.surfaceGrid.length){
+        ctx.strokeStyle='rgba(62,48,35,.30)';ctx.lineWidth=.55;ctx.beginPath();
+        const grid=meshes.surfaceGrid,rowStride=Math.max(1,Math.floor(grid.length/28));
+        const colStride=Math.max(1,Math.floor((grid[0]?.length||1)/28));
+        for(let j=0;j<grid.length;j+=rowStride){
+          let started=false;
+          for(let i=0;i<grid[j].length;i++){
+            const p=project(grid[j][i]);
+            if(!started){ctx.moveTo(p.x,p.y);started=true;}else ctx.lineTo(p.x,p.y);
+          }
+        }
+        for(let i=0;i<(grid[0]?.length||0);i+=colStride){
+          let started=false;
+          for(let j=0;j<grid.length;j++){
+            const p=project(grid[j][i]);
+            if(!started){ctx.moveTo(p.x,p.y);started=true;}else ctx.lineTo(p.x,p.y);
+          }
+        }
+        ctx.stroke();
+      }
+
       if(showTool&&meshes.toolFaces&&meshes.toolFaces.length){
         const ox=toolOffset[0],oy=toolOffset[1],oz=toolOffset[2];
         const toolProjected=meshes.toolFaces.map(face=>{
@@ -368,7 +390,7 @@
           const a=project(move(face.a)),b=project(move(face.b)),cc=project(move(face.c));
           return {face,a,b,c:cc,depth:(a.depth+b.depth+cc.depth)/3};
         });
-        toolProjected.sort((a,b)=>a.depth-b.depth);
+        toolProjected.sort((a,b)=>b.depth-a.depth);
         for(const item of toolProjected){
           const n=item.face.normal,diffuse=Math.max(0,dot3(n,light)),shade=.48+.52*diffuse;
           const base=[155,190,211],color=base.map(v=>Math.round(v*shade));
