@@ -231,6 +231,12 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
         else:
             r_plane = initial[2] + r_word * unit_scale
             bottom = r_plane + z_word * unit_scale
+        if not math.isfinite(r_plane) or not math.isfinite(bottom):
+            warnings.append(f"Línea {source_line}: la profundidad o el plano R desborda el rango numérico; el ciclo se omite.")
+            suppressed_cycle = f"G{code}"
+            cycle = None
+            emit(f"; NC Studio: {suppressed_cycle} omitido por rango numérico", source_line)
+            continue
         if r_plane < bottom - 1e-8:
             warnings.append(
                 f"Línea {source_line}: G{code} usa R por debajo de Z en el sentido de taladrado "
@@ -242,6 +248,12 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
             continue
 
         l_values = [value for key, value in words if key == "L"]
+        if l_values and not math.isfinite(l_values[-1]):
+            warnings.append(f"Línea {source_line}: L debe ser un entero positivo y finito; no se ha expandido.")
+            suppressed_cycle = f"G{code}"
+            cycle = None
+            emit(f"; NC Studio: {suppressed_cycle} omitido por L no finito", source_line)
+            continue
         repeats = int(round(l_values[-1])) if l_values else 1
         if repeats < 1 or (l_values and abs(l_values[-1] - repeats) > 1e-7):
             warnings.append(f"Línea {source_line}: L debe ser un entero positivo; no se ha expandido.")
@@ -371,6 +383,11 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
         warnings.append(
             "Ciclos de taladrado ISO expandidos para trayectoria: " + summary +
             ". Se muestran movimientos G0/G1 equivalentes; no se modifica el archivo NC original."
+        )
+    if expanded_counts[73] or expanded_counts[83]:
+        warnings.append(
+            f"El retroceso corto/reentrada de G73/G83 usa una aproximación visual de "
+            f"{PECK_REENTRY_CLEARANCE_MM:.3f} mm; el control real puede aplicar otra distancia."
         )
     if dwell_count:
         warnings.append(
