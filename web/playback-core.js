@@ -11,6 +11,9 @@
   }
 
   function moveDuration(move, options = {}) {
+    if (Number(move && move.code) === 4) {
+      return Math.max(0, finiteNumber(move && move.dwell_seconds, 0));
+    }
     const rapidFeed = finiteNumber(options.rapidFeed, 5000);
     const defaultFeed = finiteNumber(options.defaultFeed, 3000);
     const minLength = finiteNumber(options.minLength, 0.03);
@@ -36,7 +39,7 @@
     const end = Array.isArray(move && move.end) ? move.end : start;
     const duration = moveDuration(move);
     const elapsed = finiteNumber(elapsedSeconds, 0);
-    const progress = Math.max(0, Math.min(1, elapsed / duration));
+    const progress = duration > 0 ? Math.max(0, Math.min(1, elapsed / duration)) : 1;
     const position = [0, 1, 2].map(axis => {
       const from = finiteNumber(start[axis], 0);
       const to = finiteNumber(end[axis], from);
