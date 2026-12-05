@@ -148,3 +148,10 @@ Lee `PROJECT_CONTEXT.md` y `README.md` completos antes de tocar código. Trabaja
 - The trajectory parser supports `P` as a total-turn count in G17/G18/G19 using a LinuxCNC-style convention; valid integer range 1–32.
 - `P>1` requires center format I/J/K; R-format multi-turn arcs are rejected. P is a count and is never scaled by G20/G21.
 - This is a simulator profile, not a universal ISO/controller guarantee. The NC inspector and tutorial explain the compatibility caveat.
+
+
+### Timed dwell events (2026-12-05)
+- `Move` represents stationary G4 events with `dwell_seconds`; Python and browser playback timelines include them and `/api` serializes the duration.
+- Direct G4 supports a single positive `P` up to 3600 seconds. The educational profile interprets P in seconds, LinuxCNC-style; verify the physical controller.
+- G82 P dwell is emitted by the canned-cycle expander as G4 at the hole bottom, before retract, so playback and the NC time estimate include it. Modal repeated G82 holes retain the P dwell.
+- G73/G83 retract/re-entry geometry remains a documented 0.254 mm visual approximation.
