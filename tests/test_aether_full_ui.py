@@ -16,6 +16,8 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert "setTheme" in ui and "aether-lesson-diagrams" in ui
     assert "aetherInspectorStats" in ui and "aetherInspectorTime" in ui
     assert "makeWarningInteractive" in ui
+    assert "aetherInspectorStats" in ui and "aetherInspectorTime" in ui
+    assert "data-inspector-tab" in ui
     assert "getSimulationSnapshot" in app
     assert "100dvh" in css and "safe-area-inset-bottom" in css
     assert "body[data-theme=\"aula\"]" in css
