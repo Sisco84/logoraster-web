@@ -13,12 +13,14 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
+    assert ".aether-time-suggestions" in ui or "renderTimeSuggestions" in ui
     assert "setTheme" in ui and "aether-lesson-diagrams" in ui
     assert "aetherInspectorStats" in ui and "aetherInspectorTime" in ui
     assert "Diagnóstico CNC" in ui and "Metadatos de herramienta" in ui
     assert "makeWarningInteractive" in ui
     assert "aetherInspectorStats" in ui and "aetherInspectorTime" in ui
     assert "data-inspector-tab" in ui
+    assert "updateEditorSelectionMarkers" in app
     assert "getSimulationSnapshot" in app
     assert "getPreflightSnapshot" in app
     assert "100dvh" in css and "safe-area-inset-bottom" in css
