@@ -149,20 +149,17 @@ def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
 
 
 
-def test_vcarve_color_preview_uses_same_cropped_physical_frame_as_nc():
+def test_vcarve_color_preview_uses_same_cropped_physical_frame_as_nc(tmp_path):
     from PIL import Image, ImageDraw
     from app import _vcarve_aligned_color_preview
 
     source = Image.new("RGB", (100, 60), "white")
     ImageDraw.Draw(source).rectangle((20, 10, 79, 49), fill="black")
-    path = "/tmp/logoraster-test-aligned-preview.png"
+    path = tmp_path / "aligned-preview.png"
     source.save(path)
-    try:
-        preview = _vcarve_aligned_color_preview(
-            path, 200, 100, threshold=128, invert=False, crop=True, keep_ratio=True
-        )
-    finally:
-        Path(path).unlink(missing_ok=True)
+    preview = _vcarve_aligned_color_preview(
+        str(path), 200, 100, threshold=128, invert=False, crop=True, keep_ratio=True
+    )
 
     assert preview.size == (200, 100)
     # Cropped source (60x40) is centred in a 2:1 stock frame, exactly as NC.
