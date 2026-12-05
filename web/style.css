@@ -480,3 +480,5 @@
 #ncGridPreset{width:100%;min-height:34px;padding:0 9px;border:1px solid #30475f;border-radius:5px;background:#0d1928;color:#e5edf5;font:10px var(--mono)}
 .nc-grid-resolution-note{grid-column:1/-1;margin:-3px 0 0;color:#829caf;font-size:9px;line-height:1.5}
 @media(max-width:720px){.nc-grid-resolution-note{font-size:10px}}
+
+@media(max-width:720px){.nc-tool-form-actions{grid-template-columns:1fr}.nc-tool-form-actions .btn{width:100%;min-height:42px}}

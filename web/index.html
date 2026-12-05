@@ -318,10 +318,10 @@
                     <label class="field"><span>Paso lateral (mm)</span><input id="ncParamStepOver" type="number" min="0.01" step="0.1" placeholder="Sin definir"></label>
                     <label class="field span-2"><span>Fuente / referencia del parámetro</span><input id="ncParamSource" maxlength="160" placeholder="Manual de herramienta, fabricante, ensayo propio…"></label>
                   </div>
-                  <p class="nc-library-footnote">Estos datos son referencias configuradas por el usuario. LogoRaster no propone velocidades por defecto ni los aplica todavía a la generación de G-code; contrástalos con el fabricante, material, montaje y límites reales de la máquina.</p>
+                  <p class="nc-library-footnote">Estos datos son referencias configuradas por el usuario. LogoRaster no aplica perfiles automáticamente: utiliza «Aplicar perfil a CAM», revisa los campos y genera el NC cuando estés conforme. Contrasta siempre los datos con el fabricante, material, montaje y límites reales de la máquina.</p>
                 </section>
                 <p class="nc-library-footnote">La biblioteca guarda los perfiles en el almacenamiento de este navegador. La geometría se aplica a la simulación de material 3D; no modifica el G-code ni sustituye la verificación física de la herramienta y su montaje.</p>
-                <div class="nc-tool-form-actions"><button class="btn secondary" id="ncToolSave" type="button">Guardar herramienta</button><button class="btn primary" id="ncToolApply" type="button">Aplicar a NC Studio</button></div>
+                <div class="nc-tool-form-actions"><button class="btn secondary" id="ncToolSave" type="button">Guardar herramienta</button><button class="btn secondary" id="ncToolApplyCam" type="button">Aplicar perfil a CAM</button><button class="btn primary" id="ncToolApply" type="button">Aplicar a NC Studio</button></div>
               </div>
             </div>
           </div>
