@@ -39,7 +39,7 @@ def test_applying_a_profile_does_not_generate_or_rewrite_nc_automatically():
     function = app[app.index("function applyCutProfileToCam"):app.index("window.LogoRasterApp={")]
     assert "generate(" not in function
     assert "api('/api/" not in function
-    assert "Pulsa Generar para crear el NC" in function
+    assert "pulsa Generar para crear el NC" in function
 
 
 def test_profile_application_maps_ui_mode_ids_to_cam_mode_prefixes():
