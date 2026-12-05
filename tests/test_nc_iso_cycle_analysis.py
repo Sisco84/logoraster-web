@@ -34,11 +34,11 @@ def test_analysis_distinguishes_supported_drilling_cycles_from_tapping_and_borin
 
 
 def test_g4_and_g82_dwell_are_included_in_estimated_program_time():
-    direct = analyze_nc_source("G21 G90\\nG0 X0 Y0 Z5\\nG4 P2.5")
+    direct = analyze_nc_source("G21 G90\nG0 X0 Y0 Z5\nG4 P2.5")
     assert direct.lines[-1].move_kind == "G4 pausa"
     assert direct.stats["estimated_seconds"] == 2.5
 
     cycle = analyze_nc_source(
-        "G21 G17 G90\\nG0 X0 Y0 Z5\\nG82 X10 Y10 Z-5 R2 P1.25 F100\\nX20 Y10\\nG80"
+        "G21 G17 G90\nG0 X0 Y0 Z5\nG82 X10 Y10 Z-5 R2 P1.25 F100\nX20 Y10\nG80"
     )
     assert cycle.stats["estimated_seconds"] >= 2.5
