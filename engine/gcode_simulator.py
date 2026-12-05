@@ -1,6 +1,6 @@
 """LogoRaster G-code visualisation and 2.5D stock-removal simulation.
 
-Supports modal 3-axis milling moves, G17 XY arcs, and a documented subset of
+Supports modal 3-axis milling moves, G17/G18/G19 circular and helical arcs, and a documented subset of
 ISO drilling cycles (G73/G81/G82/G83) expanded to explicit G0/G1 moves before
 the geometric parser. Arcs are sampled into short linear chords. Probing,
 macros, subprograms, controller offsets and other controller-specific cycles
@@ -400,6 +400,69 @@ def _xy_arc_geometry(start, end, *, clockwise: bool, i=None, j=None, radius_word
     return cx, cy, radius_start, a0, sweep
 
 
+
+# Plane-local right-handed coordinate bases. G2/G3 direction is defined while
+# looking from the positive end of the axis normal to the selected plane:
+# G17: X x Y = +Z; G18: Z x X = +Y; G19: Y x Z = +X.
+_ARC_PLANE_AXES = {
+    17: (0, 1, 2, "I", "J", "K"),  # U=X, V=Y, W=Z
+    18: (2, 0, 1, "K", "I", "J"),  # U=Z, V=X, W=Y
+    19: (1, 2, 0, "J", "K", "I"),  # U=Y, V=Z, W=X
+}
+
+
+def _plane_arc_geometry(start, end, *, plane: int, clockwise: bool,
+                        arc_words: dict[str, float], center_absolute: bool = False,
+                        coord_offset=(0.0, 0.0, 0.0)):
+    """Resolve a G17/G18/G19 arc using the selected plane's I/J/K offsets.
+
+    The plane basis is right-handed, so clockwise/counter-clockwise retains
+    the controller convention when viewed from the positive plane normal.
+    Returns the axis mapping, centre, radius, start angle and signed sweep.
+    """
+    if plane not in _ARC_PLANE_AXES:
+        raise ValueError(f"G{plane} (plano de arco no soportado)")
+    u_idx, v_idx, w_idx, u_offset, v_offset, forbidden_offset = _ARC_PLANE_AXES[plane]
+    if forbidden_offset in arc_words:
+        raise ValueError(
+            f"la palabra {forbidden_offset} no pertenece a un arco del plano G{plane}"
+        )
+    planar_start = (float(start[u_idx]), float(start[v_idx]), float(start[w_idx]))
+    planar_end = (float(end[u_idx]), float(end[v_idx]), float(end[w_idx]))
+    center_data = {
+        "i": arc_words.get(u_offset),
+        "j": arc_words.get(v_offset),
+        "radius_word": arc_words.get("R"),
+        "center_absolute": center_absolute,
+        "coord_offset": (float(coord_offset[u_idx]), float(coord_offset[v_idx])),
+    }
+    cx, cy, radius, start_angle, sweep = _xy_arc_geometry(
+        planar_start, planar_end, clockwise=clockwise, **center_data
+    )
+    return (u_idx, v_idx, w_idx), (cx, cy), radius, start_angle, sweep
+
+
+def _linearize_plane_arc(start, end, axes, center, radius: float,
+                         start_angle: float, sweep: float, *,
+                         max_error: float = ARC_CHORD_ERROR_MM,
+                         max_segments: int = ARC_MAX_SEGMENTS):
+    """Approximate a circular/helical arc in any principal CNC plane as XYZ."""
+    u_idx, v_idx, w_idx = axes
+    planar_start = (start[u_idx], start[v_idx], start[w_idx])
+    planar_end = (end[u_idx], end[v_idx], end[w_idx])
+    planar_points, capped = _linearize_xy_arc(
+        planar_start, planar_end, center, radius, start_angle, sweep,
+        max_error=max_error, max_segments=max_segments
+    )
+    points = []
+    for u_value, v_value, w_value in planar_points:
+        xyz = [0.0, 0.0, 0.0]
+        xyz[u_idx] = u_value
+        xyz[v_idx] = v_value
+        xyz[w_idx] = w_value
+        points.append(tuple(xyz))
+    return points, capped
+
 def _linearize_xy_arc(start, end, center, radius: float, start_angle: float,
                       sweep: float, *, max_error: float = ARC_CHORD_ERROR_MM,
                       max_segments: int = ARC_MAX_SEGMENTS):
@@ -440,8 +503,9 @@ def parse_gcode_text(text: str) -> ParsedProgram:
 
     Supported drilling cycles are first expanded into geometric G0/G1 moves
     while preserving the original NC source-line mapping. Valid G2/G3 arcs in
-    G17 (XY), defined with I/J or signed R, are approximated as short chords.
-    Unsupported planes, offsets, macros and controller-specific blocks are
+    G17/G18/G19 arcs, using plane-specific I/J/K offsets or signed R, are
+    approximated as short chords, including helical interpolation.
+    Unsupported offsets, macros and controller-specific blocks are
     omitted with explicit warnings; the source NC text is never rewritten.
     """
     words_re = re.compile(r"([A-Za-z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))")
@@ -460,6 +524,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
     approximated_arcs = 0
     capped_arcs = 0
     arc_segments = 0
+    arc_plane_counts: dict[int, int] = {}
     arc_issue_counts: dict[str, int] = {}
     omitted_coordinate_blocks = 0
     metadata: dict[str, str] = {}
@@ -608,22 +673,13 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                     target[idx] = (axes[axis] + coord_offset[idx]) if absolute else target[idx] + axes[axis]
             end = tuple(target)
             try:
-                if plane != 17:
-                    raise ValueError(f"G{plane} (solo se admite el plano XY G17)")
-                if "K" in arc_words:
-                    raise ValueError("la palabra K no es válida para un arco del plano XY G17")
-                center_data = {
-                    "i": arc_words.get("I"),
-                    "j": arc_words.get("J"),
-                    "radius_word": arc_words.get("R"),
-                    "center_absolute": arc_center_absolute,
-                    "coord_offset": (coord_offset[0], coord_offset[1]),
-                }
-                cx, cy, radius, start_angle, sweep = _xy_arc_geometry(
-                    start, end, clockwise=(mode == 2), **center_data
+                axes_map, center, radius, start_angle, sweep = _plane_arc_geometry(
+                    start, end, plane=plane, clockwise=(mode == 2),
+                    arc_words=arc_words, center_absolute=arc_center_absolute,
+                    coord_offset=coord_offset
                 )
-                points, was_capped = _linearize_xy_arc(
-                    start, end, (cx, cy), radius, start_angle, sweep
+                points, was_capped = _linearize_plane_arc(
+                    start, end, axes_map, center, radius, start_angle, sweep
                 )
                 previous = start
                 for point in points:
@@ -637,6 +693,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                     previous = point
                 approximated_arcs += 1
                 arc_segments += len(points)
+                arc_plane_counts[plane] = arc_plane_counts.get(plane, 0) + 1
                 if was_capped:
                     capped_arcs += 1
             except ValueError as exc:
@@ -669,8 +726,10 @@ def parse_gcode_text(text: str) -> ParsedProgram:
 
     if approximated_arcs:
         warnings.append(
-            f"{approximated_arcs} arco(s) G2/G3 del plano XY se han aproximado mediante "
-            f"{arc_segments} segmentos lineales (error de cuerda objetivo {ARC_CHORD_ERROR_MM:.2f} mm). "
+            f"{approximated_arcs} arco(s) G2/G3 en los planos "
+            f"{', '.join('G'+str(code) for code in sorted(arc_plane_counts))} "
+            f"se han aproximado mediante {arc_segments} segmentos lineales "
+            f"(error de cuerda objetivo {ARC_CHORD_ERROR_MM:.2f} mm). "
             "Es una aproximación para visualización y simulación 2.5D, no una reescritura del NC."
         )
     if capped_arcs:
@@ -695,7 +754,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
     if low_rapids:
         warnings.append(f"ATENCIÓN: {len(low_rapids)} desplazamientos rápidos G0 cruzan o rozan el plano Z0. Revisa las alturas de retirada antes de usar este programa.")
     if not moves:
-        warnings.append("No se encontraron movimientos G0/G1 ni arcos XY admitidos con coordenadas.")
+        warnings.append("No se encontraron movimientos G0/G1 ni arcos admitidos en G17/G18/G19 con coordenadas.")
     # The normalized parser always stores mm; the label is informational.
     return ParsedProgram(moves, warnings, source_line_count, "mm", metadata)
 

@@ -8,14 +8,14 @@
   const g=[
     [0,'Movimiento rápido','Posicionamiento rápido de los ejes. No debe utilizarse para cortar.','G0 X0 Y0 Z5','ISO/Fanuc; GRBL; LinuxCNC; Fagor, con diferencias de trayectoria.','Se interpola como rápido; comprobar movimientos por encima de la pieza.'],
     [1,'Interpolación lineal','Movimiento recto al avance F activo.','G1 X25 Y10 Z-1 F500','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado por el simulador.'],
-    [2,'Arco horario','Interpolación circular en sentido horario, según el plano activo.','G2 X20 Y0 I-5 J0 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos XY G17; otros planos pueden no estar soportados.'],
-    [3,'Arco antihorario','Interpolación circular en sentido antihorario.','G3 X0 Y20 I0 J10 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos XY G17; otros planos pueden no estar soportados.'],
+    [2,'Arco horario','Interpolación circular en sentido horario, según el plano activo.','G2 X20 Y0 I-5 J0 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos circulares/helicoidales en G17/G18/G19 con los offsets I/J, I/K o J/K, o con R.'],
+    [3,'Arco antihorario','Interpolación circular en sentido antihorario.','G3 X0 Y20 I0 J10 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos circulares/helicoidales en G17/G18/G19 con los offsets I/J, I/K o J/K, o con R.'],
     [4,'Pausa temporizada','Pausa durante un tiempo P, cuando el control admite esta variante.','G4 P2','La unidad de P depende del control.','No simula el tiempo de espera como trayectoria.'],
     [5,'Movimiento rápido suavizado','Variante de spline presente en algunos controles.','G5 X20 Y10 I2 J0 P2 Q0','LinuxCNC y controles concretos; no universal.','No interpretado como spline.'],
     [10,'Ajuste de datos','Define datos/offsets mediante parámetros dependientes del control.','G10 L2 P1 X0 Y0 Z0','Fanuc/LinuxCNC y variantes; sintaxis no universal.','Requiere offsets del control.'],
-    [17,'Plano XY','Selecciona el plano XY, habitual para arcos en fresado.','G17','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Plano usado por la aproximación de arcos XY.'],
-    [18,'Plano XZ','Selecciona el plano XZ.','G18','ISO/Fanuc; LinuxCNC; Fagor; soporte variable en GRBL.','No se representa como arco real en la vista actual.'],
-    [19,'Plano YZ','Selecciona el plano YZ.','G19','ISO/Fanuc; LinuxCNC; Fagor; soporte variable en GRBL.','No se representa como arco real en la vista actual.'],
+    [17,'Plano XY','Selecciona el plano XY, habitual para arcos en fresado.','G17','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','G17: arcos circulares/helicoidales en XY aproximados mediante segmentos.'],
+    [18,'Plano XZ','Selecciona el plano XZ.','G18','ISO/Fanuc; LinuxCNC; Fagor; soporte variable en GRBL.','G18: arcos circulares/helicoidales XZ aproximados mediante segmentos; offsets I/K.'],
+    [19,'Plano YZ','Selecciona el plano YZ.','G19','ISO/Fanuc; LinuxCNC; Fagor; soporte variable en GRBL.','G19: arcos circulares/helicoidales YZ aproximados mediante segmentos; offsets J/K.'],
     [20,'Unidades en pulgadas','Interpreta las cotas lineales en pulgadas.','G20','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','El análisis educativo convierte a mm; verificar el intérprete de trayectoria.'],
     [21,'Unidades en milímetros','Interpreta las cotas lineales en milímetros.','G21','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado en el análisis y CAM de LogoRaster.'],
     [28,'Retorno a referencia','Ordena retorno a posición de referencia; la secuencia depende del control.','G28 G91 Z0 G90','Fanuc/LinuxCNC/controles industriales; no universal.','No se simula la referencia física de máquina.'],
@@ -102,8 +102,8 @@
   words.forEach(([code,t,d,e])=>add(code,'Direcciones · palabras',t,d,e,'Palabra ISO común; interpretación dependiente del bloque y del control.','El visor puede mostrar la palabra, pero no implica que la función esté implementada.'));
   // Coverage is mapped to the behaviour of LogoRaster's current parser
   // (engine/gcode_simulator.py), not to a promise about a physical controller.
-  const trajectoryCodes=new Set(['G0','G1','G17','G20','G21','G73','G81','G82','G83','G90','G91','G92','G92.1']);
-  const partialCodes=new Set(['G2','G3','G18','G19','G90.1','G91.1','I/J/K','R']);
+  const trajectoryCodes=new Set(['G0','G1','G17','G18','G19','G20','G21','G73','G81','G82','G83','G90','G91','G92','G92.1']);
+  const partialCodes=new Set(['G2','G3','G90.1','G91.1','I/J/K','R']);
   const recognisedCodes=new Set(['G40','G49','G80','G94']);
   const warningCodes=new Set(['G10','G28','G30','G41','G42','G43','G44','G53','G54','G55','G56','G57','G58','G59']);
   function supportFor(item){
@@ -131,7 +131,7 @@
   const exercises=[
     {level:'Inicial',title:'Movimiento lineal',prompt:'¿Qué código ordena un desplazamiento recto al avance F activo?',options:['G0','G1','G2','M3'],answer:1,explanation:'G1 es la interpolación lineal al avance programado. G0 se utiliza para posicionamiento rápido y no debe emplearse como movimiento de corte.',example:'G21 G90\nG0 Z5\nG1 X20 Y10 Z-1 F500\nG0 Z5\nM30'},
     {level:'Inicial',title:'Coordenadas absolutas e incrementales',prompt:'Con G91 activo, ¿cómo se interpreta X10?',options:['Como la coordenada absoluta X=10','Como un desplazamiento de +10 desde la posición actual','Como una velocidad de avance','Como el centro de un arco'],answer:1,explanation:'G91 activa el modo incremental: X10 suma 10 unidades a la posición actual. G90 vuelve al modo absoluto.',example:'G21 G90\nG0 X10 Y10 Z5\nG91 G1 X10 F400\nG90\nG0 Z5\nM30'},
-    {level:'Intermedio',title:'Arcos en el plano XY',prompt:'¿Qué plano está implementado para aproximar arcos G2/G3 en el simulador actual?',options:['G17 · XY','G18 · XZ','G19 · YZ','G20 · pulgadas'],answer:0,explanation:'El simulador aproxima arcos G2/G3 en el plano G17 (XY), usando I/J o R. En G18/G19 no se genera un arco simulado; se conserva el punto final y se muestra una advertencia.',example:'G21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F200\nG2 X20 Y0 I10 J0 F300\nG0 Z5\nM30'},
+    {level:'Intermedio',title:'Arcos en el plano XY',prompt:'¿Qué plano está implementado para aproximar arcos G2/G3 en el simulador actual?',options:['G17 · XY','G18 · XZ','G19 · YZ','G20 · pulgadas'],answer:0,explanation:'El simulador aproxima arcos G2/G3 en el plano G17/G18/G19 (XY/XZ/YZ), usando I/J, I/K o J/K, o R. El tercer eje se interpola linealmente para permitir arcos helicoidales.',example:'G21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F200\nG2 X20 Y0 I10 J0 F300\nG0 Z5\nM30'},
     {level:'Intermedio',title:'Ciclo de taladrado G83',prompt:'¿Qué hace el parámetro Q en G83 dentro del subconjunto de simulación ISO de LogoRaster?',options:['Define el diámetro de herramienta','Define la profundidad incremental de cada picoteo','Selecciona el plano XZ','Activa la refrigeración'],answer:1,explanation:'En el perfil G17 de LogoRaster, G83 se expande en picoteos G0/G1: Q indica el incremento de profundidad y cada picoteo intermedio vuelve al plano R. Es una expansión para trayectoria y simulación, no un postprocesador certificado para todos los controles.',example:'G21 G90 G17 G94\nG0 X10 Y10 Z5\nG98 G81 Z-5 R2 F100\nG80\nG99 G83 X20 Y10 Z-12 R2 Q2 F100\nG80\nG0 Z10\nM5\nM30'},
     {level:'Intermedio',title:'Desplazamiento lógico G92',prompt:'¿Qué hace G92.1 en el analizador de LogoRaster?',options:['Activa pulgadas','Cancela el desplazamiento lógico definido por G92','Inicia un ciclo de taladrado','Selecciona el plano XZ'],answer:1,explanation:'G92 establece un desplazamiento lógico de coordenadas. G92.1 cancela ese desplazamiento en el analizador. La referencia y los offsets físicos siguen dependiendo del control.',example:'G21 G90\nG0 X10 Y10 Z5\nG92 X0 Y0\nG1 X5 F300\nG92.1\nG0 Z5\nM30'}
   ];

@@ -132,7 +132,7 @@ def test_parser_supports_full_circle_and_helical_arc_interpolation():
     assert all(move.cutting for move in helix.moves if move.source_motion == 3)
 
 
-def test_parser_warns_and_retains_endpoint_for_invalid_or_non_xy_arcs():
+def test_parser_warns_for_invalid_radius_arc_and_accepts_g18_helical_arc():
     invalid = G.parse_gcode_text(
         "G21 G90 G17\nG0 X10 Y0 Z5\nG2 X0 Y10 R1 F600\nG1 X-5 Y10 F300"
     )
@@ -141,11 +141,13 @@ def test_parser_warns_and_retains_endpoint_for_invalid_or_non_xy_arcs():
     assert invalid.moves[-1].end == pytest.approx((-5.0, 10.0, 5.0))
 
     xz_arc = G.parse_gcode_text(
-        "G21 G90 G18\nG0 X10 Y0 Z5\nG2 X0 Z-1 I-10 K0 F600\nG1 Y5 F300"
+        "G21 G90 G18\nG0 X10 Y0 Z5\nG3 X0 Z15 I-10 K0 F600\nG1 Y5 F300"
     )
+    arc_moves = [move for move in xz_arc.moves if move.source_motion == 3]
+    assert len(arc_moves) > 10
     assert any("G18" in warning for warning in xz_arc.warnings)
-    assert xz_arc.moves[-1].start == pytest.approx((0.0, 0.0, -1.0))
-    assert xz_arc.moves[-1].end == pytest.approx((0.0, 5.0, -1.0))
+    assert xz_arc.moves[-1].start == pytest.approx((0.0, 0.0, 15.0))
+    assert xz_arc.moves[-1].end == pytest.approx((0.0, 5.0, 15.0))
 
 
 def test_arc_segments_are_used_by_the_stock_removal_solver():

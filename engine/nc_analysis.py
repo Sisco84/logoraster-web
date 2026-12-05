@@ -1,7 +1,7 @@
 """Didactic NC analysis: modal state, per-line explanations and diagnostics.
 
 This is not a universal CNC interpreter. It explains the documented LogoRaster
-3-axis milling subset, including sampled G17 XY arcs and the simulated G73/G81/
+3-axis milling subset, including sampled G17/G18/G19 circular and helical arcs and the simulated G73/G81/
 G82/G83 drilling cycles, and flags unsupported planes and controller-specific
 blocks explicitly.
 """
@@ -17,8 +17,8 @@ _COMMENT_PARENS_RE = re.compile(r"\([^)]*\)")
 G_DESCRIPTIONS = {
     0: "Movimiento rápido (G0): posicionamiento sin avance programado; no debe cortar material.",
     1: "Interpolación lineal (G1): movimiento controlado por el avance F activo.",
-    2: "Interpolación circular horaria (G2). La simulación de LogoRaster admite arcos XY G17 definidos con I/J o R.",
-    3: "Interpolación circular antihoraria (G3). La simulación de LogoRaster admite arcos XY G17 definidos con I/J o R.",
+    2: "Interpolación circular horaria (G2). La simulación de LogoRaster aproxima arcos circulares/helicoidales en G17/G18/G19 con los offsets I/J, I/K o J/K, o con R.",
+    3: "Interpolación circular antihoraria (G3). La simulación de LogoRaster aproxima arcos circulares/helicoidales en G17/G18/G19 con los offsets I/J, I/K o J/K, o con R.",
     17: "Selecciona el plano XY.", 18: "Selecciona el plano XZ.", 19: "Selecciona el plano YZ.",
     20: "Programa las dimensiones en pulgadas.", 21: "Programa las dimensiones en milímetros.",
     40: "Cancela la compensación de radio de herramienta.",
@@ -287,30 +287,46 @@ def analyze_nc_source(source: str) -> NCAnalysis:
             # signed R. The inspector does not duplicate geometric validation,
             # so this is deliberately labelled as a candidate, not guaranteed.
             arc_words = {key for key, _value in words if key in {"I", "J", "K", "R"}}
-            arc_has_center = bool(arc_words & {"I", "J", "R"})
-            arc_has_ij_and_r = bool(arc_words & {"I", "J"}) and "R" in arc_words
-            if plane == "XY (G17)" and arc_has_center and not arc_has_ij_and_r and "K" not in arc_words:
-                move_kind = f"G{line_motion} arco XY aproximado"
+            plane_specs = {
+                "XY (G17)": ("XY", {"I", "J"}, "K"),
+                "XZ (G18)": ("XZ", {"I", "K"}, "J"),
+                "YZ (G19)": ("YZ", {"J", "K"}, "I"),
+            }
+            plane_spec = plane_specs.get(plane)
+            if plane_spec:
+                plane_label, center_letters, forbidden_letter = plane_spec
+                arc_has_center = bool(arc_words & (center_letters | {"R"}))
+                arc_has_radius_and_center = bool(arc_words & center_letters) and "R" in arc_words
+                used_center_letters = arc_words & center_letters
+            else:
+                plane_label, center_letters, forbidden_letter = (plane, set(), "")
+                arc_has_center = False
+                arc_has_radius_and_center = False
+                used_center_letters = set()
+            if plane_spec and arc_has_center and not arc_has_radius_and_center and forbidden_letter not in arc_words:
+                move_kind = f"G{line_motion} arco {plane_label} aproximado"
                 center_note = (
-                    f"I/J se interpretan como {'coordenadas absolutas' if arc_center_absolute else 'desplazamientos incrementales'} del centro."
-                    if arc_words & {"I", "J"}
+                    f"{'/'.join(sorted(used_center_letters))} se interpretan como "
+                    f"{'coordenadas absolutas' if arc_center_absolute else 'desplazamientos incrementales'} del centro."
+                    if used_center_letters
                     else "El radio R define la curva; su signo puede seleccionar el arco menor o mayor."
                 )
                 descriptions.append(
-                    f"G{line_motion} en G17: el motor de trayectoria aproxima el arco XY con segmentos lineales "
-                    f"si la definición geométrica es válida. {center_note} "
+                    f"G{line_motion} en {plane}: el motor de trayectoria aproxima el arco {plane_label} "
+                    f"con segmentos lineales si la definición geométrica es válida. {center_note} "
                     "La distancia mostrada entre extremos es la cuerda, no la longitud real del arco."
                 )
             else:
                 move_kind = f"G{line_motion} arco (sin simular)"
-                if plane != "XY (G17)":
-                    diagnostics.append(("aviso", f"G{line_motion} en {plane}: NC Studio solo simula arcos en G17 (XY); conserva el punto final, pero no traza la curva en este plano." ))
-                elif arc_has_ij_and_r:
-                    diagnostics.append(("aviso", f"G{line_motion}: no combines I/J y R en el mismo bloque de arco." ))
-                elif "K" in arc_words:
-                    diagnostics.append(("aviso", f"G{line_motion} en G17: la palabra K no es válida para un arco XY; no se simula la curva." ))
+                if not plane_spec:
+                    diagnostics.append(("aviso", f"G{line_motion} en {plane}: el simulador no interpreta arcos en este plano." ))
+                elif arc_has_radius_and_center:
+                    diagnostics.append(("aviso", f"G{line_motion}: no combines {'/'.join(sorted(center_letters))} y R en el mismo bloque de arco." ))
+                elif forbidden_letter in arc_words:
+                    diagnostics.append(("aviso", f"G{line_motion} en {plane}: la palabra {forbidden_letter} no pertenece a este plano de arco; no se simula la curva." ))
                 else:
-                    diagnostics.append(("aviso", f"G{line_motion} en G17: falta definir el centro con I/J o el radio R; el simulador conserva el punto final, pero no traza la curva." ))
+                    expected_letters = "/".join(sorted(center_letters))
+                    diagnostics.append(("aviso", f"G{line_motion} en {plane}: falta definir el centro con {expected_letters} o el radio R; el simulador conserva el punto final, pero no traza la curva." ))
             totals["g2_g3_count"] += 1
 
         # G0 XY and Z-only moves are separated in the editor legend/summary.
