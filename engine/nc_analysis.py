@@ -1,9 +1,9 @@
 """Didactic NC analysis: modal state, per-line explanations and diagnostics.
 
-This module deliberately does not pretend to be a complete CNC interpreter.
-It describes the common ISO/GRBL subset supported by LogoRaster's simulator,
-including sampled G17 XY arcs, and flags unsupported planes, canned cycles
-and controller-specific blocks explicitly.
+This is not a universal CNC interpreter. It explains the documented LogoRaster
+3-axis milling subset, including sampled G17 XY arcs and the simulated G73/G81/
+G82/G83 drilling cycles, and flags unsupported planes and controller-specific
+blocks explicitly.
 """
 from __future__ import annotations
 
