@@ -38,3 +38,22 @@ def test_grid_shows_coordinate_references_from_selected_origin():
     assert "Coordinate labels every 50 mm, measured from the selected XY origin." in app
     assert "badge(label(n*majorStep),x+3,3)" in app
     assert "badge(label(n*majorStep),3,y+3)" in app
+
+
+def test_mobile_cam_preview_controls_do_not_cover_the_workpiece():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    css = Path("web/cam-mobile-fixes.css").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+
+    assert 'href="/assets/cam-mobile-fixes.css"' in html
+    assert "#vStage .v-preview-switch" in css
+    assert "position: relative" in css
+    assert "stage.clientHeight-switchPanel.offsetHeight-24" in app
+
+
+def test_centre_and_origin_markers_are_drawn_over_the_toolpath():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+
+    assert app.index("drawVToolpath(ctx,width,height,crop);") < app.index("const ox=fx*crop.sourceWidth-crop.x")
+    assert "ctx.fillStyle='#ff9f43'" in app
+    assert "ctx.strokeStyle='#fff0d9'" in app
