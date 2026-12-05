@@ -467,6 +467,13 @@
     if (!marks.parentElement) row.appendChild(marks);
   }
 
+  function renderTimeSuggestions(data, host) {
+    if (!host) return;
+    host.replaceChildren();
+    const suggestions = Array.isArray(data.suggestions) ? data.suggestions : [];
+    suggestions.forEach(value => host.appendChild(node('li','',String(value))));
+  }
+
   function renderCamBreakdown(prefix) {
     const time = $(prefix === 'v' ? 'vTime' : 'zTime');
     if (!time) return;
@@ -484,6 +491,7 @@
     const list = detail.querySelector('.aether-time-bars');
     if (!list) return;
     list.replaceChildren();
+    renderTimeSuggestions(data, detail.querySelector('.aether-time-suggestions'));
     groups.forEach(([label,key,textKey]) => {
       const seconds = Number(data[key]) || 0;
       const item = node('div','aether-time-row');
@@ -509,8 +517,9 @@
       const body = node('div','aether-cam-time-body');
       const total = node('b','aether-time-total','Total estimado: —');
       const bars = node('div','aether-time-bars');
+      const suggestions = node('ul','aether-time-suggestions');
       const caveat = node('small','aether-time-caveat','Estimación teórica; no incluye aceleraciones, cambios de herramienta ni retardos propios del control.');
-      body.append(total,bars,caveat);
+      body.append(total,bars,suggestions,caveat);
       detail.append(summary,body);
       dock.insertAdjacentElement('afterend',detail);
       renderCamBreakdown(prefix);
@@ -533,7 +542,7 @@
     const timePane = node('div','inspector-pane aether-inspector-pane');
     timePane.id = 'aetherInspectorTime';
     timePane.hidden = true;
-    timePane.innerHTML = '<div class="aether-nc-time"><h3>Desglose temporal</h3><b class="aether-time-total">Total estimado: —</b><div class="aether-time-bars"></div><small>Estimación geométrica teórica. No incluye aceleraciones ni retardos del control.</small></div>';
+    timePane.innerHTML = '<div class="aether-nc-time"><h3>Desglose temporal</h3><b class="aether-time-total">Total estimado: —</b><div class="aether-time-bars"></div><ul class="aether-time-suggestions"></ul><small>Estimación geométrica teórica. No incluye aceleraciones ni retardos del control.</small></div>';
     body.append(statsPane,timePane);
 
     // Los cuatro tabs originales deben ocultar las dos extensiones Aether al cambiar de sección.
@@ -603,6 +612,7 @@
     if (!list) return;
     list.replaceChildren();
     const total = Number(data.total_seconds) || 0;
+    renderTimeSuggestions(data, pane.querySelector('.aether-time-suggestions'));
     groups.forEach(([label,key,textKey]) => {
       const seconds = Number(data[key]) || 0;
       const row = node('div','aether-time-row');
