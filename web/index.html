@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0a0f1b" />
   <title>LogoRaster Web 3.1 · Aether</title>
-  <link rel="stylesheet" href="/assets/style.css" />
+  <link rel="stylesheet" href="/assets/style.css?v=aether-audit-1" />
   <link rel="stylesheet" href="/assets/cam-mobile-fixes.css" />
 </head>
 <body>
@@ -22,7 +22,7 @@
     <aside class="sidebar">
       <button class="nav-item active" data-mode="vcarve"><span class="nav-icon">◇</span><span>V-CARVE</span></button>
       <button class="nav-item" data-mode="zdepth"><span class="nav-icon">▦</span><span>Z-DEPTH</span></button>
-      <button class="nav-item" data-mode="nc"><span class="nav-icon">&lt;/&gt;</span><span>NC STUDIO</span></button>
+      <button class="nav-item" data-mode="nc"><span class="nav-icon">&lt;/&gt;</span><span>NC STUDIO</span></button><button class="nav-item nav-aula" id="navAula" type="button"><span class="nav-icon">▤</span><span>AULA</span></button>
       <div class="sidebar-bottom"><span class="tiny-muted">V8.6 ENGINE</span><span class="tiny-muted">LOCAL CAM</span></div>
     </aside>
 
@@ -136,7 +136,7 @@
 
       <!-- NC STUDIO -->
       <section class="mode-view" id="mode-nc">
-        <div class="mode-toolbar nc-toolbar"><div class="mode-heading"><span class="eyebrow">NC WORKSPACE</span><h1>NC Studio <span>Editor CNC · G-code</span></h1></div><div class="toolbar-actions"><label class="btn secondary file-btn">Abrir .NC<input type="file" id="ncFile" accept=".nc,.gcode,.tap,.ngc,.cnc,.txt"></label><button class="btn secondary" id="ncSave">Guardar</button><button class="btn secondary" id="ncDownload">Guardar como</button><button class="btn secondary" id="ncValidate">Validar</button><button class="btn secondary" id="ncLibraryOpen">Códigos CNC</button><button class="btn secondary" id="ncBlockToggle">Bloque</button><button class="btn secondary" id="ncToolToggle">Biblioteca herramientas</button><button class="btn primary" id="ncStock">Calcular material 3D</button><span class="filename" id="ncFilename">Sin programa</span></div></div>
+        <div class="mode-toolbar nc-toolbar"><div class="mode-heading"><span class="eyebrow">NC WORKSPACE</span><h1>NC Studio <span>Editor CNC · G-code</span></h1></div><div class="toolbar-actions"><label class="btn secondary file-btn">Abrir .NC<input type="file" id="ncFile" accept=".nc,.gcode,.tap,.ngc,.cnc,.txt"></label><button class="btn secondary" id="ncSave">Guardar</button><button class="btn secondary" id="ncValidate">Validar</button><button class="btn primary" id="ncStock">Calcular material 3D</button><details class="nc-toolbar-more"><summary class="btn secondary">Más herramientas ▾</summary><div class="nc-toolbar-more-menu"><button class="btn secondary" id="ncDownload">Guardar como</button><button class="btn secondary" id="ncLibraryOpen">Códigos CNC</button><button class="btn secondary" id="ncBlockToggle">Bloque</button><button class="btn secondary" id="ncToolToggle">Biblioteca herramientas</button></div></details><span class="filename" id="ncFilename">Sin programa</span></div></div>
         <div class="nc-layout">
           <section class="editor-panel panel"><div class="panel-head editor-head"><div><span class="panel-kicker">01 / PROGRAMA</span><h2>Editor NC</h2></div><div class="editor-head-right"><span id="ncLineCount">0 líneas</span><label class="follow-label"><input id="ncFollow" type="checkbox" checked> Seguir simulación</label></div></div>
             <div class="editor-tools"><button id="ncUndo" title="Deshacer">↶</button><button id="ncRedo" title="Rehacer">↷</button><button id="ncFind" title="Buscar en el programa" aria-expanded="false">⌕ Buscar</button><button id="ncExplain" title="Explicar línea seleccionada">? Explicar línea</button><span class="editor-status" id="ncDirty">Sin cambios</span></div>
@@ -186,10 +186,10 @@
                 <label class="field"><span>Centro X</span><div class="input-unit"><input id="ncStockCX" type="number" step="0.1"><em>mm</em></div></label>
                 <label class="field"><span>Centro Y</span><div class="input-unit"><input id="ncStockCY" type="number" step="0.1"><em>mm</em></div></label>
                 <label class="field"><span>Espesor bruto Z</span><div class="input-unit"><input id="ncStockZ" type="number" min="0.1" step="0.1"><em>mm</em></div></label>
-                 <label class="field"><span>Calidad de malla 3D</span><select id="ncGridPreset"><option value="1.2">Rápida · 1,2 mm</option><option value="0.8" selected>Equilibrada · 0,8 mm</option><option value="0.4">Detalle fino · 0,4 mm</option><option value="custom">Personalizada</option></select></label>
+                 <label class="field"><span>Calidad de malla 3D</span><select id="ncGridPreset" aria-label="Calidad de malla 3D"><option value="1.2">Rápida · 1,2 mm</option><option value="0.8" selected>Equilibrada · 0,8 mm</option><option value="0.4">Detalle fino · 0,4 mm</option><option value="custom">Personalizada</option></select></label>
                  <label class="field"><span>Resolución 3D (paso de malla)</span><div class="input-unit"><input id="ncGridStep" type="number" value="0.8" min="0.08" step="0.05"><em>mm</em></div></label>
                  <p class="nc-grid-resolution-note" id="ncGridResolutionNote">Menor paso = más detalle y mayor consumo. La malla se limita a 150.000 celdas.</p>
-                <label class="field span-2"><span>Tipo de herramienta</span><select id="ncToolType"><option value="auto" selected>Automática · metadatos NC</option><option value="V-bit">Fresa en V</option><option value="flat">Fresa cilíndrica plana</option><option value="ball">Fresa esférica</option></select></label>
+                <label class="field span-2"><span>Tipo de herramienta</span><select id="ncToolType" aria-label="Tipo de herramienta para la simulación"><option value="auto" selected>Automática · metadatos NC</option><option value="V-bit">Fresa en V</option><option value="flat">Fresa cilíndrica plana</option><option value="ball">Fresa esférica</option></select></label>
                 <label class="field"><span>Ø máximo V</span><div class="input-unit"><input id="ncToolD" type="number" value="3.175" min="0.2" step="0.025"><em>mm</em></div></label>
                 <label class="field" id="ncToolAngleField"><span>Ángulo V</span><div class="input-unit"><input id="ncToolA" type="number" value="120" min="1" max="179"><em>°</em></div></label>
                 <label class="field" id="ncToolTipField"><span>Ø punta</span><div class="input-unit"><input id="ncToolTip" type="number" value="0.2" min="0" step="0.05"><em>mm</em></div></label>
@@ -348,6 +348,6 @@
   <script src="/assets/playback-core.js"></script>
   <script src="/assets/nc-library.js"></script>
   <script src="/assets/nc-tutorials.js"></script>
-  <script src="/assets/app.js?v=cam-markers-2"></script>
+  <script src="/assets/app.js?v=aether-audit-1"></script>
 </body>
 </html>
