@@ -1048,7 +1048,7 @@
     const max=Math.max(0,state.moves.length-1);state.currentMove=Math.max(0,Math.min(max,state.currentMove));$('ncTimeline').max=max;$('ncTimeline').value=state.currentMove;
     $('ncBlockLabel').textContent=`Bloque ${fmt(state.currentMove+1,0)} / ${fmt(state.moves.length,0)}`;
     const m=state.moves[state.currentMove];
-    const motionLabel=m?.source_motion===2?'Arco G2':m?.source_motion===3?'Arco G3':m?.code===0?'Rápido':'Corte';
+    const motionLabel=m?.code===4?'Pausa G4':m?.source_motion===2?'Arco G2':m?.source_motion===3?'Arco G3':m?.code===0?'Rápido':'Corte';
     $('ncLineLabel').textContent=m?`Línea ${m.line} · ${motionLabel}`:'Línea —';
     if(m){state.currentSourceLine=m.line;updateExecutionMarker();if(state.playing&&$('ncFollow').checked)followLineIfNeeded(m.line);}
     renderPlaybackFrame();
