@@ -9,7 +9,7 @@
     [0,'Movimiento rápido','Posicionamiento rápido de los ejes. No debe utilizarse para cortar.','G0 X0 Y0 Z5','ISO/Fanuc; GRBL; LinuxCNC; Fagor, con diferencias de trayectoria.','Se interpola como rápido; comprobar movimientos por encima de la pieza.'],
     [1,'Interpolación lineal','Movimiento recto al avance F activo.','G1 X25 Y10 Z-1 F500','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado por el simulador.'],
     [2,'Arco horario','Interpolación circular en sentido horario, según el plano activo.','G2 X20 Y0 I-5 J0 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos circulares/helicoidales en G17/G18/G19 con los offsets I/J, I/K o J/K, o con R.'],
-    [3,'Arco antihorario','Interpolación circular en sentido antihorario.','G3 X0 Y20 I0 J10 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos XY G17; otros planos pueden no estar soportados.'],
+    [3,'Arco antihorario','Interpolación circular en sentido antihorario.','G3 X0 Y20 I0 J10 F300','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','La simulación web aproxima arcos circulares/helicoidales en G17/G18/G19 con los offsets I/J, I/K o J/K, o con R.'],
     [4,'Pausa temporizada','Pausa durante un tiempo P, cuando el control admite esta variante.','G4 P2','La unidad de P depende del control.','No simula el tiempo de espera como trayectoria.'],
     [5,'Movimiento rápido suavizado','Variante de spline presente en algunos controles.','G5 X20 Y10 I2 J0 P2 Q0','LinuxCNC y controles concretos; no universal.','No interpretado como spline.'],
     [10,'Ajuste de datos','Define datos/offsets mediante parámetros dependientes del control.','G10 L2 P1 X0 Y0 Z0','Fanuc/LinuxCNC y variantes; sintaxis no universal.','Requiere offsets del control.'],
