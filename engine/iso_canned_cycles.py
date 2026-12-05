@@ -283,16 +283,27 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
             emit(f"; NC Studio: {suppressed_cycle} omitido por R/Z no finitos", source_line)
             continue
         q_value = float(params.get("q", 0.0)) * unit_scale if code in (73, 83) else 0.0
-        pecks = max(1, math.ceil((r_plane - bottom) / q_value)) if code in (73, 83) and q_value > 0 else 1
-        if code in (73, 83) and (not math.isfinite(q_value) or q_value <= 0 or pecks > MAX_CYCLE_PECKS):
-            warnings.append(
-                f"Línea {source_line}: Q genera más de {MAX_CYCLE_PECKS} picoteos o no es finito; "
-                "el ciclo se omite para proteger el rendimiento."
-            )
+        depth_span = r_plane - bottom
+        if not math.isfinite(depth_span) or depth_span <= 0:
+            warnings.append(f"Línea {source_line}: el intervalo de profundidad del ciclo no es válido.")
             suppressed_cycle = f"G{code}"
             cycle = None
-            emit(f"; NC Studio: {suppressed_cycle} omitido por límite de picoteos", source_line)
+            emit(f"; NC Studio: {suppressed_cycle} omitido por intervalo de profundidad", source_line)
             continue
+        if code in (73, 83):
+            peck_ratio = depth_span / q_value if math.isfinite(q_value) and q_value > 0 else math.inf
+            if not math.isfinite(q_value) or q_value <= 0 or not math.isfinite(peck_ratio) or peck_ratio > MAX_CYCLE_PECKS:
+                warnings.append(
+                    f"Línea {source_line}: Q genera más de {MAX_CYCLE_PECKS} picoteos o no es finito; "
+                    "el ciclo se omite para proteger el rendimiento."
+                )
+                suppressed_cycle = f"G{code}"
+                cycle = None
+                emit(f"; NC Studio: {suppressed_cycle} omitido por límite de picoteos", source_line)
+                continue
+            pecks = max(1, math.ceil(peck_ratio))
+        else:
+            pecks = 1
         moves_per_hole = 4 if code in (81, 82) else (
             2 * pecks + 4 if code == 73 else 3 * pecks + 2
         )
