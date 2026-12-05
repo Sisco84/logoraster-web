@@ -15,8 +15,8 @@ Esta iteración completa la siguiente capa del informe de auditoría de Claude y
 - Transporte móvil con Reproducir/Pausar, avance de bloque y selector de velocidad deslizante conectado al control de velocidad NC.
 - Lectura dinámica XYZ/F/S, tiempo de reproducción y marcas de rápidos/cortes en la línea de tiempo.
 - Cámara con vistas Planta, Frente, Lateral, Isométrica y Restablecer para trayectorias y bloque 3D.
-- Inspector extendido con Estadísticas, Tiempos y lista de preflight. El contador de avisos abre el panel de diagnósticos mediante ratón o teclado.
-- Marcas en el margen del editor para rápidos, cortes y entradas Z. La selección de texto, la ejecución y el seguimiento del editor existentes se mantienen.
+- Inspector extendido con Estadísticas, Tiempos y preflight unificado: interpreta el resultado del parser, las alertas del análisis CNC, los metadatos de herramienta y las cotas reales de corte. El contador de avisos abre el panel de diagnósticos mediante ratón o teclado.
+- Marcas en el margen del editor para rápidos, cortes y entradas Z; resaltados independientes para caret, rango de selección y bloque ejecutado, además del seguimiento sincronizado.
 
 ### V-Carve y Z-Depth
 
