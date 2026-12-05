@@ -1,0 +1,46 @@
+from pathlib import Path
+import re
+
+
+def test_aether_ui_assets_and_core_user_proposals_are_wired():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+
+    assert 'href="/assets/ui-aether.css?v=aether-pro-full-1"' in html
+    assert '<script src="/assets/ui-aether.js?v=aether-pro-full-1"></script>' in html
+    assert 'option value="centerline"' in html
+    assert "setNcLayout" in ui and "aether-nc-divider" in ui
+    assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
+    assert "setTheme" in ui and "aether-lesson-diagrams" in ui
+    assert "aetherInspectorStats" in ui and "aetherInspectorTime" in ui
+    assert "makeWarningInteractive" in ui
+    assert "getSimulationSnapshot" in app
+    assert "100dvh" in css and "safe-area-inset-bottom" in css
+    assert "body[data-theme=\"aula\"]" in css
+    assert "aether-nc-layout-controls" in css
+
+
+def test_centerline_and_time_breakdown_are_real_backend_features():
+    engine = Path("engine/lr_engine.py").read_text(encoding="utf-8")
+    backend = Path("app.py").read_text(encoding="utf-8")
+    timing = Path("engine/nc_time.py").read_text(encoding="utf-8")
+
+    assert "def _zhang_suen_skeleton" in engine
+    assert "def _trace_centerline_paths" in engine
+    assert 'planner == "centerline"' in engine
+    assert "CONTORNEADO POR LINEA CENTRAL" in engine
+    assert "estimate_time_breakdown(parsed.moves)" in backend
+    assert "time_breakdown" in backend
+    assert "entry_seconds" in timing and "rapid_seconds" in timing
+
+
+def test_all_static_html_ids_are_unique_and_listed_in_the_ui_contract():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    contract = Path("docs/ui-contract.md").read_text(encoding="utf-8")
+    ids = re.findall(r'\bid="([^"]+)"', html)
+
+    assert len(ids) == len(set(ids)), "HTML IDs must remain unique"
+    for item in ids:
+        assert f"- `{item}`" in contract, f"Missing ID contract entry: {item}"
