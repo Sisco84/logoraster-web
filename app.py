@@ -425,7 +425,15 @@ def nc_parse(payload: NCText, user: User = Depends(current_user)):
 def nc_analyze(payload: NCText, user: User = Depends(current_user)):
     try:
         analysis = NA.analyze_nc_source(payload.text)
-        parsed_for_time = GS.parse_gcode_text(payload.text)
+        try:
+            parsed_for_time = GS.parse_gcode_text(payload.text)
+            time_breakdown = estimate_time_breakdown(parsed_for_time.moves)
+        except Exception:
+            # A temporal estimate must not block the educational NC diagnostics.
+            time_breakdown = estimate_time_breakdown([])
+            time_breakdown["basis"] = (
+                "Desglose no disponible: el intérprete de trayectorias no pudo medir este programa."
+            )
         return {
             "ok": True,
             "lines": [{
@@ -436,7 +444,7 @@ def nc_analyze(payload: NCText, user: User = Depends(current_user)):
             } for line in analysis.lines],
             "diagnostics": analysis.diagnostics,
             "stats": analysis.stats,
-"time_breakdown": estimate_time_breakdown(parsed_for_time.moves),
+            "time_breakdown": time_breakdown,
         }
     except Exception as exc:
         raise HTTPException(400, str(exc)) from exc
