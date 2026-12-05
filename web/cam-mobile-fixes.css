@@ -1,0 +1,40 @@
+/* CAM mobile preview: keep controls in normal flow instead of covering the workpiece. */
+@media (max-width: 720px) {
+  #vStage {
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
+    gap: 0;
+    min-height: 420px;
+  }
+
+  #vStage .v-preview-switch {
+    position: relative;
+    inset: auto;
+    left: auto;
+    right: auto;
+    top: auto;
+    width: auto;
+    margin: 10px 10px 6px;
+    align-self: stretch;
+    flex: 0 0 auto;
+    z-index: 2;
+  }
+
+  #vStage .v-preview-switch > span {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.35;
+  }
+
+  #vStage .v-workpiece-viewport {
+    margin: 8px auto 18px;
+    flex: 0 0 auto;
+    max-width: 90%;
+  }
+
+  #vStage #vStageOverlay {
+    z-index: 3;
+  }
+}
