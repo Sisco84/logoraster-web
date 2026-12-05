@@ -318,3 +318,13 @@ body[data-theme="aula"] .aether-mobile-primary{background:#0c8889;color:#fff;bor
 .aether-time-suggestions{display:grid;gap:5px;margin:2px 0 0;padding-left:17px;color:#aabfce;font-size:9px;line-height:1.55}
 .aether-time-suggestions li::marker{color:#49bdb6}
 body[data-theme="aula"] .aether-time-suggestions{color:#526b80}
+
+/* Distinguish caret, text selection and simulated execution in the NC editor. */
+#ncHighlight [data-line].cursor-line{background:rgba(49,196,191,.09);box-shadow:inset 2px 0 rgba(71,211,202,.72)}
+#ncGutterNumbers [data-line].cursor-line{background:rgba(49,196,191,.13);color:#9fe5df}
+#ncHighlight [data-line].selected-line{background:rgba(86,149,214,.15)}
+#ncGutterNumbers [data-line].selected-line{background:rgba(86,149,214,.12);color:#b4d2ec}
+#ncHighlight [data-line].exec-line{position:relative;background:rgba(229,171,94,.16);box-shadow:inset 3px 0 #d9a65f}
+#ncGutterNumbers [data-line].active-line{background:rgba(229,171,94,.14);color:#f0c98e}
+body[data-theme="aula"] #ncHighlight [data-line].cursor-line{background:rgba(36,172,165,.16)}
+body[data-theme="aula"] #ncHighlight [data-line].selected-line{background:rgba(75,139,203,.22)}
