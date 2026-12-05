@@ -533,6 +533,8 @@
   $('vShowToolpath').addEventListener('change',renderVWorkpiece);
 
   function setMetrics(prefix,metrics) {
+    const timeTarget=$(prefix==='v'?'vTime':'zTime');
+    if(timeTarget)timeTarget.dataset.timeBreakdown=JSON.stringify(metrics.time_breakdown||{});
     if(prefix==='v'){
       $('vTime').textContent=metrics.time_text;$('vCalcStatus').textContent='Estimación calculada · NC listo para abrir';$('vCutDistance').textContent=`${fmt(metrics.cut_distance,1)} mm`;$('vRapidDistance').textContent=`${fmt(metrics.rapid_axis_distance,1)} mm`;
     } else {$('zTime').textContent=metrics.time_text;$('zCalcStatus').textContent='Estimación calculada · NC listo para abrir';$('zSegments').textContent=metrics.segments;$('zResidual').textContent=`${fmt(metrics.residual_pixels,0)} celdas`;}
@@ -711,6 +713,8 @@
     }
     $('ncMoveCount').textContent=`${fmt(state.moves.length,0)} MOV.`;
     $('ncParseState').textContent=`${fmt(state.moves.length,0)} movimientos · interpretado`;
+    $('ncParseState').dataset.timeBreakdown=JSON.stringify(result.time_breakdown||{});
+    $('ncParseState').dataset.warnings=JSON.stringify(result.warnings||[]);
     const warningCount=(result.warnings||[]).length;
     $('ncWarnings').textContent=warningCount?(warningCount===1?'1 aviso':`${warningCount} avisos`):'';
     $('ncTimeline').max=Math.max(0,state.moves.length-1);state.currentMove=Math.min(state.currentMove,Math.max(0,state.moves.length-1));
@@ -1403,7 +1407,16 @@
     toast('Perfil de '+String(payload.materialLabel||payload.material||'material')+' aplicado a '+(mode==='v'?'V-Carve':'Z-Depth')+'. Revisa valores y herramienta; pulsa Generar para crear el NC.'+missing);
     return {ok:true,mode,applied,skipped};
   }
+  window.addEventListener('logoraster:trajectory-view',event=>{
+    const preset=event.detail&&event.detail.preset;
+    if(preset==='top'){state.trajectory3d.yaw=0;state.trajectory3d.pitch=1.42;}
+    else if(preset==='front'){state.trajectory3d.yaw=0;state.trajectory3d.pitch=0.08;}
+    else if(preset==='side'){state.trajectory3d.yaw=1.57;state.trajectory3d.pitch=0.12;}
+    else {state.trajectory3d.yaw=0.72;state.trajectory3d.pitch=0.78;}
+    resizeTrajectory3D();
+  });
   window.LogoRasterApp={
+    getSimulationSnapshot:()=>({moves:state.moves,currentMove:state.currentMove,playing:state.playing}),
     applyCutProfile:applyCutProfileToCam,
     insertSnippet:(snippet)=>{const t=$('ncCode'),start=t.selectionStart,end=t.selectionEnd,before=t.value.slice(0,start),after=t.value.slice(end);const prefix=before&&!before.endsWith('\n')?'\n':'';const suffix=after&&!after.startsWith('\n')?'\n':'';const value=String(snippet||'').trim();if(!value)return false;t.value=before+prefix+value+suffix+after;const cursor=before.length+prefix.length+value.length;t.focus();t.setSelectionRange(cursor,cursor);t.dispatchEvent(new Event('input',{bubbles:true}));updateCursorReadout();refreshEditorDecorations();toast('Ejemplo insertado. Revisa unidades, origen, herramienta y seguridad antes de simular.');return true;},
     loadProgram:(program,name='tutorial.nc')=>{const value=String(program||'').trim();if(!value)return false;openNcText(value,name,null,false);setMode('nc');updateCursorReadout();toast('Programa de tutorial cargado en NC Studio. Comprueba avisos, origen, herramienta y alturas antes de simular.');return true;},
