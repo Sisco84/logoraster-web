@@ -55,6 +55,7 @@ jobs:
           node --check web/playback-core.js
           node --check web/app.js
           node --check web/nc-library.js
+          node --check web/nc-tutorials.js
           node --check web/account.js
           node --check web/stock3d.js
           node --test tests/test_playback.js
