@@ -15,6 +15,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
     assert ".aether-time-suggestions" in ui or "renderTimeSuggestions" in ui
     assert "setTheme" in ui and "aether-lesson-diagrams" in ui
+    assert "aether-view-cube" in ui and "aether-cube-face" in ui
     assert "aetherInspectorStats" in ui and "aetherInspectorTime" in ui
     assert "Diagnóstico CNC" in ui and "Metadatos de herramienta" in ui
     assert "makeWarningInteractive" in ui
