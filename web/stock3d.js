@@ -319,8 +319,9 @@
       width=cssWidth;height=cssHeight;dpr=pixelRatio;
       ctx.setTransform(pixelRatio,0,0,pixelRatio,0,0);
       ctx.clearRect(0,0,cssWidth,cssHeight);
+      const lightTheme=document.body?.dataset.theme==='aula';
       const background=ctx.createLinearGradient(0,0,cssWidth,cssHeight);
-      background.addColorStop(0,'#101d2d');background.addColorStop(1,'#07111d');
+      background.addColorStop(0,lightTheme?'#f8fafc':'#101d2d');background.addColorStop(1,lightTheme?'#eaf0f6':'#07111d');
       ctx.fillStyle=background;ctx.fillRect(0,0,cssWidth,cssHeight);
 
       const cp=Math.cos(pitch);
@@ -405,7 +406,9 @@
       if(!gl)return;
       const rect=canvas.getBoundingClientRect();const nd=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(rect.width*nd)),h=Math.max(1,Math.round(rect.height*nd));
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;width=w;height=h;gl.viewport(0,0,w,h);}else{width=w;height=h;}
-      gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);gl.clearColor(.025,.055,.085,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
+      if(document.body?.dataset.theme==='aula')gl.clearColor(.965,.978,.99,1);else gl.clearColor(.025,.055,.085,1);
+      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.useProgram(program);gl.uniformMatrix4fv(uniforms.vp,false,cameraMatrix());gl.uniform3fv(uniforms.offset,[0,0,0]);
       drawMesh(meshes.grid,[0,0,0],.55);drawMesh(meshes.sides);drawMesh(meshes.top);
       if(showTool&&meshes.toolMesh){gl.disable(gl.CULL_FACE);drawMesh(meshes.toolMesh,toolOffset,.95);gl.enable(gl.CULL_FACE);}
@@ -413,6 +416,22 @@
     }
     function requestDraw(){if(!raf)raf=requestAnimationFrame(render);}
     function updateTool(position){if(!meshes||!position)return;const f=meshes.frame,d=meshes.maxDim,depth=Math.max(0,(meshes.depthSign||-1)*Number(position[2]||0));toolOffset=[(Number(position[0])-meshes.cx)/d,-depth/d*meshes.verticalScale,(Number(position[1])-meshes.cy)/d];requestDraw();}
+    function activateSoftwareCanvas(){
+      if(!canvas)canvas=document.getElementById('stock3dCanvas');
+      if(!canvas)return false;
+      let context=null;
+      try{context=canvas.getContext('2d',{alpha:false});}catch(_){context=null;}
+      // A canvas cannot switch from a created WebGL context to 2D. Replace the
+      // element when shader creation failed, preserving its id and attributes.
+      if(!context&&canvas.parentNode){
+        const previous=canvas,replacement=canvas.cloneNode(false);
+        replacement.width=previous.width||300;replacement.height=previous.height||150;
+        previous.replaceWith(replacement);canvas=replacement;
+        try{context=canvas.getContext('2d',{alpha:false});}catch(_){context=null;}
+      }
+      ctx=context;renderer=ctx?'canvas':'none';
+      return !!ctx;
+    }
     function supported(){
       if(renderer==='webgl'||renderer==='canvas')return true;
       if(!canvas)canvas=document.getElementById('stock3dCanvas');
@@ -421,9 +440,7 @@
         try{gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});}catch(e){gl=null;}
       }
       if(gl)return true;
-      try{ctx=canvas.getContext('2d',{alpha:false});}catch(e){ctx=null;}
-      if(ctx)renderer='canvas';
-      return !!ctx;
+      return activateSoftwareCanvas();
     }
     function bindCameraControls(){
       if(controlsBound||!canvas)return;
@@ -463,7 +480,7 @@
       });
       const end=e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;};
       canvas.addEventListener('pointerup',end);canvas.addEventListener('pointercancel',end);canvas.addEventListener('lostpointercapture',end);
-      canvas.addEventListener('wheel',e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.0012),.75,12);requestDraw();},{passive:false});
+      canvas.addEventListener('wheel',e=>{e.preventDefault();distance=clamp(distance*Math.exp(e.deltaY*.0012),.55,18);requestDraw();},{passive:false});
       canvas.addEventListener('dblclick',resetCamera);
       if(typeof ResizeObserver!=='undefined')resizeObserver=new ResizeObserver(requestDraw);
       if(resizeObserver)resizeObserver.observe(canvas);
@@ -480,14 +497,10 @@
         }catch(e){
           console.error('Stock3D WebGL; se probará Canvas 2D:',e);
           gl=null;program=null;uniforms=null;
-          try{ctx=canvas.getContext('2d',{alpha:false});}catch(_){ctx=null;}
-          renderer=ctx?'canvas':'none';
+          activateSoftwareCanvas();
         }
       }
-      if(!gl&&!ctx){
-        try{ctx=canvas.getContext('2d',{alpha:false});}catch(e){ctx=null;}
-        renderer=ctx?'canvas':'none';
-      }
+      if(!gl&&!ctx)activateSoftwareCanvas();
       if(renderer==='none')return false;
       bindCameraControls();
       if(renderer==='webgl')gl.useProgram(program);
