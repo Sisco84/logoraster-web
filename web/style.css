@@ -633,3 +633,18 @@
   .nc-toolbar-more-menu>.btn{width:100%;min-height:44px}
   .nc-toolbar .toolbar-actions>.filename{grid-column:1/-1}
 }
+
+/* Uniform, visible NC transport controls and reliable pointer gestures. */
+.sim-toolbar .transport{
+  box-sizing:border-box;display:inline-grid;place-items:center;flex:0 0 52px!important;
+  width:52px!important;min-width:52px!important;max-width:52px!important;
+  height:44px!important;min-height:44px!important;max-height:44px!important;
+  padding:0!important;font-size:0!important;line-height:1!important
+}
+.sim-toolbar .transport svg{display:block;width:18px;height:18px}
+#trajectory3dCanvas,#stock3dCanvas{touch-action:none;cursor:grab}
+#trajectory3dCanvas:active,#stock3dCanvas:active{cursor:grabbing}
+.stock-stage{touch-action:pan-y}
+@media(max-width:620px){
+  .sim-toolbar .transport{flex:0 0 52px!important;width:52px!important;max-width:52px!important;height:44px!important;min-height:44px!important}
+}
