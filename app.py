@@ -9,7 +9,7 @@ import tempfile
 import secrets
 from threading import BoundedSemaphore
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 from pathlib import Path
 from typing import Any
 from contextlib import asynccontextmanager
@@ -76,6 +76,43 @@ def _image_b64(image) -> str:
     buf = io.BytesIO()
     image.save(buf, format="PNG", optimize=True)
     return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _vcarve_aligned_color_preview(input_path: str, width: int, height: int,
+                                threshold: int, invert: bool, crop: bool,
+                                keep_ratio: bool) -> Image.Image:
+    """Color preview fitted exactly like the V-Carve mask in the physical XY frame.
+
+    This is important when automatic crop changes the source aspect ratio: NC
+    coordinates always span the complete stock frame, including any white bands.
+    """
+    with Image.open(input_path) as opened:
+        oriented = ImageOps.exif_transpose(opened)
+        if oriented.mode in ("RGBA", "LA") or "transparency" in oriented.info:
+            rgba = oriented.convert("RGBA")
+            background = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+            color = Image.alpha_composite(background, rgba).convert("RGB")
+        else:
+            color = oriented.convert("RGB")
+        gray = E.load_gray(input_path)
+        if crop:
+            source_mask = np.asarray(gray, dtype=np.uint8) < int(threshold)
+            if invert:
+                source_mask = ~source_mask
+            ys, xs = np.nonzero(source_mask)
+            if xs.size:
+                bounds = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
+                color = color.crop(bounds)
+    width, height = max(1, int(width)), max(1, int(height))
+    if keep_ratio:
+        scale = min(width / color.width, height / color.height)
+        new_width = min(width, max(1, round(color.width * scale)))
+        new_height = min(height, max(1, round(color.height * scale)))
+        fitted = color.resize((new_width, new_height), Image.Resampling.BOX)
+        output = Image.new("RGB", (width, height), (255, 255, 255))
+        output.paste(fitted, ((width - new_width) // 2, (height - new_height) // 2))
+        return output
+    return color.resize((width, height), Image.Resampling.BOX)
 
 
 def _as_float(value: Any, name: str, minimum: float | None = None,
@@ -312,6 +349,11 @@ def vcarve(
             nc_text = out.read_text(encoding="utf-8", errors="replace")
             preview = _image_b64(result["preview"])
             depth_preview = _image_b64(result["depth_preview"])
+            aligned_color_preview = _vcarve_aligned_color_preview(
+                str(src), result["frame"].nx, result["frame"].ny,
+                int(threshold), bool(invert), bool(crop), bool(keep_ratio),
+            )
+            aligned_preview = _image_b64(aligned_color_preview)
             moves = _parse_payload(nc_text)
             metrics = {k: result[k] for k in (
                 "step", "resolution", "planner", "rapid_moves", "chains", "pixels", "black_pixels",
@@ -320,7 +362,8 @@ def vcarve(
                 "model_width_mm", "model_height_mm", "geometry_alerts")}
             metrics["time_breakdown"] = moves["time_breakdown"]
             return {"ok": True, "filename": Path(file.filename or "output").stem + ".nc",
-                    "nc": nc_text, "preview_png": preview, "depth_preview_png": depth_preview, "metrics": metrics, **moves}
+                    "nc": nc_text, "preview_png": preview, "depth_preview_png": depth_preview,
+                    "aligned_preview_png": aligned_preview, "metrics": metrics, **moves}
         except HTTPException:
             raise
         except Exception as exc:
