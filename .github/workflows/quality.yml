@@ -58,4 +58,5 @@ jobs:
           node --check web/nc-tutorials.js
           node --check web/account.js
           node --check web/stock3d.js
+          node --check web/ui-aether.js
           node --test tests/test_playback.js
