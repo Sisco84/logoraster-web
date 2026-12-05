@@ -13,9 +13,9 @@
     [4,'Pausa temporizada','Pausa durante un tiempo P, cuando el control admite esta variante.','G4 P2','La unidad de P depende del control.','No simula el tiempo de espera como trayectoria.'],
     [5,'Movimiento rápido suavizado','Variante de spline presente en algunos controles.','G5 X20 Y10 I2 J0 P2 Q0','LinuxCNC y controles concretos; no universal.','No interpretado como spline.'],
     [10,'Ajuste de datos','Define datos/offsets mediante parámetros dependientes del control.','G10 L2 P1 X0 Y0 Z0','Fanuc/LinuxCNC y variantes; sintaxis no universal.','Requiere offsets del control.'],
-    [17,'Plano XY','Selecciona el plano XY, habitual para arcos en fresado.','G17','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Plano usado por la aproximación de arcos XY.'],
-    [18,'Plano XZ','Selecciona el plano XZ.','G18','ISO/Fanuc; LinuxCNC; Fagor; soporte variable en GRBL.','No se representa como arco real en la vista actual.'],
-    [19,'Plano YZ','Selecciona el plano YZ.','G19','ISO/Fanuc; LinuxCNC; Fagor; soporte variable en GRBL.','No se representa como arco real en la vista actual.'],
+    [17,'Plano XY','Selecciona el plano XY, habitual para arcos en fresado.','G17','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','G17: arcos circulares/helicoidales en XY aproximados mediante segmentos.'],
+    [18,'Plano XZ','Selecciona el plano XZ.','G18','ISO/Fanuc; LinuxCNC; Fagor; soporte variable en GRBL.','G18: arcos circulares/helicoidales XZ aproximados mediante segmentos; offsets I/K.'],
+    [19,'Plano YZ','Selecciona el plano YZ.','G19','ISO/Fanuc; LinuxCNC; Fagor; soporte variable en GRBL.','G19: arcos circulares/helicoidales YZ aproximados mediante segmentos; offsets J/K.'],
     [20,'Unidades en pulgadas','Interpreta las cotas lineales en pulgadas.','G20','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','El análisis educativo convierte a mm; verificar el intérprete de trayectoria.'],
     [21,'Unidades en milímetros','Interpreta las cotas lineales en milímetros.','G21','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Interpretado en el análisis y CAM de LogoRaster.'],
     [28,'Retorno a referencia','Ordena retorno a posición de referencia; la secuencia depende del control.','G28 G91 Z0 G90','Fanuc/LinuxCNC/controles industriales; no universal.','No se simula la referencia física de máquina.'],
@@ -102,8 +102,8 @@
   words.forEach(([code,t,d,e])=>add(code,'Direcciones · palabras',t,d,e,'Palabra ISO común; interpretación dependiente del bloque y del control.','El visor puede mostrar la palabra, pero no implica que la función esté implementada.'));
   // Coverage is mapped to the behaviour of LogoRaster's current parser
   // (engine/gcode_simulator.py), not to a promise about a physical controller.
-  const trajectoryCodes=new Set(['G0','G1','G17','G20','G21','G73','G81','G82','G83','G90','G91','G92','G92.1']);
-  const partialCodes=new Set(['G2','G3','G18','G19','G90.1','G91.1','I/J/K','R']);
+  const trajectoryCodes=new Set(['G0','G1','G17','G18','G19','G20','G21','G73','G81','G82','G83','G90','G91','G92','G92.1']);
+  const partialCodes=new Set(['G2','G3','G90.1','G91.1','I/J/K','R']);
   const recognisedCodes=new Set(['G40','G49','G80','G94']);
   const warningCodes=new Set(['G10','G28','G30','G41','G42','G43','G44','G53','G54','G55','G56','G57','G58','G59']);
   function supportFor(item){
