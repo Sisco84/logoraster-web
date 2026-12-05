@@ -205,6 +205,42 @@ M30
 %`
     },
     {
+      id: 'multiturn-arcs',
+      level: '04 · Intermedio',
+      title: 'Arcos de varias vueltas con P',
+      objective: 'Comprender cómo P amplía un arco G2/G3 para recorrer varias vueltas completas sin cambiar el centro.',
+      concepts: [
+        ['P', 'Número total de vueltas solicitado en el perfil tipo LinuxCNC implementado. P1 es una vuelta; P2 son dos.'],
+        ['I / J / K', 'Definen el centro del arco en el plano activo. Para varias vueltas se requiere formato de centro.'],
+        ['G17 / G18 / G19', 'La extensión P funciona en los tres planos principales del simulador.'],
+        ['Límite', 'LogoRaster acepta P entero entre 1 y 32 para mantener acotada la simulación.']
+      ],
+      steps: [
+        'Carga el ejemplo y localiza el bloque G3 con P2.',
+        'Observa que el punto inicial y final coinciden, pero la herramienta realiza dos vueltas completas.',
+        'Cambia P2 por P1 y vuelve a simular para comparar la longitud.',
+        'Prueba P0, P1.5 y P33: el motor debe rechazar esos valores y advertirlo.'
+      ],
+      observe: [
+        'P2 genera dos vueltas totales, no dos vueltas adicionales.',
+        'El punto final programado se conserva después de completar las vueltas.',
+        'La longitud de trayectoria aumenta con el número de vueltas aunque el inicio y el final sean iguales.'
+      ],
+      check: 'En este perfil, ¿cuántas vueltas completas representa P2?',
+      answer: 'Dos vueltas totales. El valor P cuenta el total de vueltas del arco, por lo que P2 añade una vuelta completa a la trayectoria básica de una vuelta.',
+      warning: 'La interpretación de P en G2/G3 depende del control. Esta lección usa una convención tipo LinuxCNC, limitada a P entero de 1 a 32 y formato de centro I/J/K. No presupongas que Fagor, GRBL o cualquier control físico utiliza exactamente la misma semántica.',
+      program: `%
+O1007 (DOS VUELTAS COMPLETAS)
+G21 G17 G90 G91.1 G94
+G0 Z5
+G0 X10 Y0
+G1 Z-0.5 F120
+G3 X10 Y0 I-10 J0 P2 F300
+G0 Z10
+M30
+%`
+    },
+    {
       id: 'drilling',
       level: '05 · Intermedio',
       title: 'Taladrado G81 y G83',
