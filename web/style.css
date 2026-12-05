@@ -616,3 +616,20 @@
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Compact NC toolbar: desktop keeps the full command row; touch layouts group secondary actions. */
+.nc-toolbar-more{display:contents}
+.nc-toolbar-more>summary{display:none}
+.nc-toolbar-more-menu{display:flex!important;align-items:center;gap:8px}
+.nc-toolbar-more-menu>.btn{flex:0 0 auto}
+@media(max-width:620px){
+  .nc-toolbar .toolbar-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .nc-toolbar-more{display:block;position:relative;min-width:0}
+  .nc-toolbar-more>summary{display:flex;align-items:center;justify-content:center;min-height:44px;width:100%;list-style:none;cursor:pointer}
+  .nc-toolbar-more>summary::-webkit-details-marker{display:none}
+  .nc-toolbar-more-menu{display:none!important;position:absolute;top:calc(100% + 6px);right:0;z-index:55;min-width:min(250px,84vw);padding:8px;grid-template-columns:1fr;gap:6px;border:1px solid #34516a;border-radius:8px;background:#101d2d;box-shadow:0 14px 36px rgba(0,0,0,.5)}
+  .nc-toolbar-more[open]>.nc-toolbar-more-menu{display:grid!important}
+  .nc-toolbar-more-menu>.btn{width:100%;min-height:44px}
+  .nc-toolbar .toolbar-actions>.filename{grid-column:1/-1}
+}
