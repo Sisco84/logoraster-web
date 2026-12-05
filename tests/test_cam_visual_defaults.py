@@ -29,8 +29,12 @@ def test_workpiece_centre_and_active_origin_use_visible_dom_markers():
     assert "makeMarker('center',cx,cy" in app
     assert "makeMarker('origin',ox,oy,'X0 Y0')" in app
     assert "background:#ff941f" in app
-    assert "border:3px solid #fff" in app
+    assert "width:9px;height:9px" in app
+    assert "width:15px;height:15px" in app
+    assert "width:21px;height:1px" in app
     assert "overflow:visible" in app
+    assert "markerX=x=>x*(drawW/width)" in app
+    assert "markerY=y=>y*(drawH/height)" in app
     assert "const sameAsCenter=Math.abs(ox-cx)<.5&&Math.abs(oy-cy)<.5" in app
 
 
@@ -53,6 +57,7 @@ def test_grid_shows_coordinate_references_from_selected_origin():
     app = Path("web/app.js").read_text(encoding="utf-8")
 
     assert "const majorStep=50" in app
+    assert "originY=(1-fy)*crop.sourceHeight-crop.y" in app
     assert "Coordinate labels every 50 mm, measured from the selected XY origin." in app
     assert "badge(label(n*majorStep),x+3,3)" in app
     assert "badge(label(n*majorStep),3,y+3)" in app
@@ -74,3 +79,10 @@ def test_centre_and_origin_markers_are_rendered_after_the_toolpath():
 
     assert app.index("drawVToolpath(ctx,width,height,crop);") < app.index("v-origin-marker-layer")
     assert app.index("v-origin-marker-layer") < app.index("makeMarker('center',cx,cy")
+
+
+
+def test_cam_marker_script_url_is_versioned_to_force_mobile_cache_refresh():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+
+    assert '<script src="/assets/app.js?v=cam-markers-2"></script>' in html
