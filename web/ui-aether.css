@@ -327,3 +327,12 @@ body[data-theme="aula"] .aether-time-suggestions{color:#526b80}
 #ncGutterNumbers [data-line].active-line{background:rgba(229,171,94,.14);color:#f0c98e}
 body[data-theme="aula"] #ncHighlight [data-line].cursor-line{background:rgba(36,172,165,.16)}
 body[data-theme="aula"] #ncHighlight [data-line].selected-line{background:rgba(75,139,203,.22)}
+
+.aether-view-cube{position:relative;flex:0 0 82px;width:82px;height:76px;margin:0 8px 0 2px}
+.aether-cube-face{position:absolute;display:grid;place-items:center;width:52px;height:44px;padding:0;border:1px solid #65bdb8;background:rgba(38,150,151,.2);color:#c4f1ed;font:800 9px var(--mono);cursor:pointer}
+.aether-cube-face:hover,.aether-cube-face:focus-visible{background:rgba(54,199,192,.34);border-color:#9ce7de}
+.aether-cube-top{left:15px;top:0;clip-path:polygon(50% 0,100% 27%,50% 54%,0 27%)}
+.aether-cube-front{left:15px;top:19px;clip-path:polygon(0 0,50% 27%,50% 100%,0 73%)}
+.aether-cube-side{left:41px;top:19px;clip-path:polygon(0 27%,100% 0,100% 73%,0 100%)}
+body[data-theme="aula"] .aether-cube-face{background:rgba(12,134,137,.12);color:#075e61;border-color:#5baaa7}
+@media(max-width:820px){.aether-view-cube{margin:auto}}
