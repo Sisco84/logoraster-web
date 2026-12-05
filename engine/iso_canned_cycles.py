@@ -12,7 +12,7 @@ import math
 import re
 
 
-_WORD_RE = re.compile(r"([A-Z])\\s*([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))", re.I)
+_WORD_RE = re.compile(r"([A-Z])\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+))", re.I)
 
 
 @dataclass
@@ -24,7 +24,7 @@ class CycleExpansion:
 
 
 def _clean(raw: str) -> str:
-    return re.sub(r"\\([^)]*\\)", " ", raw.split(";", 1)[0]).strip().upper()
+    return re.sub(r"\([^)]*\)", " ", raw.split(";", 1)[0]).strip().upper()
 
 
 def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
