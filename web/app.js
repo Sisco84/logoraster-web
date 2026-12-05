@@ -1333,7 +1333,7 @@
       $('stockViewTools').hidden=!stockViewReady;
       $('stockWebglFallback').hidden=!!stockViewReady;
       if(!stockViewReady){
-        if(result.image_png){$('stockImage').src=\`data:image/png;base64,\${result.image_png}\`;$('stockImage').hidden=false;}
+        if(result.image_png){$('stockImage').src=`data:image/png;base64,${result.image_png}`;$('stockImage').hidden=false;}
         else toast('No se pudo crear el modelo 3D ni la vista de respaldo.',true);
       }else{
         $('stockImage').hidden=true;
@@ -1348,7 +1348,7 @@
       const resolutionNote=Math.abs(effectiveStep-requestedStep)>.005
         ? 'El límite de 150.000 celdas aumentó el paso solicitado de '+fmt(requestedStep,2)+' a '+fmt(effectiveStep,2)+' mm.'
         : 'Paso aplicado: '+fmt(effectiveStep,2)+' mm.';
-      $('stockStats').textContent=\`Retirada estimada: \${fmt(s.removed_volume_mm3,1)} mm³ · Z mínima: \${fmt(s.minimum_z,3)} mm · Malla: \${gridLabel} · Paso: \${fmt(effectiveStep,2)} mm\`;
+      $('stockStats').textContent=`Retirada estimada: ${fmt(s.removed_volume_mm3,1)} mm³ · Z mínima: ${fmt(s.minimum_z,3)} mm · Malla: ${gridLabel} · Paso: ${fmt(effectiveStep,2)} mm`;
       $('ncGridResolutionNote').textContent=resolutionNote;
       if(result.warnings?.length)toast(result.warnings[0]);
       else toast(stockViewReady?'Modelo 3D interactivo preparado.':'WebGL/Canvas 2D no disponibles; se muestra la vista estática.');
