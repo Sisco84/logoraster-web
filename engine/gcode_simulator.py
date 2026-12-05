@@ -80,6 +80,7 @@ class Move:
     feed: float | None = None
     cutting: bool = False
     source_motion: int | None = None
+    dwell_seconds: float = 0.0
 
     @property
     def xy_length(self) -> float:
@@ -138,11 +139,9 @@ def interpolate_move(move: Move, progress: float) -> tuple[float, float, float]:
 
 
 def move_duration_seconds(move: Move, *, rapid_feed: float = 5000.0, default_feed: float = 3000.0) -> float:
-    """Approximate G-code move time from path length and modal feed (mm/min).
-
-    G0 uses the configured simulator rapid assumption; G1 uses its F word,
-    falling back to a safe nominal feed when the file has no modal F.
-    """
+    """Approximate move time; G4 dwell events use their explicit seconds."""
+    if move.code == 4:
+        return max(0.0, float(move.dwell_seconds))
     feed = rapid_feed if move.code == 0 else (move.feed or default_feed)
     if not math.isfinite(float(feed)) or float(feed) <= 0:
         feed = rapid_feed if move.code == 0 else default_feed
@@ -530,6 +529,8 @@ def parse_gcode_text(text: str) -> ParsedProgram:
     arc_plane_counts: dict[int, int] = {}
     arc_issue_counts: dict[str, int] = {}
     omitted_coordinate_blocks = 0
+    dwell_count = 0
+    dwell_total_seconds = 0.0
     metadata: dict[str, str] = {}
     from iso_canned_cycles import expand_drilling_cycles
     expansion = expand_drilling_cycles(text.splitlines())
@@ -626,6 +627,9 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                 mode = g
             elif g in (17, 18, 19):
                 plane = g
+            elif g == 4:
+                # Non-modal dwell; its P word is handled as an event below.
+                pass
             elif g in (40, 49, 80, 94, 98, 99):
                 # Compensation cancellation and feed mode are modal but do
                 # not alter the programmed work-coordinate position.
@@ -663,6 +667,23 @@ def parse_gcode_text(text: str) -> ParsedProgram:
             # cutter-compensation state that is not present in the NC file.
             # Do not draw a fabricated segment from stale coordinates.
             omitted_coordinate_blocks += 1
+            continue
+        if 4 in g_codes:
+            dwell_values = p_words
+            mixed_motion = any(g in (0, 1, 2, 3) for g in g_codes)
+            dwell_value = dwell_values[-1] if dwell_values else float("nan")
+            if (mixed_motion or len(dwell_values) != 1 or axes or arc_words or fs or
+                    not math.isfinite(dwell_value) or dwell_value <= 0 or dwell_value > 3600):
+                warnings.append(
+                    f"Línea {source_line_no}: G4 requiere un único P en segundos, mayor que 0 y hasta 3600; "
+                    "no se ha añadido una pausa a la reproducción."
+                )
+                continue
+            dwell_seconds = float(dwell_value)
+            moves.append(Move(len(moves), source_line_no, 4, tuple(pos), tuple(pos),
+                              None, False, 4, dwell_seconds))
+            dwell_count += 1
+            dwell_total_seconds += dwell_seconds
             continue
         if mode not in (0, 1, 2, 3):
             continue
@@ -737,8 +758,13 @@ def parse_gcode_text(text: str) -> ParsedProgram:
 
     depth_sign = infer_gcode_depth_sign(moves)
     moves = [Move(m.index, m.source_line, m.code, m.start, m.end, m.feed,
-                  infer_move_cutting(m, depth_sign), m.source_motion) for m in moves]
+                  infer_move_cutting(m, depth_sign), m.source_motion, m.dwell_seconds) for m in moves]
 
+    if dwell_count:
+        warnings.append(
+            f"{dwell_count} pausa(s) G4 añadidas a la reproducción: {dwell_total_seconds:.3f} s en total. "
+            "El perfil didáctico interpreta P en segundos, con convención tipo LinuxCNC; verifica tu control."
+        )
     if approximated_arcs:
         warnings.append(
             f"{approximated_arcs} arco(s) G2/G3 en los planos "
