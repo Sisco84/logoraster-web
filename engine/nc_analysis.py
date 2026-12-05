@@ -31,6 +31,8 @@ G_DESCRIPTIONS = {
     58: "Selecciona el sistema de coordenadas de trabajo G58.",
     59: "Selecciona el sistema de coordenadas de trabajo G59.",
     80: "Cancela el ciclo fijo activo.",
+    98: "Retorno al plano inicial antes del ciclo (G98), en perfiles que admiten este modo.",
+    99: "Retorno al plano R del ciclo (G99), en perfiles que admiten este modo.",
     90: "Coordenadas absolutas: X, Y y Z se interpretan desde el origen de trabajo.",
     91: "Coordenadas incrementales: X, Y y Z son desplazamientos desde la posición actual.",
     92: "Establece un desplazamiento de coordenadas (G92); requiere atención al interpretar el origen.",
@@ -175,10 +177,29 @@ def analyze_nc_source(source: str) -> NCAnalysis:
             elif code in (28, 30, 53, 10, 41, 42, 43, 44):
                 descriptions.append(G_DESCRIPTIONS.get(code, f"Instrucción G{code} dependiente del control."))
                 diagnostics.append(("aviso", f"G{code} necesita datos del control/offsets y no se reconstruye completamente en la simulación."))
-            elif 81 <= code <= 89:
+            elif code in (73, 81, 82, 83):
+                cycle_active = True
+                cycle_names = {
+                    73: "Taladrado a picoteo con retirada corta",
+                    81: "Taladrado simple",
+                    82: "Taladrado con pausa en el fondo",
+                    83: "Taladrado profundo con retirada entre picoteos",
+                }
+                descriptions.append(f"G{code}: {cycle_names[code]}.")
+                diagnostics.append((
+                    "info",
+                    f"NC Studio expande G{code} a movimientos G0/G1 para simular la trayectoria en G17 (XY). "
+                    "La pausa P de G82 no se suma al tiempo y la expansión no sustituye al intérprete del control."
+                ))
+            elif 84 <= code <= 89:
                 cycle_active = True
                 descriptions.append(f"Ciclo fijo G{code}.")
-                diagnostics.append(("aviso", f"El ciclo fijo G{code} no está expandido por el simulador. No se representa como trayectoria real."))
+                diagnostics.append((
+                    "aviso",
+                    f"G{code} no se expande: roscado/mandrinado y sus secuencias dependen del control y no se simulan como un taladro genérico."
+                ))
+            elif code in (98, 99):
+                descriptions.append(G_DESCRIPTIONS[code])
             elif code == 80:
                 cycle_active = False
                 descriptions.append(G_DESCRIPTIONS[80])
