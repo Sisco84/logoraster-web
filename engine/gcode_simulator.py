@@ -3047,6 +3047,8 @@ class GCodeSimulationWindow:
                 move = self.program.moves[idx] if idx is not None else None
             if move is None:
                 label = "SIN MOVIMIENTO"
+            elif move.code == 4:
+                label = f"G4 · PAUSA {move.dwell_seconds:.3f} s"
             elif move.code == 0:
                 label = "G0 · MOVIMIENTO RÁPIDO"
             elif move.cutting:
