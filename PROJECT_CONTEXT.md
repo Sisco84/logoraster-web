@@ -155,3 +155,11 @@ Lee `PROJECT_CONTEXT.md` y `README.md` completos antes de tocar código. Trabaja
 - Direct G4 supports a single positive `P` up to 3600 seconds. The educational profile interprets P in seconds, LinuxCNC-style; verify the physical controller.
 - G82 P dwell is emitted by the canned-cycle expander as G4 at the hole bottom, before retract, so playback and the NC time estimate include it. Modal repeated G82 holes retain the P dwell.
 - G73/G83 retract/re-entry geometry remains a documented 0.254 mm visual approximation.
+
+
+### CAM image setup and XY references (2026-12-05)
+- Importing a new image in V-Carve or Z-Depth sets the workpiece height to 180 mm and calculates X width from the source image aspect ratio, regardless of the keep-ratio toggle. Users can then edit dimensions normally.
+- V-Carve and Z-Depth V-bit angle default to 90 degrees; importing a new image reapplies that angle. Other Z-Depth tool families remain selectable.
+- The orange dot identifies the geometric centre of the source image independently of the selected machining origin. A separate amber/cyan-highlighted crosshair and `X0 Y0` label identifies a non-central active origin; when the origin is at the centre, the orange dot is also X0/Y0.
+- The optional V-Carve grid includes signed coordinate reference labels every 50 mm along the upper and left edges, measured from the selected XY origin.
+- The implementation is in `web/app.js`; `web/style.css` is untouched.

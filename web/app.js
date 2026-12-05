@@ -117,22 +117,56 @@
       if(sy>2)for(let y=originY-Math.ceil(originY/sy)*sy;y<=height;y+=sy){if(y>=0){ctx.moveTo(0,y);ctx.lineTo(width,y);}}
       ctx.stroke();
       ctx.strokeStyle='rgba(16,190,196,.72)';ctx.lineWidth=Math.max(1.2,width/900);ctx.beginPath();
-      const majorX=step*5*pxPerMm,majorY=step*5*pyPerMm;
+      const majorStep=50,majorX=majorStep*pxPerMm,majorY=majorStep*pyPerMm;
       if(majorX>2)for(let x=originX-Math.ceil(originX/majorX)*majorX;x<=width;x+=majorX){if(x>=0){ctx.moveTo(x,0);ctx.lineTo(x,height);}}
       if(majorY>2)for(let y=originY-Math.ceil(originY/majorY)*majorY;y<=height;y+=majorY){if(y>=0){ctx.moveTo(0,y);ctx.lineTo(width,y);}}
       ctx.stroke();
+
+      // Coordinate labels every 50 mm, measured from the selected XY origin.
+      const fontSize=Math.max(10,Math.min(18,width*.014));
+      ctx.save();ctx.font='600 '+fontSize+'px sans-serif';ctx.textBaseline='top';
+      const label=(value)=>Math.abs(value)<.01?'0':(value>0?'+':'')+String(Math.round(value));
+      const badge=(text,x,y)=>{
+        const tw=ctx.measureText(text).width,pad=4,bh=fontSize+5;
+        const bx=Math.max(1,Math.min(width-tw-pad*2-1,x));
+        const by=Math.max(1,Math.min(height-bh-1,y));
+        ctx.fillStyle='rgba(5,17,28,.78)';ctx.fillRect(bx,by,tw+pad*2,bh);
+        ctx.fillStyle='rgba(181,239,239,.96)';ctx.fillText(text,bx+pad,by+2);
+      };
+      if(majorX>2){
+        const first=Math.ceil(-originX/majorX),last=Math.floor((width-originX)/majorX);
+        for(let n=first;n<=last;n++){const x=originX+n*majorX;badge(label(n*majorStep),x+3,3);}
+      }
+      if(majorY>2){
+        const first=Math.ceil((originY-height)/majorY),last=Math.floor(originY/majorY);
+        for(let n=first;n<=last;n++){const y=originY-n*majorY;badge(label(n*majorStep),3,y+3);}
+      }
+      ctx.restore();
     }
     const ox=fx*crop.sourceWidth-crop.x,oy=fy*crop.sourceHeight-crop.y;
-    if(ox>=0&&ox<=width&&oy>=0&&oy<=height){
-      const r=Math.max(7,width*.008);ctx.save();ctx.strokeStyle='#ffcf70';ctx.fillStyle='rgba(7,18,29,.78)';ctx.lineWidth=Math.max(2,width/650);
-      ctx.beginPath();ctx.arc(ox,oy,r,0,Math.PI*2);ctx.fill();ctx.stroke();
-      ctx.beginPath();ctx.moveTo(ox-r*1.8,oy);ctx.lineTo(ox+r*1.8,oy);ctx.moveTo(ox,oy-r*1.8);ctx.lineTo(ox,oy+r*1.8);ctx.stroke();
-      ctx.font='bold '+Math.max(10,width*.012)+'px sans-serif';ctx.fillStyle='#ffcf70';ctx.fillText('X0 Y0',Math.min(width-45,ox+r*2),Math.max(13,oy-r*1.5));ctx.restore();
-    }
     const cx=crop.sourceWidth*.5-crop.x,cy=crop.sourceHeight*.5-crop.y;
+    // The orange point always identifies the geometric centre of the image,
+    // independently of the selected machining origin.
     if(cx>=0&&cx<=width&&cy>=0&&cy<=height){
-      const r=Math.max(4,width*.004);ctx.save();ctx.strokeStyle='rgba(245,249,255,.9)';ctx.lineWidth=Math.max(1.5,width/900);
-      ctx.beginPath();ctx.moveTo(cx-r*2,cy);ctx.lineTo(cx+r*2,cy);ctx.moveTo(cx,cy-r*2);ctx.lineTo(cx,cy+r*2);ctx.stroke();ctx.restore();
+      const r=Math.max(5,width*.0055);ctx.save();
+      ctx.fillStyle='#ff9f43';ctx.strokeStyle='rgba(25,17,10,.9)';ctx.lineWidth=Math.max(1.5,width/950);
+      ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.restore();
+    }
+    // A separate cyan target marks the active machining origin when it is
+    // different from the centre. If both coincide, the orange centre dot is
+    // also the X0/Y0 point.
+    if(ox>=0&&ox<=width&&oy>=0&&oy<=height){
+      const sameAsCenter=Math.abs(ox-cx)<.5&&Math.abs(oy-cy)<.5;
+      if(!sameAsCenter){
+        const r=Math.max(7,width*.008);ctx.save();ctx.strokeStyle='#ffcf70';ctx.fillStyle='rgba(7,18,29,.78)';ctx.lineWidth=Math.max(2,width/650);
+        ctx.beginPath();ctx.arc(ox,oy,r,0,Math.PI*2);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(ox-r*1.8,oy);ctx.lineTo(ox+r*1.8,oy);ctx.moveTo(ox,oy-r*1.8);ctx.lineTo(ox,oy+r*1.8);ctx.stroke();
+        ctx.restore();
+      }
+      ctx.save();ctx.font='bold '+Math.max(10,width*.012)+'px sans-serif';ctx.fillStyle='#ffcf70';
+      ctx.fillText('X0 Y0',Math.max(2,Math.min(width-48,ox+Math.max(8,width*.01))),Math.max(13,oy-Math.max(8,width*.012)));
+      ctx.restore();
     }
     drawVToolpath(ctx,width,height,crop);
     wrap.style.transform='translate('+state.vCamera.panX+'px,'+state.vCamera.panY+'px) scale('+state.vCamera.zoom+')';
@@ -251,8 +285,8 @@
       const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
       const previousUrl=img.dataset.objectUrl;
       img.onload=()=>{
-        if(prefix==='v') {state.vImage=file;state.vToolpathMoves=[];$('vToolpathToggle').hidden=true;$('vShowToolpath').checked=false;buildVHistogram(img);$('vZoomControls').hidden=false;state.vFabricability=null;$('vFabricability').hidden=true;$('vFabricability').open=false;state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/state.vAspect).toFixed(2);$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
-        else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();if($('zKeepRatio').checked)$('zHeight').value=(num('zWidth')/state.zAspect).toFixed(2);$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
+        if(prefix==='v') {state.vImage=file;state.vToolpathMoves=[];$('vToolpathToggle').hidden=true;$('vShowToolpath').checked=false;buildVHistogram(img);$('vZoomControls').hidden=false;state.vFabricability=null;$('vFabricability').hidden=true;$('vFabricability').open=false;state.vDepthCrop=null;resetVView();state.vAspect=img.naturalWidth/img.naturalHeight;updateVAspect();$('vHeight').value='180';$('vWidth').value=(180*state.vAspect).toFixed(2);$('vAngle').value='90';document.querySelectorAll('#vAngles button').forEach(button=>button.classList.toggle('selected',Number(button.dataset.angle)===90));$('vFilename').textContent=file.name;$('vImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('vEmpty').hidden=true;$('vStageOverlay').hidden=false;$('vPreviewSwitch').hidden=false;state.vDepthReady=false;setVPreviewMode('image');updateFrameReadout('v');scheduleVDepthPreview(120);}
+        else {state.zImage=file;state.zAspect=img.naturalWidth/img.naturalHeight;updateZAspect();$('zHeight').value='180';$('zWidth').value=(180*state.zAspect).toFixed(2);$('zAngle').value='90';$('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;$('zEmpty').hidden=true;updateFrameReadout('z');}
         img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
         if(previousUrl)URL.revokeObjectURL(previousUrl);
         resolve(true);
