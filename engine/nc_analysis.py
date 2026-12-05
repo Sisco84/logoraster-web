@@ -140,10 +140,12 @@ def analyze_nc_source(source: str) -> NCAnalysis:
             if code == 0 or code == 1:
                 motion = code
                 motion_declared = True
+                cycle_active = False
                 descriptions.append(G_DESCRIPTIONS[code])
             elif code == 2 or code == 3:
                 motion = code
                 motion_declared = True
+                cycle_active = False
                 descriptions.append(G_DESCRIPTIONS[code])
             elif code in (20, 21):
                 unit_scale = 25.4 if code == 20 else 1.0
