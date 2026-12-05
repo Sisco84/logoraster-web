@@ -148,31 +148,36 @@
       ctx.restore();
     }
     drawVToolpath(ctx,width,height,crop);
-    const ox=fx*crop.sourceWidth-crop.x,oy=fy*crop.sourceHeight-crop.y;
+    // Keep reference markers in a DOM overlay instead of the image-sized
+    // canvas: they can extend beyond the cropped workpiece and remain crisp
+    // on mobile at every zoom level.
+    let markerLayer=wrap.querySelector('.v-origin-marker-layer');
+    if(!markerLayer){
+      markerLayer=document.createElement('div');
+      markerLayer.className='v-origin-marker-layer';
+      markerLayer.setAttribute('aria-hidden','true');
+      markerLayer.style.cssText='position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:20;';
+      wrap.appendChild(markerLayer);
+    }
+    markerLayer.replaceChildren();
+    const ox=fx*crop.sourceWidth-crop.x;
+    // Image pixels grow downwards; CNC Y grows upwards. Convert the selected
+    // origin's normalized Y coordinate before placing the marker.
+    const oy=(1-fy)*crop.sourceHeight-crop.y;
     const cx=crop.sourceWidth*.5-crop.x,cy=crop.sourceHeight*.5-crop.y;
-    // The orange point always identifies the geometric centre of the image,
-    // independently of the selected machining origin.
-    if(cx>=0&&cx<=width&&cy>=0&&cy<=height){
-      const r=Math.max(8,width*.007);ctx.save();
-      ctx.fillStyle='#ff9f43';ctx.strokeStyle='#fff0d9';ctx.lineWidth=Math.max(2.5,width/700);
-      ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fill();ctx.stroke();
-      ctx.restore();
-    }
-    // A separate amber target marks the active machining origin when it is
-    // different from the centre. If both coincide, the orange centre dot is
-    // also the X0/Y0 point. Markers are painted after the toolpath so they stay visible.
-    if(ox>=0&&ox<=width&&oy>=0&&oy<=height){
-      const sameAsCenter=Math.abs(ox-cx)<.5&&Math.abs(oy-cy)<.5;
-      if(!sameAsCenter){
-        const r=Math.max(7,width*.008);ctx.save();ctx.strokeStyle='#ffcf70';ctx.fillStyle='rgba(7,18,29,.78)';ctx.lineWidth=Math.max(2,width/650);
-        ctx.beginPath();ctx.arc(ox,oy,r,0,Math.PI*2);ctx.stroke();
-        ctx.beginPath();ctx.moveTo(ox-r*1.8,oy);ctx.lineTo(ox+r*1.8,oy);ctx.moveTo(ox,oy-r*1.8);ctx.lineTo(ox,oy+r*1.8);ctx.stroke();
-        ctx.restore();
+    const sameAsCenter=Math.abs(ox-cx)<.5&&Math.abs(oy-cy)<.5;
+    const makeMarker=(kind,x,y,label)=>{
+      const marker=document.createElement('span');
+      marker.style.cssText='position:absolute;left:'+x+'px;top:'+y+'px;transform:translate(-50%,-50%);display:block;width:'+(kind==='center'?20:18)+'px;height:'+(kind==='center'?20:18)+'px;border-radius:50%;background:#ff941f;border:3px solid #fff;box-shadow:0 0 0 3px rgba(7,15,25,.96),0 0 16px 5px rgba(255,132,24,.9);';
+      if(label){
+        const tag=document.createElement('span');tag.textContent=label;
+        tag.style.cssText='position:absolute;left:13px;top:-13px;padding:3px 5px;border:1px solid rgba(255,190,112,.9);border-radius:4px;background:rgba(5,14,24,.96);color:#fff3df;font:700 11px/1.2 sans-serif;white-space:nowrap;text-shadow:0 1px 2px #000;box-shadow:0 2px 8px rgba(0,0,0,.65);';
+        marker.appendChild(tag);
       }
-      ctx.save();ctx.font='bold '+Math.max(10,width*.012)+'px sans-serif';ctx.fillStyle='#ffcf70';
-      ctx.fillText('X0 Y0',Math.max(2,Math.min(width-48,ox+Math.max(8,width*.01))),Math.max(13,oy-Math.max(8,width*.012)));
-      ctx.restore();
-    }
+      markerLayer.appendChild(marker);
+    };
+    makeMarker('center',cx,cy,sameAsCenter?'X0 Y0':'');
+    if(!sameAsCenter)makeMarker('origin',ox,oy,'X0 Y0');
     wrap.style.transform='translate('+state.vCamera.panX+'px,'+state.vCamera.panY+'px) scale('+state.vCamera.zoom+')';
     updateVZoomLabel();
   }
