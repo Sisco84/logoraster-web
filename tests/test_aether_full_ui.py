@@ -15,10 +15,12 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
     assert "setTheme" in ui and "aether-lesson-diagrams" in ui
     assert "aetherInspectorStats" in ui and "aetherInspectorTime" in ui
+    assert "Diagnóstico CNC" in ui and "Metadatos de herramienta" in ui
     assert "makeWarningInteractive" in ui
     assert "aetherInspectorStats" in ui and "aetherInspectorTime" in ui
     assert "data-inspector-tab" in ui
     assert "getSimulationSnapshot" in app
+    assert "getPreflightSnapshot" in app
     assert "100dvh" in css and "safe-area-inset-bottom" in css
     assert "body[data-theme=\"aula\"]" in css
     assert "aether-nc-layout-controls" in css
