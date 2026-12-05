@@ -190,7 +190,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 descriptions.append(f"G{code}: {cycle_names[code]}.")
                 diagnostics.append((
                     "info",
-                    f"NC Studio expande G{code} a movimientos G0/G1 para simular la trayectoria en G17 (XY). "
+                    f"NC Studio expande G{code} (ciclo fijo) a movimientos G0/G1 para simular la trayectoria en G17 (XY). "
                     "La pausa P de G82 no se suma al tiempo y la expansión no sustituye al intérprete del control."
                 ))
             elif 84 <= code <= 89:
