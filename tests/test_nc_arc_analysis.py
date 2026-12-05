@@ -23,18 +23,31 @@ def test_valid_g17_arc_is_reported_as_approximated_by_the_trajectory_engine():
     assert result.stats["g2_g3_count"] == 1
 
 
-def test_g18_arc_is_explicitly_not_simulated_as_a_real_curve():
+def test_g18_arc_is_reported_as_approximated_in_the_xz_plane():
     source = (
-        "G21 G90 G18\n"
-        "G0 X10 Z5\n"
-        "G1 Z-1 F200\n"
+        "G21 G90 G18 G91.1\n"
+        "G0 X10 Y0 Z0\n"
         "G2 X20 Z0 I5 K0 F300"
     )
     result = analyze_nc_source(source)
     arc = result.lines[-1]
 
-    assert arc.move_kind == "G2 arco (sin simular)"
-    assert any("solo simula arcos en G17 (XY)" in message for _severity, message in arc.diagnostics)
+    assert arc.move_kind == "G2 arco XZ aproximado"
+    assert "aproxima el arco XZ con segmentos lineales" in arc.explanation
+    assert not any("conserva el punto final" in message for _severity, message in arc.diagnostics)
+
+
+def test_g19_arc_is_reported_as_approximated_in_the_yz_plane():
+    source = (
+        "G21 G90 G19 G91.1\n"
+        "G0 X0 Y10 Z0\n"
+        "G3 Y20 Z0 J5 K0 F300"
+    )
+    result = analyze_nc_source(source)
+    arc = result.lines[-1]
+
+    assert arc.move_kind == "G3 arco YZ aproximado"
+    assert "aproxima el arco YZ con segmentos lineales" in arc.explanation
 
 
 def test_g17_arc_without_ij_or_radius_reports_missing_center():
