@@ -929,6 +929,11 @@ def _trace_centerline_paths(skeleton):
     points = [tuple(map(int, point)) for point in np.argwhere(np.asarray(skeleton, dtype=bool))]
     if not points:
         return []
+    # Evita agotar memoria al crear el grafo Python de una malla patológicamente densa.
+    if len(points) > 100_000:
+        raise ValueError(
+            "El esqueleto contiene más de 100.000 puntos. Aumenta el paso raster o reduce la resolución."
+        )
     nodes = set(points)
     adjacency = {}
     for row, col in points:
@@ -942,11 +947,6 @@ def _trace_centerline_paths(skeleton):
                     neighbours.append(candidate)
         adjacency[(row, col)] = neighbours
 
-    # Evita agotar memoria al crear el grafo Python de una malla patológicamente densa.
-    if len(points) > 100_000:
-        raise ValueError(
-            "El esqueleto contiene más de 100.000 puntos. Aumenta el paso raster o reduce la resolución."
-        )
 
     visited_edges = set()
     paths = []
