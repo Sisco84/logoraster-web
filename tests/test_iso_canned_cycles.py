@@ -76,7 +76,7 @@ def test_incremental_cycle_l_repeats_xy_delta_and_axis_only_blocks_repeat_cycle(
     source = (
         "G21 G90 G17\n"
         "G0 X0 Y0 Z5\n"
-        "G91 G81 X10 Y0 Z-9 R2 L3 F100\n"
+        "G91 G81 X10 Y0 Z-7 R-2 L3 F100\n"
         "X0 Y10\n"
         "G80"
     )
@@ -117,3 +117,33 @@ def test_cycle_expansion_does_not_replace_the_original_nc_source_lines():
     assert program.line_count == len(source.splitlines())
     assert _source_moves(program, 4)
     assert all(move.source_line == 4 for move in _source_moves(program, 4))
+
+def test_cycle_can_start_at_current_xy_and_inherit_r_z_and_feed_on_next_block():
+    source = (
+        "G21 G90 G17 G94\\n"
+        "G0 X10 Y10 Z5\\n"
+        "G81 Z-5 R2 F100\\n"
+        "X30 Y10\\n"
+        "G80"
+    )
+    program = parse_gcode_text(source)
+    first = _source_moves(program, 3)
+    second = _source_moves(program, 4)
+
+    assert first[-1].end == (10.0, 10.0, 5.0)
+    assert [move.end for move in second if move.code == 1] == [(30.0, 10.0, -5.0)]
+    assert second[-1].end == (30.0, 10.0, 5.0)
+
+
+def test_g98_returns_to_initial_plane_even_when_initial_plane_is_below_r():
+    source = (
+        "G21 G90 G17\\n"
+        "G0 X0 Y0 Z5\\n"
+        "G98 G81 X10 Y10 Z-5 R7 F100\\n"
+        "G80"
+    )
+    program = parse_gcode_text(source)
+    cycle_moves = _source_moves(program, 3)
+
+    assert cycle_moves[-1].end == (10.0, 10.0, 5.0)
+    assert any("G98 vuelve al nivel inicial" in warning for warning in program.warnings)
