@@ -275,7 +275,7 @@
       <div class="nc-library-backdrop" id="ncLibraryBackdrop" hidden>
         <section class="nc-library-modal panel" role="dialog" aria-modal="true" aria-labelledby="ncLibraryTitle">
           <div class="nc-library-header"><div><span class="panel-kicker">NC STUDIO · AULA CNC</span><h2 id="ncLibraryTitle">Biblioteca CNC</h2><p>Consulta códigos, aprende su función y gestiona las herramientas de simulación.</p></div><button class="icon-btn" id="ncLibraryClose" type="button" aria-label="Cerrar biblioteca">×</button></div>
-          <div class="nc-library-tabs"><button type="button" data-nc-library-tab="codes" class="active">Códigos CNC</button><button type="button" data-nc-library-tab="exercises">Ejercicios</button><button type="button" data-nc-library-tab="tools">Herramientas</button></div>
+          <div class="nc-library-tabs"><button type="button" data-nc-library-tab="codes" class="active">Códigos CNC</button><button type="button" data-nc-library-tab="tutorials">Tutoriales</button><button type="button" data-nc-library-tab="exercises">Ejercicios</button><button type="button" data-nc-library-tab="tools">Herramientas</button></div>
           <div id="ncCodesPane" class="nc-library-pane">
             <div class="nc-library-search nc-library-search-extended">
               <input id="ncLibrarySearch" type="search" placeholder="Buscar G1, M3, avance, arco, herramienta…">
@@ -292,6 +292,17 @@
             <div class="nc-exercises-heading"><div><span class="panel-kicker">AULA CNC · APRENDIZAJE ACTIVO</span><h3>Practica y comprueba</h3><p>Ejercicios de lectura de G-code. Al finalizar cada respuesta puedes insertar un programa de ejemplo en NC Studio y observar su trayectoria.</p></div><strong id="ncExerciseProgress">Ejercicio 1 de 5 · Aciertos 0/5</strong></div>
             <article id="ncExerciseCard" class="nc-exercise-card"></article>
             <p class="nc-library-footnote">Los ejemplos están pensados para aprendizaje y simulación. Antes de ejecutar cualquier programa en una máquina real, adapta origen, herramienta, alturas, avances y límites y valida el código en el control correspondiente.</p>
+          </div>
+          <div id="ncTutorialsPane" class="nc-library-pane nc-tutorials-pane" hidden>
+            <div class="nc-tutorials-heading">
+              <div><span class="panel-kicker">NC STUDIO · APRENDIZAJE PASO A PASO</span><h3>Taller de programación ISO</h3><p>Aprende leyendo, cargando y simulando programas reales. Cada lección explica el objetivo, el código y qué debes comprobar en la trayectoria.</p></div>
+              <div class="nc-tutorials-progress"><strong id="ncTutorialProgressLabel">0 de 5 lecciones completadas</strong><div class="nc-tutorial-progress-track"><span id="ncTutorialProgressBar"></span></div><small>El progreso se guarda en este navegador.</small></div>
+            </div>
+            <div class="nc-tutorials-layout">
+              <nav class="nc-tutorial-list" id="ncTutorialList" aria-label="Lecciones del taller ISO"></nav>
+              <article class="nc-tutorial-detail" id="ncTutorialDetail" aria-live="polite"></article>
+            </div>
+            <p class="nc-library-footnote">Los ejemplos son didácticos y se cargan en el editor para simulación. No están certificados para ejecutar directamente en una máquina: adapta origen, herramienta, alturas, avances, límites y dialecto; realiza siempre una prueba en vacío.</p>
           </div>
           <div id="ncToolsPane" class="nc-library-pane" hidden>
             <div class="nc-tool-library-layout">
@@ -335,6 +346,7 @@
   <script src="/assets/account.js"></script>
   <script src="/assets/playback-core.js"></script>
   <script src="/assets/nc-library.js"></script>
+  <script src="/assets/nc-tutorials.js"></script>
   <script src="/assets/app.js"></script>
 </body>
 </html>
