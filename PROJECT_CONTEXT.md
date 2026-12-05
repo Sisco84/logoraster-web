@@ -42,6 +42,9 @@ No asumir que `logoraster.onrender.com` es el dominio operativo: la URL pública
 
 ### NC Studio
 - Editor NC, análisis y simulación sincronizada.
+- Subconjunto documentado de fresado ISO de 3 ejes: G0/G1; arcos G2/G3 G17 aproximados; ciclos G73/G81/G82/G83 expandidos a movimientos G0/G1 para trayectoria; parámetros modales básicos R/Z/Q/P/L y retornos G98/G99. La expansión conserva el número de línea NC fuente.
+- Biblioteca de tutoriales prácticos ISO: preparación modal, contorno absoluto, movimientos incrementales, arcos y ciclos de taladrado. Los ejemplos reemplazan el editor solo tras confirmación; el progreso se guarda localmente en el navegador (no sincronizado con cuenta).
+- G82 registra una advertencia de permanencia P, pero la pausa aún no se suma al tiempo de simulación. G84-G89, macros, subprogramas, sondeo, offsets/controladores, compensaciones y otros ciclos quedan fuera de la geometría actual.
 - Trayectorias XY 2D y XYZ 3D, con movimientos rápidos y de corte diferenciados.
 - Segmentos ya ejecutados resaltados en cian; marcador/posición interpolados durante reproducción.
 - Seguimiento automático suave de línea actual en editor durante reproducción; scroll manual permitido al pausar y seguimiento reanudado al continuar.
@@ -53,6 +56,7 @@ No asumir que `logoraster.onrender.com` es el dominio operativo: la URL pública
 - Biblioteca local de herramientas: V-bit 30/60/90/120°, fresas planas, esféricas y perfiles personalizados. Los perfiles se guardan en localStorage del navegador; no se sincronizan en nube.
 - Herramienta seleccionada puede modificar la geometría de simulación, no el G-code.
 - Los ejemplos insertados muestran aviso para revisar unidades, origen, herramienta y seguridad.
+- El tutorial carga ejemplos completos solo después de confirmación, para no sobrescribir accidentalmente código del alumno.
 
 ### Acceso, usuarios y aula
 - Autenticación, roles profesor/alumno, clases, invitaciones, actividades, entregas y feedback.
@@ -121,8 +125,9 @@ Estas son líneas de trabajo, no promesas de que ya estén implementadas:
 4. Mejorar el visor 3D de material: paneo intuitivo, zoom inicial apropiado, resolución adaptable y respuesta fluida en dispositivos modestos.
 5. Mejorar visibilidad de la estimación de tiempo CAM: que el cálculo no cambie de menú ni oculte el resultado.
 6. Mejorar generación/optimización de recorridos con pruebas geométricas y métricas comparables; no sacrificar fidelidad por velocidad.
-7. Ampliar perfiles de control CNC e intérprete con dialectos claramente identificados, ciclos y compensaciones, solo con cobertura de tests.
-8. Añadir ejercicios interactivos y explicación contextual de líneas NC para el aprendizaje.
+7. Ampliar el núcleo de fresado ISO con arcos G18/G19, modos de avance y herramientas/offsets solo cuando existan datos suficientes y pruebas de geometría.
+8. Profundizar la fase de tutoriales: secuencias de mecanizado, actividades con objetivos y criterios de evaluación, y seguimiento de progreso ligado a cuentas/aulas (el progreso actual es local al navegador).
+9. Añadir más dialectos de control, ciclos y compensaciones con validación por versión; no presentar ISO 6983 como dialecto universal.
 
 ## 9. Cómo retomar el proyecto en una sesión nueva
 
