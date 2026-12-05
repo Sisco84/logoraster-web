@@ -102,7 +102,7 @@
   words.forEach(([code,t,d,e])=>add(code,'Direcciones · palabras',t,d,e,'Palabra ISO común; interpretación dependiente del bloque y del control.','El visor puede mostrar la palabra, pero no implica que la función esté implementada.'));
   // Coverage is mapped to the behaviour of LogoRaster's current parser
   // (engine/gcode_simulator.py), not to a promise about a physical controller.
-  const trajectoryCodes=new Set(['G0','G1','G17','G18','G19','G20','G21','G73','G81','G82','G83','G90','G91','G92','G92.1']);
+  const trajectoryCodes=new Set(['G0','G1','G4','G17','G18','G19','G20','G21','G73','G81','G82','G83','G90','G91','G92','G92.1']);
   const partialCodes=new Set(['G2','G3','G90.1','G91.1','I/J/K','R','P']);
   const recognisedCodes=new Set(['G40','G49','G80','G94']);
   const warningCodes=new Set(['G10','G28','G30','G41','G42','G43','G44','G53','G54','G55','G56','G57','G58','G59']);
