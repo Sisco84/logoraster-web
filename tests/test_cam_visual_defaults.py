@@ -146,3 +146,93 @@ def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
     assert '<script src="/assets/stock3d.js?v=nc-stock-canvas-1"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-stock-time-1"></script>' in html
     assert 'href="/assets/ui-aether.css?v=nc-stock-time-1"' in html
+
+
+
+def test_vcarve_color_preview_uses_same_cropped_physical_frame_as_nc():
+    from PIL import Image, ImageDraw
+    from app import _vcarve_aligned_color_preview
+
+    source = Image.new("RGB", (100, 60), "white")
+    ImageDraw.Draw(source).rectangle((20, 10, 79, 49), fill="black")
+    path = "/tmp/logoraster-test-aligned-preview.png"
+    source.save(path)
+    try:
+        preview = _vcarve_aligned_color_preview(
+            path, 200, 100, threshold=128, invert=False, crop=True, keep_ratio=True
+        )
+    finally:
+        Path(path).unlink(missing_ok=True)
+
+    assert preview.size == (200, 100)
+    # Cropped source (60x40) is centred in a 2:1 stock frame, exactly as NC.
+    assert preview.getpixel((5, 50)) == (255, 255, 255)
+    assert preview.getpixel((100, 50)) == (0, 0, 0)
+
+
+def test_vcarve_uses_the_aligned_preview_when_overlaying_generated_nc():
+    backend = Path("app.py").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+
+    assert "def _vcarve_aligned_color_preview(" in backend
+    assert '"aligned_preview_png": aligned_preview' in backend
+    assert "await useVAlignedPreview(result.aligned_preview_png)" in app
+    assert "img.dataset.sourceUrl=url" in app
+    assert "function restoreVOriginalPreview()" in app
+
+
+def test_nc_play_button_keeps_svg_icon_and_transport_controls_are_uniform():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+    css = Path("web/style.css").read_text(encoding="utf-8")
+
+    assert "button.innerHTML=state.playing" in app
+    assert 'button.dataset.playing=String(state.playing)' in app
+    assert "if ($('playBtn') && !$('playBtn').dataset.playing)" in ui
+    assert ".sim-toolbar .transport" in css
+    assert "flex:0 0 52px!important" in css
+    assert ".sim-toolbar .transport svg" in css
+
+
+def test_stock3d_webgl_failure_replaces_canvas_for_interactive_2d_fallback():
+    stock = Path("web/stock3d.js").read_text(encoding="utf-8")
+    html = Path("web/index.html").read_text(encoding="utf-8")
+
+    assert "function activateSoftwareCanvas()" in stock
+    assert "const previous=canvas,replacement=canvas.cloneNode(false)" in stock
+    assert "return activateSoftwareCanvas()" in stock
+    assert "function bindCameraControls()" in stock
+    assert "canvas.addEventListener('wheel'" in stock
+    assert 'id="stock3dCanvas"' in html
+
+
+def test_3d_trajectory_and_stock_canvas_accept_pointer_gestures():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    css = Path("web/style.css").read_text(encoding="utf-8")
+
+    assert "trajectory3dCanvas.addEventListener('pointerdown'" in app
+    assert "trajectory3dCanvas.addEventListener('wheel'" in app
+    assert "trajectory3dCanvas.setPointerCapture(e.pointerId)" in app
+    assert "#trajectory3dCanvas,#stock3dCanvas{touch-action:none;cursor:grab}" in css
+
+
+def test_aula_theme_toggle_has_explicit_action_label_and_full_light_nc_editor():
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+
+    assert "const label = chosen === 'aula' ? 'Modo oscuro' : 'Modo claro'" in ui
+    assert "toggle.setAttribute('aria-label', 'Cambiar a ' + label.toLowerCase())" in ui
+    assert "setTheme(document.body.dataset.theme || 'dark')" in ui
+    assert "body[data-theme=\"aula\"] .code-content pre{background:#f7f9fc!important;color:#26394d!important" in css
+    assert "body[data-theme=\"aula\"] .code-content textarea{background:transparent!important;color:transparent!important;caret-color:#20374c!important}" in css
+    assert "code-editor,body[data-theme=\"aula\"] .line-gutter" in css
+
+
+def test_repaired_frontend_assets_have_fresh_cache_versions():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+
+    assert 'href="/assets/style.css?v=fix-cam-3d-theme-1"' in html
+    assert 'href="/assets/ui-aether.css?v=fix-cam-3d-theme-1"' in html
+    assert '<script src="/assets/stock3d.js?v=fix-cam-3d-theme-1"></script>' in html
+    assert '<script src="/assets/app.js?v=fix-cam-3d-theme-1"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=fix-cam-3d-theme-1"></script>' in html
