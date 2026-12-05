@@ -425,6 +425,7 @@ def nc_parse(payload: NCText, user: User = Depends(current_user)):
 def nc_analyze(payload: NCText, user: User = Depends(current_user)):
     try:
         analysis = NA.analyze_nc_source(payload.text)
+        parsed_for_time = GS.parse_gcode_text(payload.text)
         return {
             "ok": True,
             "lines": [{
@@ -435,7 +436,7 @@ def nc_analyze(payload: NCText, user: User = Depends(current_user)):
             } for line in analysis.lines],
             "diagnostics": analysis.diagnostics,
             "stats": analysis.stats,
-"time_breakdown": _parse_payload(payload.text)["time_breakdown"],
+"time_breakdown": estimate_time_breakdown(parsed_for_time.moves),
         }
     except Exception as exc:
         raise HTTPException(400, str(exc)) from exc
