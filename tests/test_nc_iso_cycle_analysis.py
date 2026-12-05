@@ -21,7 +21,7 @@ def test_analysis_explains_supported_drilling_cycles_and_marks_cycle_blocks():
     repeated_hole = result.lines[3]
     assert cycle_line.move_kind == "—"
     assert any("expande G81" in message for severity, message in cycle_line.diagnostics if severity == "info")
-    assert any("ciclo fijo activo" in message for message in repeated_hole.explanation)
+    assert "ciclo fijo activo" in repeated_hole.explanation
     assert result.lines[5].move_kind == "G1 avance/corte"
 
 
