@@ -140,7 +140,10 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
                 )
                 emit(raw, source_line)
                 continue
-            cycle = {"code": new_cycle}
+            # R/Z/Q/P are sticky cycle words on common milling controls.
+            # A newly selected cycle inherits the previous values unless the
+            # current block overrides them.
+            cycle = {**(cycle or {}), "code": new_cycle}
             expanded_counts[new_cycle] += 1
 
         # No cycle on this block: pass it through and update the logical
@@ -162,11 +165,11 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
             emit(raw, source_line)
             continue
 
-        params = dict(cycle)
         for key in ("R", "Z", "Q", "P"):
             vals = [value for word, value in words if word == key]
             if vals:
-                params[key.lower()] = vals[-1]
+                cycle[key.lower()] = vals[-1]
+        params = dict(cycle)
         if feed_word is not None:
             params["feed"] = feed_word
         if "r" not in params or "z" not in params:
@@ -212,11 +215,6 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
             emit(raw, source_line)
             continue
         xy_delta = {axis: axes_words.get(axis, 0.0) * unit_scale for axis in ("X", "Y")}
-        if not any(axis in axes_words for axis in ("X", "Y")) and new_cycle is not None:
-            warnings.append(f"Línea {source_line}: G{code} necesita X o Y para definir el taladro; no se ha expandido.")
-            cycle = None
-            emit(raw, source_line)
-            continue
         clear_z = max(initial[2], r_plane) if retract_mode == 98 else r_plane
         # Preliminary move: lift once if the starting point is below the R plane.
         if pos[2] < r_plane - 1e-8:
@@ -255,7 +253,7 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
                             target[2] = r_plane
                             emit_abs_move(0, target, source_line)
                             target = pos.copy()
-                            target[2] = min(bottom, current_depth + clearance)
+                            target[2] = max(bottom, current_depth + clearance)
                             emit_abs_move(0, target, source_line)
                         else:  # G73 chip-breaking retracts only a short distance.
                             target[2] = min(r_plane, current_depth + clearance)
