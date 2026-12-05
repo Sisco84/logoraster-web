@@ -116,8 +116,10 @@
     updateBottomNav();
   }
   function updateBottomNav() {
+    const dashboard = $('dashboardOverlay');
+    const dashboardOpen = !!(dashboard && !dashboard.hidden);
     const mode = document.querySelector('.mode-view.active');
-    const active = mode ? mode.id.replace('mode-', '') : 'vcarve';
+    const active = dashboardOpen ? 'aula' : (mode ? mode.id.replace('mode-', '') : 'vcarve');
     document.querySelectorAll('.aether-bottom-item').forEach(b => {
       const selected = b.dataset.mode === active;
       b.classList.toggle('active', selected);
@@ -824,6 +826,19 @@
       authObserver.observe(appShell,{attributes:true,attributeFilter:['hidden']});
       document.body.classList.toggle('aether-auth-active', appShell.hidden);
     }
+    const observeOverlay = (id, bodyClass) => {
+      const overlay = $(id);
+      if (!overlay) return;
+      const refresh = () => {
+        document.body.classList.toggle(bodyClass, !overlay.hidden);
+        updateBottomNav();
+        updateActionbar();
+      };
+      new MutationObserver(refresh).observe(overlay,{attributes:true,attributeFilter:['hidden']});
+      refresh();
+    };
+    observeOverlay('dashboardOverlay','aether-dashboard-active');
+    observeOverlay('ncLibraryBackdrop','aether-library-active');
     window.addEventListener('resize',() => {
       const container = document.querySelector('#mode-nc .nc-layout');
       if (container && isMobile() && container.dataset.aetherLayout === 'split') {
