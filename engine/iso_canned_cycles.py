@@ -1,0 +1,298 @@
+"""Expansion of common ISO milling drilling cycles for the LogoRaster path simulator.
+
+Supported here: G73 chip-break drilling and G81/G82/G83 drilling cycles in
+G17 (XY), with G90/G91, G20/G21, G98/G99, sticky cycle words and L repeats.
+This is a geometry adapter for simulation, not a controller/postprocessor.
+Dwell time is reported but is not included in the visual toolpath.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+import re
+
+
+_WORD_RE = re.compile(r"([A-Z])\\s*([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+))", re.I)
+
+
+@dataclass
+class CycleExpansion:
+    lines: list[str]
+    source_line_map: list[int]
+    original_line_count: int
+    warnings: list[str]
+
+
+def _clean(raw: str) -> str:
+    return re.sub(r"\\([^)]*\\)", " ", raw.split(";", 1)[0]).strip().upper()
+
+
+def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
+    """Expand supported modal drilling cycles into explicit G0/G1 moves.
+
+    Every emitted move maps back to the original source block so the NC editor
+    can still highlight the cycle line while playing the expanded trajectory.
+    Coordinates inside emitted blocks are absolute, then the original G90/G91
+    mode is restored. The expansion keeps the original units and G92 offset.
+    """
+    output: list[str] = []
+    source_map: list[int] = []
+    warnings: list[str] = []
+    pos = [0.0, 0.0, 0.0]  # canonical mm
+    offset = [0.0, 0.0, 0.0]
+    unit_scale = 1.0
+    absolute = True
+    plane = 17
+    retract_mode = 98
+    motion: int | None = None
+    feed_word: float | None = None
+    cycle: dict[str, float | int] | None = None
+    expanded_counts = {73: 0, 81: 0, 82: 0, 83: 0}
+    dwell_count = 0
+
+    def emit(line: str, source_line: int) -> None:
+        output.append(line)
+        source_map.append(source_line)
+
+    def number(value: float) -> str:
+        if not math.isfinite(value):
+            raise ValueError("Coordenada no finita al expandir un ciclo ISO.")
+        if abs(value) < 5e-10:
+            value = 0.0
+        return f"{value:.6f}".rstrip("0").rstrip(".") or "0"
+
+    def emit_abs_move(code: int, target: list[float], src: int, feed: float | None = None) -> None:
+        coords = " ".join(
+            f"{axis}{number((target[idx] - offset[idx]) / unit_scale)}"
+            for idx, axis in enumerate(("X", "Y", "Z"))
+            if abs(target[idx] - pos[idx]) > 1e-9
+        )
+        if not coords:
+            return
+        fword = f" F{number(feed)}" if code == 1 and feed is not None else ""
+        emit(f"G90 G{code} {coords}{fword}", src)
+        pos[:] = target
+
+    for source_line, raw in enumerate(source_lines, 1):
+        cleaned = _clean(raw)
+        words = [(m.group(1).upper(), float(m.group(2))) for m in _WORD_RE.finditer(cleaned)]
+        if not words or cleaned.startswith("/") or cleaned == "%":
+            emit(raw, source_line)
+            continue
+
+        g_values = [value for key, value in words if key == "G"]
+        g_ints = {int(round(value)) for value in g_values
+                  if abs(value - round(value)) < 1e-7}
+        has_g92_cancel = any(abs(value - 92.1) < 1e-7 for value in g_values)
+        has_g92 = 92 in g_ints
+        if any(key == "F" for key, _ in words):
+            feed_word = [value for key, value in words if key == "F"][-1]
+
+        if 20 in g_ints:
+            unit_scale = 25.4
+        if 21 in g_ints:
+            unit_scale = 1.0
+        if 90 in g_ints:
+            absolute = True
+        if 91 in g_ints:
+            absolute = False
+        if 17 in g_ints:
+            plane = 17
+        elif 18 in g_ints:
+            plane = 18
+        elif 19 in g_ints:
+            plane = 19
+        if 98 in g_ints:
+            retract_mode = 98
+        if 99 in g_ints:
+            retract_mode = 99
+        if has_g92_cancel:
+            offset[:] = [0.0, 0.0, 0.0]
+            emit(raw, source_line)
+            continue
+
+        axes_words = {key: value for key, value in words if key in ("X", "Y", "Z")}
+        if has_g92:
+            for axis, idx in (("X", 0), ("Y", 1), ("Z", 2)):
+                if axis in axes_words:
+                    offset[idx] = pos[idx] - axes_words[axis] * unit_scale
+            emit(raw, source_line)
+            continue
+
+        explicit_motion = next((int(round(value)) for value in g_values
+                                if abs(value - round(value)) < 1e-7 and int(round(value)) in (0, 1, 2, 3)),
+                               None)
+        new_cycle = next((int(round(value)) for value in g_values
+                          if abs(value - round(value)) < 1e-7 and int(round(value)) in (73, 81, 82, 83)),
+                         None)
+        cancel_cycle = 80 in g_ints
+        if explicit_motion is not None:
+            cycle = None
+            motion = explicit_motion
+        if cancel_cycle:
+            cycle = None
+        if new_cycle is not None:
+            if plane != 17:
+                cycle = None
+                warnings.append(
+                    f"Línea {source_line}: G{new_cycle} no se expande fuera del plano G17; "
+                    "se conserva como código no simulado."
+                )
+                emit(raw, source_line)
+                continue
+            cycle = {"code": new_cycle}
+            expanded_counts[new_cycle] += 1
+
+        # No cycle on this block: pass it through and update the logical
+        # position used as the reference for a later canned cycle.
+        if cycle is None:
+            emit(raw, source_line)
+            if axes_words and explicit_motion in (0, 1, 2, 3):
+                target = pos.copy()
+                for axis, idx in (("X", 0), ("Y", 1), ("Z", 2)):
+                    if axis in axes_words:
+                        value = axes_words[axis] * unit_scale
+                        target[idx] = value + offset[idx] if absolute else target[idx] + value
+                pos[:] = target
+            continue
+
+        # A block with a cycle active and only axis/argument words repeats it.
+        # Motion-setting blocks (G0..G3) cancelled the previous cycle above.
+        if new_cycle is None and (not axes_words or cancel_cycle):
+            emit(raw, source_line)
+            continue
+
+        params = dict(cycle)
+        for key in ("R", "Z", "Q", "P"):
+            vals = [value for word, value in words if word == key]
+            if vals:
+                params[key.lower()] = vals[-1]
+        if feed_word is not None:
+            params["feed"] = feed_word
+        if "r" not in params or "z" not in params:
+            warnings.append(f"Línea {source_line}: G{int(params['code'])} sin R o Z; no se ha expandido.")
+            cycle = None
+            emit(raw, source_line)
+            continue
+        code = int(params["code"])
+        if code in (73, 83) and ("q" not in params or float(params["q"]) <= 0):
+            warnings.append(f"Línea {source_line}: G{code} necesita Q positivo; no se ha expandido.")
+            cycle = None
+            emit(raw, source_line)
+            continue
+        if code == 82 and float(params.get("p", 0.0)) < 0:
+            warnings.append(f"Línea {source_line}: G82 tiene un P negativo; no se ha expandido.")
+            cycle = None
+            emit(raw, source_line)
+            continue
+
+        r_word = float(params["r"])
+        z_word = float(params["z"])
+        initial = pos.copy()
+        if absolute:
+            r_plane = r_word * unit_scale + offset[2]
+            bottom = z_word * unit_scale + offset[2]
+        else:
+            r_plane = initial[2] + r_word * unit_scale
+            bottom = r_plane + z_word * unit_scale
+        if r_plane < bottom - 1e-8:
+            warnings.append(
+                f"Línea {source_line}: G{code} usa R por debajo de Z en el sentido de taladrado "
+                "(se espera R >= Z); no se ha expandido."
+            )
+            cycle = None
+            emit(raw, source_line)
+            continue
+
+        l_values = [value for key, value in words if key == "L"]
+        repeats = int(round(l_values[-1])) if l_values else 1
+        if repeats < 1 or (l_values and abs(l_values[-1] - repeats) > 1e-7):
+            warnings.append(f"Línea {source_line}: L debe ser un entero positivo; no se ha expandido.")
+            cycle = None
+            emit(raw, source_line)
+            continue
+        xy_delta = {axis: axes_words.get(axis, 0.0) * unit_scale for axis in ("X", "Y")}
+        if not any(axis in axes_words for axis in ("X", "Y")) and new_cycle is not None:
+            warnings.append(f"Línea {source_line}: G{code} necesita X o Y para definir el taladro; no se ha expandido.")
+            cycle = None
+            emit(raw, source_line)
+            continue
+        clear_z = max(initial[2], r_plane) if retract_mode == 98 else r_plane
+        # Preliminary move: lift once if the starting point is below the R plane.
+        if pos[2] < r_plane - 1e-8:
+            target = pos.copy(); target[2] = r_plane
+            emit_abs_move(0, target, source_line)
+
+        current_xy = [initial[0], initial[1]]
+        for repeat in range(repeats):
+            if absolute:
+                for idx, axis in enumerate(("X", "Y")):
+                    if axis in axes_words:
+                        current_xy[idx] = axes_words[axis] * unit_scale + offset[idx]
+            else:
+                for idx, axis in enumerate(("X", "Y")):
+                    current_xy[idx] += xy_delta[axis]
+
+            # Rapid in XY at the current clearance height, then to the R plane.
+            target = pos.copy(); target[0], target[1] = current_xy
+            emit_abs_move(0, target, source_line)
+            target = pos.copy(); target[2] = r_plane
+            emit_abs_move(0, target, source_line)
+
+            if code in (73, 83):
+                q = float(params["q"]) * unit_scale
+                current_depth = r_plane
+                sign = -1.0
+                clearance = 0.254
+                while current_depth > bottom + 1e-8:
+                    next_depth = max(bottom, current_depth - q)
+                    target = pos.copy(); target[2] = next_depth
+                    emit_abs_move(1, target, source_line, float(params["feed"]) if "feed" in params else None)
+                    current_depth = next_depth
+                    if current_depth > bottom + 1e-8:
+                        target = pos.copy()
+                        if code == 83:
+                            target[2] = r_plane
+                            emit_abs_move(0, target, source_line)
+                            target = pos.copy()
+                            target[2] = min(bottom, current_depth + clearance)
+                            emit_abs_move(0, target, source_line)
+                        else:  # G73 chip-breaking retracts only a short distance.
+                            target[2] = min(r_plane, current_depth + clearance)
+                            emit_abs_move(0, target, source_line)
+                if code == 83:
+                    # Final retract is governed by G98/G99; intermediate pecks
+                    # always return fully to R.
+                    target = pos.copy(); target[2] = clear_z
+                    emit_abs_move(0, target, source_line)
+                else:
+                    target = pos.copy(); target[2] = r_plane
+                    emit_abs_move(0, target, source_line)
+                    target = pos.copy(); target[2] = clear_z
+                    emit_abs_move(0, target, source_line)
+            else:
+                target = pos.copy(); target[2] = bottom
+                emit_abs_move(1, target, source_line, float(params["feed"]) if "feed" in params else None)
+                if code == 82 and float(params.get("p", 0.0)) > 0:
+                    dwell_count += 1
+                target = pos.copy(); target[2] = clear_z
+                emit_abs_move(0, target, source_line)
+
+        if not absolute:
+            emit("G91", source_line)
+        # G81/G82/G83/G73 remain modal to the next axis-only block in the
+        # source language; the expander owns that modal state internally.
+        # The underlying geometric parser only receives explicit G0/G1 blocks.
+
+    if any(expanded_counts.values()):
+        summary = ", ".join(f"G{code}: {count}" for code, count in expanded_counts.items() if count)
+        warnings.append(
+            "Ciclos de taladrado ISO expandidos para trayectoria: " + summary +
+            ". Se muestran movimientos G0/G1 equivalentes; no se modifica el archivo NC original."
+        )
+    if dwell_count:
+        warnings.append(
+            f"G82 contiene {dwell_count} pausa(s) P; el recorrido se representa, "
+            "pero el tiempo de espera no se suma a la estimación de duración."
+        )
+    return CycleExpansion(output, source_map, len(source_lines), warnings)
