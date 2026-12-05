@@ -260,7 +260,7 @@ def test_ugs_line_simulation_keeps_rapid_cut_and_z_batches():
 
 def test_g4_dwell_is_a_stationary_move_and_contributes_to_timeline():
     program = G.parse_gcode_text(
-        "G21 G90 G17\\nG0 X0 Y0 Z5\\nG4 P2.5\\nG1 X10 Y0 F600"
+        "G21 G90 G17\nG0 X0 Y0 Z5\nG4 P2.5\nG1 X10 Y0 F600"
     )
     dwell = [move for move in program.moves if move.code == 4]
 
@@ -275,14 +275,14 @@ def test_g4_dwell_is_a_stationary_move_and_contributes_to_timeline():
 
 def test_g4_rejects_missing_negative_or_overlong_pause():
     for block in ("G4", "G4 P-1", "G4 P3601", "G4 P1 X5"):
-        program = G.parse_gcode_text("G21 G90\\nG0 X0 Y0 Z5\\n" + block)
+        program = G.parse_gcode_text("G21 G90\nG0 X0 Y0 Z5\n" + block)
         assert not [move for move in program.moves if move.code == 4]
         assert any("G4 requiere" in warning for warning in program.warnings)
 
 
 def test_g82_p_dwell_is_inserted_into_timeline_before_retract():
     program = G.parse_gcode_text(
-        "G21 G17 G90 G98\\nG0 X0 Y0 Z5\\nG82 X10 Y10 Z-5 R2 P1.25 F100\\nG80"
+        "G21 G17 G90 G98\nG0 X0 Y0 Z5\nG82 X10 Y10 Z-5 R2 P1.25 F100\nG80"
     )
     dwell = [move for move in program.moves if move.code == 4]
 
