@@ -496,7 +496,8 @@
     }
     function load(data){
       if(!canvas)canvas=document.getElementById('stock3dCanvas');
-      if(renderer==='none'&&!init(canvas))return false;
+      // supported() may already have selected Canvas 2D; init still needs to bind pointer controls.
+      if(!controlsBound&&!init(canvas))return false;
       try{
         meshes=renderer==='webgl'?buildStock(data):buildSoftwareStock(data);
         target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];
