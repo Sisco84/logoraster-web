@@ -191,7 +191,7 @@ M30
       ],
       check: '¿Qué diferencia principal hay entre G98 y G99?',
       answer: 'G98 retorna al plano inicial del ciclo; G99 retorna al plano R.',
-      warning: 'La expansión didáctica de LogoRaster cubre G73/G81/G82/G83 en G17 con un subconjunto modal. La pausa P de G82 no se incorpora al tiempo. G84–G89, sincronización de roscado y variantes de control no se simulan como taladros.',
+      warning: 'La expansión didáctica de LogoRaster cubre G73/G81/G82/G83 en G17 con un subconjunto modal. La pausa P de G82 no se incorpora al tiempo. G84–G89, sincronización de roscado y variantes de control no se simulan como taladros. La retirada/reentrada de G73/G83 usa 0,254 mm como aproximación visual y puede diferir del control.',
       program: `%
 O1005 (G81 SIMPLE Y G83 A PICOTEO)
 G21 G17 G90 G94 G98
