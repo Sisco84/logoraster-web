@@ -16,7 +16,10 @@
     pause: svg('<path d="M8 5h3v14H8zM15 5h3v14h-3z"/>'),
     sun: svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.65 17.65l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.65 6.35l1.42-1.42"/>'),
     code: svg('<path d="m8 6-5 6 5 6M16 6l5 6-5 6M14 4l-4 16"/>'),
-    simulation: svg('<path d="M3 4h18v16H3zM3 9h18M8 4v5M16 4v5"/>')
+    simulation: svg('<path d="M3 4h18v16H3zM3 9h18M8 4v5M16 4v5"/>'),
+    previous: svg('<path d="M6 5v14M19 5 8 12l11 7z"/>'),
+    next: svg('<path d="M18 5v14M5 5l11 7-11 7z"/>'),
+    reset: svg('<path d="M4 12a8 8 0 1 0 2.4-5.7L4 8"/><path d="M4 3v5h5"/>')
   };
 
   function node(tag, className, text) {
@@ -648,18 +651,29 @@
     if (totalEl) totalEl.textContent = 'Total estimado: ' + (data.total_text || '—');
   }
 
+  function setCameraPreset(preset) {
+    const chosen = preset === 'reset' ? 'iso' : preset;
+    window.dispatchEvent(new CustomEvent('logoraster:trajectory-view',{detail:{preset:chosen}}));
+    if (window.Stock3D) window.Stock3D.setViewPreset(chosen);
+  }
   function addCameraPresets() {
     const controls = $('trajectoryViewControls');
     if (!controls) return;
     const bar = node('div','aether-camera-presets');
     bar.setAttribute('role','group');
     bar.setAttribute('aria-label','Orientación de cámara 3D');
+    const cube = node('div','aether-view-cube');
+    cube.setAttribute('role','group');
+    cube.setAttribute('aria-label','Cubo de orientación XYZ');
+    [['top','XY','Planta'],['front','XZ','Frente'],['side','YZ','Lateral']].forEach(([preset,label,title]) => {
+      const face = button('aether-cube-face aether-cube-'+preset,label,() => setCameraPreset(preset));
+      face.title = 'Vista '+title;
+      face.setAttribute('aria-label','Vista '+title+' · plano '+label);
+      cube.appendChild(face);
+    });
+    bar.appendChild(cube);
     [['top','Planta'],['front','Frente'],['side','Lateral'],['iso','Isométrica'],['reset','Restablecer']].forEach(([preset,label]) => {
-      bar.appendChild(button('aether-view-preset',label,() => {
-        const eventPreset = preset === 'reset' ? 'iso' : preset;
-        window.dispatchEvent(new CustomEvent('logoraster:trajectory-view',{detail:{preset:eventPreset}}));
-        if (window.Stock3D) window.Stock3D.setViewPreset(eventPreset);
-      }));
+      bar.appendChild(button('aether-view-preset',label,() => setCameraPreset(preset)));
     });
     controls.appendChild(bar);
   }
@@ -776,9 +790,9 @@
       $('playBtn').innerHTML = icons.play;
       $('playBtn').setAttribute('aria-label','Reproducir simulación');
     }
-    if ($('prevBtn')) $('prevBtn').setAttribute('aria-label','Movimiento anterior');
-    if ($('nextBtn')) $('nextBtn').setAttribute('aria-label','Siguiente movimiento');
-    if ($('resetBtn')) $('resetBtn').setAttribute('aria-label','Reiniciar simulación');
+    setIcon($('prevBtn'),icons.previous,'Movimiento anterior');
+    setIcon($('nextBtn'),icons.next,'Siguiente movimiento');
+    setIcon($('resetBtn'),icons.reset,'Reiniciar simulación');
     document.querySelectorAll('input[type="number"]').forEach(input => {
       if (!input.hasAttribute('inputmode')) input.setAttribute('inputmode','decimal');
     });
