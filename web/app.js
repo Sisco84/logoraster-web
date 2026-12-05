@@ -1310,6 +1310,7 @@
   window.LogoRasterApp={
     applyCutProfile:applyCutProfileToCam,
     insertSnippet:(snippet)=>{const t=$('ncCode'),start=t.selectionStart,end=t.selectionEnd,before=t.value.slice(0,start),after=t.value.slice(end);const prefix=before&&!before.endsWith('\n')?'\n':'';const suffix=after&&!after.startsWith('\n')?'\n':'';const value=String(snippet||'').trim();if(!value)return false;t.value=before+prefix+value+suffix+after;const cursor=before.length+prefix.length+value.length;t.focus();t.setSelectionRange(cursor,cursor);t.dispatchEvent(new Event('input',{bubbles:true}));updateCursorReadout();refreshEditorDecorations();toast('Ejemplo insertado. Revisa unidades, origen, herramienta y seguridad antes de simular.');return true;},
+    loadProgram:(program,name='tutorial.nc')=>{const value=String(program||'').trim();if(!value)return false;openNcText(value,name,null,false);setMode('nc');updateCursorReadout();toast('Programa de tutorial cargado en NC Studio. Comprueba avisos, origen, herramienta y alturas antes de simular.');return true;},
     getCurrentNc:()=>$('ncCode').value,
     getCurrentFilename:()=>state.ncName||'programa.nc',
     getCurrentMode:()=>state.lastMode||'nc',
