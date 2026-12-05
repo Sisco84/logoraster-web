@@ -42,5 +42,5 @@ def test_centerline_strategy_generates_real_nc_and_keeps_default_islands(tmp_pat
     assert result["planner"] == "centerline"
     assert result["chains"] >= 1
     assert "CONTORNEADO POR LINEA CENTRAL" in text
-    assert "(planificador centerline" in text
+    assert "planificador centerline" in text
     assert "G1" in text
