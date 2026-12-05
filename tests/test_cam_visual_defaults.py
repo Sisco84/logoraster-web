@@ -233,3 +233,16 @@ def test_repaired_frontend_assets_have_fresh_cache_versions():
     assert '<script src="/assets/stock3d.js?v=fix-cam-3d-theme-1"></script>' in html
     assert '<script src="/assets/app.js?v=fix-cam-3d-theme-1"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=fix-cam-3d-theme-1"></script>' in html
+
+
+def test_aula_theme_styles_learning_preflight_and_tool_library_panels_light():
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+    html = Path("web/index.html").read_text(encoding="utf-8")
+
+    assert 'href="/assets/ui-aether.css?v=fix-aula-full-palette-2"' in html
+    assert 'body[data-theme="aula"] .nc-exercise-card' in css
+    assert 'body[data-theme="aula"] .nc-preflight' in css
+    assert 'body[data-theme="aula"] .nc-tool-material-profile' in css
+    assert 'body[data-theme="aula"] .nc-tutorial-detail' in css
+    assert 'body[data-theme="aula"] .nc-library-profile-note' in css
+    assert 'body[data-theme="aula"] .nc-support-pill.level-warning' in css
