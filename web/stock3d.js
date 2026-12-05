@@ -240,6 +240,13 @@
       return true;
     }
     function resetCamera(){yaw=.78;pitch=.58;distance=2.65;if(meshes)target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];requestDraw();}
+    function setViewPreset(preset){
+      if(preset==='top'){yaw=0;pitch=1.46;}
+      else if(preset==='front'){yaw=0;pitch=0.08;}
+      else if(preset==='side'){yaw=1.57;pitch=0.08;}
+      else{resetCamera();return;}
+      requestDraw();
+    }
     function load(data){
       if(!canvas)canvas=document.getElementById('stock3dCanvas');if(!gl&&!init(canvas))return false;
       try{meshes=buildStock(data);target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];yaw=.78;pitch=.58;distance=2.65;
@@ -248,7 +255,7 @@
     }
     function resize(){requestDraw();}
     function setShowTool(value){showTool=!!value;requestDraw();}
-    return {init,load,resize,resetCamera,setShowTool,updateTool,supported};
+    return {init,load,resize,resetCamera,setViewPreset,setShowTool,updateTool,supported};
   })();
   window.Stock3D=Stock3D;
 })();
