@@ -22,45 +22,65 @@ def test_vbit_90_degrees_is_the_default_in_both_cam_modes():
     assert "$('zAngle').value='90'" in app
 
 
-def test_workpiece_centre_and_active_origin_use_visible_dom_markers():
+def test_exactly_one_small_orange_marker_tracks_the_selected_xy_origin():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    start = app.index("// A single marker follows the selected XY origin.")
+    end = app.index("wrap.style.transform=", start)
+    marker_code = app[start:end]
+
+    assert "markerLayer.replaceChildren()" in marker_code
+    assert "const ox=fx*width,oy=(1-fy)*height" in marker_code
+    assert "width:10px;height:10px" in marker_code
+    assert "background:#ff941f" in marker_code
+    assert "tag.textContent='X0 Y0'" in marker_code
+    assert "makeMarker('center'" not in marker_code
+    assert "cx,cy" not in marker_code
+
+
+def test_depth_preview_crop_preserves_full_workpiece_coordinate_frame():
     app = Path("web/app.js").read_text(encoding="utf-8")
 
-    assert "v-origin-marker-layer" in app
-    assert "makeMarker('center',cx,cy" in app
-    assert "makeMarker('origin',ox,oy,'X0 Y0')" in app
-    assert "background:#ff941f" in app
-    assert "width:9px;height:9px" in app
-    assert "width:15px;height:15px" in app
-    assert "width:21px;height:1px" in app
-    assert "overflow:visible" in app
-    assert "markerX=x=>x*(drawW/width)" in app
-    assert "markerY=y=>y*(drawH/height)" in app
-    assert "const sameAsCenter=Math.abs(ox-cx)<.5&&Math.abs(oy-cy)<.5" in app
+    assert "canvas.width=source.width;canvas.height=source.height" in app
+    assert "ctx.drawImage(source,minX,minY,crop.width,crop.height,minX,minY,crop.width,crop.height)" in app
+    assert "const crop={x:0,y:0,width,height,sourceWidth:width,sourceHeight:height}" in app
+    assert "state.vDepthGray=new Uint8Array(crop.width*crop.height)" in app
 
 
-def test_active_origin_y_is_converted_from_image_coordinates_to_cnc_coordinates():
+def test_depth_hover_maps_screen_coordinates_back_into_the_cropped_depth_array():
     app = Path("web/app.js").read_text(encoding="utf-8")
 
-    assert "const oy=(1-fy)*crop.sourceHeight-crop.y" in app
-    assert "const oy=fy*crop.sourceHeight-crop.y" not in app
+    assert "const sourceX=Math.floor((event.clientX-rect.left)/Math.max(1,rect.width)*crop.sourceWidth)" in app
+    assert "const px=sourceX-crop.x,py=sourceY-crop.y" in app
+    assert "state.vDepthGray[py*crop.width+px]" in app
 
 
-def test_origin_markers_are_not_clipped_to_the_cropped_image_bounds():
+def test_grid_labels_and_lines_keep_css_pixel_size_at_any_image_resolution():
     app = Path("web/app.js").read_text(encoding="utf-8")
 
-    assert "markerLayer.style.cssText='position:absolute;inset:0;overflow:visible" in app
-    assert "if(ox>=0&&ox<=width&&oy>=0&&oy<=height)" not in app
-    assert "if(cx>=0&&cx<=width&&cy>=0&&cy<=height)" not in app
+    assert "const cssScale=width/Math.max(1,drawW)" in app
+    assert "const fontSize=fontCss*cssScale" in app
+    assert "fontCss=window.matchMedia('(max-width:720px)').matches?10:11" in app
+    assert "cssScale*1.35" in app
 
 
-def test_grid_shows_coordinate_references_from_selected_origin():
+def test_histogram_composites_transparency_and_scales_bins_across_canvas():
     app = Path("web/app.js").read_text(encoding="utf-8")
 
-    assert "const majorStep=50" in app
-    assert "originY=(1-fy)*crop.sourceHeight-crop.y" in app
-    assert "Coordinate labels every 50 mm, measured from the selected XY origin." in app
-    assert "badge(label(n*majorStep),x+3,3)" in app
-    assert "badge(label(n*majorStep),3,y+3)" in app
+    assert "ctx.fillStyle='#fff';ctx.fillRect(0,0,sampleW,sampleH)" in app
+    assert "const alpha=pixels[i+3]/255" in app
+    assert "const binWidth=w/256" in app
+    assert "Math.sqrt(bins[x]/max)" in app
+    assert "const thresholdX=(threshold/255)*w" in app
+
+
+def test_cam_status_and_header_stepper_follow_actual_workflow_state():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+
+    assert "Imagen cargada · vista previa lista" in app
+    assert "Trayectoria calculada · NC disponible" in app
+    assert "function updateWorkflowSteps()" in app
+    assert "const generated=!!state.lastOutput&&state.lastMode===prefix" in app
+    assert "updateWorkflowSteps()" in app
 
 
 def test_mobile_cam_preview_controls_do_not_cover_the_workpiece():
@@ -74,15 +94,52 @@ def test_mobile_cam_preview_controls_do_not_cover_the_workpiece():
     assert "stage.clientHeight-switchPanel.offsetHeight-24" in app
 
 
-def test_centre_and_origin_markers_are_rendered_after_the_toolpath():
+def test_opening_nc_resets_cursor_and_scroll_to_file_start():
     app = Path("web/app.js").read_text(encoding="utf-8")
 
-    assert app.index("drawVToolpath(ctx,width,height,crop);") < app.index("v-origin-marker-layer")
-    assert app.index("v-origin-marker-layer") < app.index("makeMarker('center',cx,cy")
+    assert "$('ncCode').setSelectionRange(0,0);$('ncCode').scrollTop=0" in app
+    assert "$('ncGutter').scrollTop=0;$('ncHighlight').scrollTop=0" in app
 
 
+def test_single_warning_uses_singular_spanish_label():
+    app = Path("web/app.js").read_text(encoding="utf-8")
 
-def test_cam_marker_script_url_is_versioned_to_force_mobile_cache_refresh():
+    assert "warningCount===1?'1 aviso'" in app
+    assert "`${warningCount} avisos`" in app
+
+
+def test_mobile_nc_workspace_prioritizes_simulation_and_groups_secondary_toolbar_actions():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    css = Path("web/style.css").read_text(encoding="utf-8")
+
+    assert 'class="nc-toolbar-more"' in html
+    assert 'id="ncDownload"' in html and 'id="ncLibraryOpen"' in html
+    assert ".nc-layout>.sim-panel{order:1}" in css
+    assert ".nc-layout>.editor-panel{order:2}" in css
+    assert ".nc-toolbar-more[open]>.nc-toolbar-more-menu" in css
+
+
+def test_aether_foundation_provides_minimum_touch_targets_and_readable_control_sizes():
+    css = Path("web/style.css").read_text(encoding="utf-8")
+
+    assert "--aether-label-size:11px" in css
+    assert ".origin-grid{grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px)" in css
+    assert ".origin-dot{min-width:44px;min-height:44px" in css
+    assert ".field input,.field select,.nc-library-search input,.nc-library-search select{height:44px" in css
+    assert "@media(prefers-reduced-motion:reduce)" in css
+
+
+def test_webgl_fallback_and_accessible_control_names_are_improved():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    css = Path("web/style.css").read_text(encoding="utf-8")
+
+    assert 'id="ncGridPreset" aria-label="Calidad de malla 3D"' in html
+    assert 'id="ncToolType" aria-label="Tipo de herramienta para la simulación"' in html
+    assert ".stock-webgl-fallback{box-sizing:border-box;padding:12px 12px 58px" in css
+
+
+def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert '<script src="/assets/app.js?v=cam-markers-2"></script>' in html
+    assert 'href="/assets/style.css?v=aether-audit-1"' in html
+    assert '<script src="/assets/app.js?v=aether-audit-1"></script>' in html
