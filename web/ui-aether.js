@@ -52,14 +52,19 @@
   function safeJson(value) {
     try { return JSON.parse(value || '{}'); } catch (_) { return {}; }
   }
+  let mobileThemeAction = null;
   function setTheme(theme) {
     const chosen = theme === 'aula' ? 'aula' : 'dark';
     document.body.dataset.theme = chosen;
+    const label = chosen === 'aula' ? 'Modo oscuro' : 'Modo claro';
     const toggle = $('aetherThemeToggle');
     if (toggle) {
-      toggle.innerHTML = icons.sun + '<span>' + (chosen === 'aula' ? 'Tema oscuro' : 'Tema Aula') + '</span>';
+      toggle.innerHTML = icons.sun + '<span>' + label + '</span>';
+      toggle.setAttribute('aria-label', 'Cambiar a ' + label.toLowerCase());
+      toggle.title = 'Cambiar a ' + label.toLowerCase();
       toggle.setAttribute('aria-pressed', chosen === 'aula' ? 'true' : 'false');
     }
+    if (mobileThemeAction) mobileThemeAction.textContent = 'Cambiar a ' + label.toLowerCase();
     try { localStorage.setItem('logoraster-theme', chosen); } catch (_) {}
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.content = chosen === 'aula' ? '#f3f6fa' : '#0a0f1b';
@@ -84,13 +89,15 @@
     const actions = [
       ['Aula', () => $('dashboardOpen') && $('dashboardOpen').click()],
       ['Guardar proyecto', () => $('saveProjectTop') && $('saveProjectTop').click()],
-      ['Tema Aula / Oscuro', () => setTheme(document.body.dataset.theme === 'aula' ? 'dark' : 'aula')],
       ['Salir', () => $('signOutBtn') && $('signOutBtn').click()]
     ];
     menu.appendChild(name);
     actions.forEach(([label, run]) => menu.appendChild(button('aether-account-action', label, () => { run(); mobileMenu.open = false; })));
+    mobileThemeAction = button('aether-account-action', '', () => { setTheme(document.body.dataset.theme === 'aula' ? 'dark' : 'aula'); mobileMenu.open = false; });
+    menu.appendChild(mobileThemeAction);
     mobileMenu.append(summary, menu);
     header.appendChild(mobileMenu);
+    setTheme(document.body.dataset.theme || 'dark');
     if (account) {
       const observer = new MutationObserver(() => { name.textContent = account.textContent || 'Cuenta'; });
       observer.observe(account, { childList: true, characterData: true, subtree: true });
@@ -813,9 +820,10 @@
     setIcon($('ncUndo'),icons.undo,'Deshacer');
     setIcon($('ncRedo'),icons.redo,'Rehacer');
     setIcon($('ncFind'),icons.search,'Buscar en el programa');
-    if ($('playBtn')) {
+    if ($('playBtn') && !$('playBtn').dataset.playing) {
       $('playBtn').innerHTML = icons.play;
       $('playBtn').setAttribute('aria-label','Reproducir simulación');
+      $('playBtn').title = 'Reproducir simulación';
     }
     setIcon($('prevBtn'),icons.previous,'Movimiento anterior');
     setIcon($('nextBtn'),icons.next,'Siguiente movimiento');

@@ -221,6 +221,7 @@
   }
   function invalidateVToolpath(){
     if(!state.vToolpathMoves.length)return;
+    restoreVOriginalPreview();
     state.vToolpathMoves=[];
     $('vToolpathToggle').hidden=true;$('vShowToolpath').checked=false;
     renderVWorkpiece();
@@ -306,6 +307,7 @@
     return new Promise(resolve=>{
       const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
       const previousUrl=img.dataset.objectUrl;
+      const previousAlignedUrl=img.dataset.alignedUrl;
       img.onload=()=>{
         if(prefix==='v') {
           state.vImage=file;state.vToolpathMoves=[];
@@ -328,13 +330,36 @@
           $('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;
           $('zEmpty').hidden=true;updateFrameReadout('z');updateWorkflowSteps();
         }
-        img.hidden=false; img.dataset.objectUrl=url; img.onload=null;
+        img.hidden=false; img.dataset.objectUrl=url;img.dataset.sourceUrl=url;img.dataset.alignedUrl=''; img.onload=null;
         if(previousUrl)URL.revokeObjectURL(previousUrl);
+        if(previousAlignedUrl)URL.revokeObjectURL(previousAlignedUrl);
         resolve(true);
       };
       img.onerror=()=>{URL.revokeObjectURL(url);img.onload=null;img.onerror=null;toast('No se pudo abrir la imagen.',true);resolve(false);};
       img.src=url;
     });
+  }
+  function useVAlignedPreview(encoded){
+    if(!encoded)return Promise.resolve(false);
+    const binary=atob(encoded),bytes=new Uint8Array(binary.length);
+    for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+    const url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
+    const img=$('vPreviewImage'),oldAligned=img.dataset.alignedUrl;
+    return new Promise(resolve=>{
+      img.onload=()=>{
+        img.onload=null;
+        if(oldAligned)URL.revokeObjectURL(oldAligned);
+        renderVWorkpiece();resolve(true);
+      };
+      img.onerror=()=>{img.onload=null;URL.revokeObjectURL(url);toast('No se pudo alinear la imagen con el recorrido NC.',true);resolve(false);};
+      img.dataset.alignedUrl=url;img.src=url;
+    });
+  }
+  function restoreVOriginalPreview(){
+    const img=$('vPreviewImage'),original=img.dataset.sourceUrl,aligned=img.dataset.alignedUrl;
+    if(!original||!aligned||img.src===original)return;
+    img.onload=()=>{img.onload=null;if(aligned)URL.revokeObjectURL(aligned);renderVWorkpiece();};
+    img.src=original;img.dataset.alignedUrl='';
   }
   function setVPreviewMode(mode){
     state.vPreviewMode=mode==='depth'?'depth':'image';
@@ -553,6 +578,7 @@
       if(prefix==='v'){
         $('vCanvasInfo').textContent='Trayectoria calculada · NC disponible';
         $('vDownload').disabled=false;$('vOpenNC').disabled=false;
+        await useVAlignedPreview(result.aligned_preview_png);
         state.vPreviewToken++;state.vDepthReady=false;
         $('vPreviewSwitch').hidden=false;
         drawVDepthPreview(result.depth_preview_png,{
@@ -1138,7 +1164,9 @@
   const trajectory3dPointers=new Map();let trajectory3dPinch=null;
   trajectory3dCanvas.addEventListener('contextmenu',e=>e.preventDefault());
   trajectory3dCanvas.addEventListener('pointerdown',e=>{
-    e.preventDefault();trajectory3dCanvas.setPointerCapture(e.pointerId);
+    if(e.pointerType==='mouse'&&e.button===2)e.preventDefault();
+    else e.preventDefault();
+    try{trajectory3dCanvas.setPointerCapture(e.pointerId);}catch(_){return;}
     const mode=e.pointerType==='mouse'&&(e.button===1||e.button===2||e.shiftKey)?'pan':'orbit';
     trajectory3dPointers.set(e.pointerId,{x:e.clientX,y:e.clientY,mode});
     if(trajectory3dPointers.size===2){const [a,b]=[...trajectory3dPointers.values()];trajectory3dPinch={distance:Math.max(1,pointerDistance(a,b)),midpoint:pointerMidpoint(a,b)};}
@@ -1158,6 +1186,7 @@
   });
   const endTrajectory3DPointer=e=>{trajectory3dPointers.delete(e.pointerId);if(trajectory3dPointers.size<2)trajectory3dPinch=null;};
   trajectory3dCanvas.addEventListener('pointerup',endTrajectory3DPointer);
+  trajectory3dCanvas.addEventListener('contextmenu',e=>e.preventDefault());
   trajectory3dCanvas.addEventListener('pointercancel',endTrajectory3DPointer);
   trajectory3dCanvas.addEventListener('lostpointercapture',endTrajectory3DPointer);
   trajectory3dCanvas.addEventListener('wheel',e=>{e.preventDefault();setTrajectory3DZoom(state.trajectory3d.zoom*(e.deltaY<0?1.18:1/1.18));},{passive:false});
@@ -1220,7 +1249,10 @@
   }
   function syncPlaybackButton(){
     const button=$('playBtn');
-    button.textContent=state.playing?'Ⅱ':'▶';
+    button.innerHTML=state.playing
+      ? '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M8 5h3v14H8zM15 5h3v14h-3z" fill="currentColor"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="m7 4 13 8-13 8z" fill="currentColor"/></svg>';
+    button.dataset.playing=String(state.playing);
     button.setAttribute('aria-label',state.playing?'Pausar simulación':'Reproducir simulación');
     button.title=state.playing?'Pausar simulación':'Reproducir simulación';
   }
