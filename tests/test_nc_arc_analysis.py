@@ -87,3 +87,23 @@ def test_radius_defined_arc_description_does_not_claim_ij_center_values():
     assert arc.move_kind == "G2 arco XY aproximado"
     assert "El radio R define la curva" in arc.explanation
     assert "I/J se interpretan" not in arc.explanation
+
+
+
+def test_nc_analysis_explains_p_multiturn_extension_and_controller_caveat():
+    source = "G21 G90 G17\nG0 X10 Y0 Z0\nG3 X10 Y0 I-10 J0 P2 F300"
+    result = analyze_nc_source(source)
+    arc = result.lines[-1]
+
+    assert arc.move_kind == "G3 arco XY aproximado"
+    assert "P2 solicita 2 vueltas totales" in arc.explanation
+    assert "comprueba que el control físico" in arc.explanation
+
+
+def test_nc_analysis_flags_invalid_multiturn_parameter():
+    source = "G21 G90 G17\nG0 X10 Y0 Z0\nG3 X20 Y0 I5 J0 P1.5 F300"
+    result = analyze_nc_source(source)
+    arc = result.lines[-1]
+
+    assert arc.move_kind == "G3 arco (sin simular)"
+    assert any("P en G2/G3 debe ser un entero" in message for _severity, message in arc.diagnostics)
