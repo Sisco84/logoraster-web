@@ -22,6 +22,6 @@ def test_learning_exercises_include_supported_and_unsupported_topics():
     library = Path("web/nc-library.js").read_text(encoding="utf-8")
 
     for term in ("Movimiento lineal", "Coordenadas absolutas e incrementales",
-                 "Arcos en el plano XY", "Ciclos de taladrado", "Desplazamiento lógico G92",
+                 "Arcos en el plano XY", "Ciclo de taladrado G83", "Desplazamiento lógico G92",
                  "G83", "G92.1", "insertSnippet"):
         assert term in library

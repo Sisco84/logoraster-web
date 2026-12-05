@@ -1,9 +1,9 @@
 """Didactic NC analysis: modal state, per-line explanations and diagnostics.
 
-This module deliberately does not pretend to be a complete CNC interpreter.
-It describes the common ISO/GRBL subset supported by LogoRaster's simulator,
-including sampled G17 XY arcs, and flags unsupported planes, canned cycles
-and controller-specific blocks explicitly.
+This is not a universal CNC interpreter. It explains the documented LogoRaster
+3-axis milling subset, including sampled G17 XY arcs and the simulated G73/G81/
+G82/G83 drilling cycles, and flags unsupported planes and controller-specific
+blocks explicitly.
 """
 from __future__ import annotations
 
@@ -31,6 +31,8 @@ G_DESCRIPTIONS = {
     58: "Selecciona el sistema de coordenadas de trabajo G58.",
     59: "Selecciona el sistema de coordenadas de trabajo G59.",
     80: "Cancela el ciclo fijo activo.",
+    98: "Retorno al plano inicial antes del ciclo (G98), en perfiles que admiten este modo.",
+    99: "Retorno al plano R del ciclo (G99), en perfiles que admiten este modo.",
     90: "Coordenadas absolutas: X, Y y Z se interpretan desde el origen de trabajo.",
     91: "Coordenadas incrementales: X, Y y Z son desplazamientos desde la posición actual.",
     92: "Establece un desplazamiento de coordenadas (G92); requiere atención al interpretar el origen.",
@@ -138,10 +140,12 @@ def analyze_nc_source(source: str) -> NCAnalysis:
             if code == 0 or code == 1:
                 motion = code
                 motion_declared = True
+                cycle_active = False
                 descriptions.append(G_DESCRIPTIONS[code])
             elif code == 2 or code == 3:
                 motion = code
                 motion_declared = True
+                cycle_active = False
                 descriptions.append(G_DESCRIPTIONS[code])
             elif code in (20, 21):
                 unit_scale = 25.4 if code == 20 else 1.0
@@ -175,10 +179,29 @@ def analyze_nc_source(source: str) -> NCAnalysis:
             elif code in (28, 30, 53, 10, 41, 42, 43, 44):
                 descriptions.append(G_DESCRIPTIONS.get(code, f"Instrucción G{code} dependiente del control."))
                 diagnostics.append(("aviso", f"G{code} necesita datos del control/offsets y no se reconstruye completamente en la simulación."))
-            elif 81 <= code <= 89:
+            elif code in (73, 81, 82, 83):
+                cycle_active = True
+                cycle_names = {
+                    73: "Taladrado a picoteo con retirada corta",
+                    81: "Taladrado simple",
+                    82: "Taladrado con pausa en el fondo",
+                    83: "Taladrado profundo con retirada entre picoteos",
+                }
+                descriptions.append(f"G{code}: {cycle_names[code]}.")
+                diagnostics.append((
+                    "info",
+                    f"NC Studio expande G{code} (ciclo fijo) a movimientos G0/G1 para simular la trayectoria en G17 (XY). "
+                    "La pausa P de G82 no se suma al tiempo y la expansión no sustituye al intérprete del control."
+                ))
+            elif 84 <= code <= 89:
                 cycle_active = True
                 descriptions.append(f"Ciclo fijo G{code}.")
-                diagnostics.append(("aviso", f"El ciclo fijo G{code} no está expandido por el simulador. No se representa como trayectoria real."))
+                diagnostics.append((
+                    "aviso",
+                    f"G{code} no se expande: roscado/mandrinado y sus secuencias dependen del control y no se simulan como un taladro genérico."
+                ))
+            elif code in (98, 99):
+                descriptions.append(G_DESCRIPTIONS[code])
             elif code == 80:
                 cycle_active = False
                 descriptions.append(G_DESCRIPTIONS[80])

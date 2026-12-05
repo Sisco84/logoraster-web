@@ -482,3 +482,62 @@
 @media(max-width:720px){.nc-grid-resolution-note{font-size:10px}}
 
 @media(max-width:720px){.nc-tool-form-actions{grid-template-columns:1fr}.nc-tool-form-actions .btn{width:100%;min-height:42px}}
+
+
+/* Guided ISO tutorials: lesson navigation, executable examples and local progress. */
+.nc-tutorials-pane{display:flex;flex-direction:column;gap:12px}
+.nc-tutorials-heading{display:grid;grid-template-columns:minmax(0,1fr) minmax(210px,280px);align-items:center;gap:16px;padding:13px 15px;border:1px solid #263d55;border-radius:7px;background:#0d1b2b}
+.nc-tutorials-heading h3{margin:4px 0;color:#e5f0f7;font-size:17px}
+.nc-tutorials-heading p{max-width:740px;margin:5px 0 0;color:#8da5b8;font-size:10px;line-height:1.55}
+.nc-tutorials-progress{display:flex;flex-direction:column;gap:7px}
+.nc-tutorials-progress strong{color:#74d7ce;font:10px var(--mono)}
+.nc-tutorials-progress small{color:#8198aa;font-size:9px}
+.nc-tutorial-progress-track{height:7px;overflow:hidden;border-radius:99px;background:#203449}
+.nc-tutorial-progress-track span{display:block;width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#2c9d9c,#73d8cb);transition:width .2s ease}
+.nc-tutorials-layout{display:grid;grid-template-columns:minmax(190px,255px) minmax(0,1fr);gap:12px;min-height:470px}
+.nc-tutorial-list{display:flex;flex-direction:column;gap:6px;min-width:0}
+.nc-tutorial-row{display:grid;grid-template-columns:29px minmax(0,1fr) 22px;gap:8px;align-items:center;width:100%;min-height:59px;padding:8px 9px;border:1px solid #273f56;border-radius:6px;background:#0d1928;color:#c5d5e0;text-align:left;cursor:pointer}
+.nc-tutorial-row:hover,.nc-tutorial-row.selected{border-color:#478d98;background:#13283a}
+.nc-tutorial-row-index{color:#6e8ca3;font:11px var(--mono)}
+.nc-tutorial-row-main{display:flex;flex-direction:column;gap:3px;min-width:0}
+.nc-tutorial-row-main small{color:#7ea4b7;font:8px var(--mono)}
+.nc-tutorial-row-main b{overflow:hidden;color:#e0eaf2;font-size:10px;line-height:1.35;text-overflow:ellipsis}
+.nc-tutorial-row-state{color:#829daf;font:14px var(--mono);text-align:center}
+.nc-tutorial-row:has(.nc-tutorial-row-state[aria-label="Completada"]) .nc-tutorial-row-state{color:#72d6bd}
+.nc-tutorial-detail{display:flex;flex-direction:column;gap:12px;min-width:0;padding:16px;border:1px solid #2a4259;border-radius:7px;background:#0b1725}
+.nc-tutorial-meta{color:#7abdc4;font:9px var(--mono);letter-spacing:.08em}
+.nc-tutorial-detail>h3{margin:-5px 0 0;color:#edf6fb;font-size:19px}
+.nc-tutorial-objective{margin:0;color:#b9c9d6;font-size:11px;line-height:1.6}
+.nc-tutorial-section{display:flex;flex-direction:column;gap:8px}
+.nc-tutorial-section h4{margin:0;color:#d4e2eb;font-size:11px}
+.nc-tutorial-concepts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.nc-tutorial-concept{display:grid;grid-template-columns:65px minmax(0,1fr);gap:8px;align-items:start;padding:8px 9px;border:1px solid #233b51;border-radius:5px;background:#102033}
+.nc-tutorial-concept>b{color:#7ed1ca;font:10px var(--mono)}
+.nc-tutorial-concept>span{color:#a9bdcb;font-size:9px;line-height:1.45}
+.nc-tutorial-steps,.nc-tutorial-observe{display:grid;gap:6px;margin:0;padding-left:19px;color:#b1c3d0;font-size:10px;line-height:1.55}
+.nc-tutorial-code-heading{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.nc-tutorial-code-heading span{color:#7d98ab;font:9px var(--mono)}
+.nc-tutorial-code{max-height:300px;overflow:auto;margin:0;padding:12px;border:1px solid #263e55;border-radius:5px;background:#07111d;color:#c4e3df;font:10px/1.6 var(--mono);white-space:pre}
+.nc-tutorial-section>.btn{align-self:flex-start;min-height:38px}
+.nc-tutorial-check{padding:10px 12px;border:1px solid #36506a;border-radius:6px;background:#102137}
+.nc-tutorial-check>b{color:#e4edf5;font-size:10px}
+.nc-tutorial-check>p{margin:6px 0;color:#bbcad5;font-size:10px;line-height:1.5}
+.nc-tutorial-check details{margin-top:7px;color:#83c6c6;font-size:9px}
+.nc-tutorial-check details summary{cursor:pointer}
+.nc-tutorial-check details p{margin:7px 0 0;color:#a8bdca;line-height:1.55}
+.nc-tutorial-warning{margin:0;padding:9px 10px;border-left:2px solid #c18b53;background:rgba(193,139,83,.09);color:#d2b58f;font-size:9px;line-height:1.55}
+.nc-tutorial-actions{display:flex;justify-content:space-between;gap:8px}
+.nc-tutorial-actions .btn{min-height:38px}
+@media(max-width:850px){.nc-tutorials-layout{grid-template-columns:1fr}.nc-tutorial-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){
+  .nc-tutorials-heading{grid-template-columns:1fr}
+  .nc-tutorials-layout{gap:9px}
+  .nc-tutorial-list{grid-template-columns:1fr}
+  .nc-tutorial-row{min-height:48px}
+  .nc-tutorial-detail{padding:12px}
+  .nc-tutorial-detail>h3{font-size:16px}
+  .nc-tutorial-concepts{grid-template-columns:1fr}
+  .nc-tutorial-code{font-size:9px}
+  .nc-tutorial-actions{flex-direction:column}
+  .nc-tutorial-actions .btn,.nc-tutorial-section>.btn{width:100%;min-height:42px}
+}

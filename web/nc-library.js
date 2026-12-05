@@ -37,11 +37,11 @@
     [64,'Modo trayectoria continua','Permite suavizar la unión entre movimientos.','G64 P0.05','LinuxCNC y controles concretos; no universal.','No simula la dinámica ni el blending del control.'],
     [68,'Rotación de coordenadas','Activa una transformación de rotación del sistema de coordenadas.','G68 X0 Y0 R30','Fanuc y controles compatibles; sintaxis variable.','Transformaciones no aplicadas a la trayectoria.'],
     [69,'Cancelar rotación','Cancela la rotación de coordenadas.','G69','Fanuc y controles compatibles.','Transformaciones no aplicadas.'],
-    [73,'Taladrado a alta velocidad','Ciclo fijo de taladrado con picoteo, disponible en ciertos controles.','G73 X10 Y10 Z-12 R2 Q2 F120','Fanuc y controles compatibles; parámetros varían.','Los ciclos fijos no se expanden en la simulación actual.'],
+    [73,'Taladrado a alta velocidad','Ciclo fijo de taladrado con picoteo, disponible en ciertos controles.','G73 X10 Y10 Z-12 R2 Q2 F120','Fanuc y controles compatibles; parámetros varían.','G17: LogoRaster expande G73 a movimientos G0/G1 con retirada corta para romper viruta; no reproduce todas las variantes de cada control.'],
     [80,'Cancelar ciclos fijos','Cancela un ciclo de mecanizado fijo activo.','G80','ISO/Fanuc; LinuxCNC; controles compatibles.','Reconocido por el análisis.'],
-    [81,'Taladrado simple','Taladrado a profundidad y retorno según plano R.','G81 X10 Y10 Z-8 R2 F100','ISO/Fanuc; parámetros y retorno varían.','Ciclo no expandido; no se dibuja una trayectoria ficticia.'],
-    [82,'Taladrado con pausa','Taladrado con permanencia en el fondo.','G82 X10 Y10 Z-8 R2 P1 F100','ISO/Fanuc; sintaxis variable.','Ciclo no expandido.'],
-    [83,'Taladrado profundo','Taladrado con picoteo para evacuar viruta.','G83 X10 Y10 Z-15 R2 Q2 F100','ISO/Fanuc; Q y retorno dependen del control.','Ciclo no expandido.'],
+    [81,'Taladrado simple','Taladrado a profundidad y retorno según plano R.','G81 X10 Y10 Z-8 R2 F100','ISO/Fanuc; parámetros y retorno varían.','G17: expandido a movimientos G0/G1 con aproximación de retorno G98/G99. La sintaxis del control debe validarse.'],
+    [82,'Taladrado con pausa','Taladrado con permanencia en el fondo.','G82 X10 Y10 Z-8 R2 P1 F100','ISO/Fanuc; sintaxis variable.','G17: expandido a movimientos G0/G1; la pausa P se informa, pero aún no se suma al tiempo de simulación.'],
+    [83,'Taladrado profundo','Taladrado con picoteo para evacuar viruta.','G83 X10 Y10 Z-15 R2 Q2 F100','ISO/Fanuc; Q y retorno dependen del control.','G17: expandido a picoteos G0/G1 con Q y retirada a R entre pasadas. Verifica los parámetros específicos del control.'],
     [84,'Roscado rígido','Ciclo de roscado sincronizado con el husillo.','G84 X10 Y10 Z-10 R2 F1.25','Fanuc y controles compatibles; requiere sincronización.','Ciclo no expandido ni sincronizado.'],
     [85,'Escariado','Ciclo de escariado; el comportamiento de retorno depende del control.','G85 X10 Y10 Z-8 R2 F80','ISO/Fanuc; variantes de retorno.','Ciclo no expandido.'],
     [86,'Mandrinado con parada','Ciclo de mandrinado con parada de husillo según control.','G86 X10 Y10 Z-8 R2 F80','Fanuc y controles compatibles.','Ciclo no expandido.'],
@@ -102,7 +102,7 @@
   words.forEach(([code,t,d,e])=>add(code,'Direcciones · palabras',t,d,e,'Palabra ISO común; interpretación dependiente del bloque y del control.','El visor puede mostrar la palabra, pero no implica que la función esté implementada.'));
   // Coverage is mapped to the behaviour of LogoRaster's current parser
   // (engine/gcode_simulator.py), not to a promise about a physical controller.
-  const trajectoryCodes=new Set(['G0','G1','G17','G20','G21','G90','G91','G92','G92.1']);
+  const trajectoryCodes=new Set(['G0','G1','G17','G20','G21','G73','G81','G82','G83','G90','G91','G92','G92.1']);
   const partialCodes=new Set(['G2','G3','G18','G19','G90.1','G91.1','I/J/K','R']);
   const recognisedCodes=new Set(['G40','G49','G80','G94']);
   const warningCodes=new Set(['G10','G28','G30','G41','G42','G43','G44','G53','G54','G55','G56','G57','G58','G59']);
@@ -132,7 +132,7 @@
     {level:'Inicial',title:'Movimiento lineal',prompt:'¿Qué código ordena un desplazamiento recto al avance F activo?',options:['G0','G1','G2','M3'],answer:1,explanation:'G1 es la interpolación lineal al avance programado. G0 se utiliza para posicionamiento rápido y no debe emplearse como movimiento de corte.',example:'G21 G90\nG0 Z5\nG1 X20 Y10 Z-1 F500\nG0 Z5\nM30'},
     {level:'Inicial',title:'Coordenadas absolutas e incrementales',prompt:'Con G91 activo, ¿cómo se interpreta X10?',options:['Como la coordenada absoluta X=10','Como un desplazamiento de +10 desde la posición actual','Como una velocidad de avance','Como el centro de un arco'],answer:1,explanation:'G91 activa el modo incremental: X10 suma 10 unidades a la posición actual. G90 vuelve al modo absoluto.',example:'G21 G90\nG0 X10 Y10 Z5\nG91 G1 X10 F400\nG90\nG0 Z5\nM30'},
     {level:'Intermedio',title:'Arcos en el plano XY',prompt:'¿Qué plano está implementado para aproximar arcos G2/G3 en el simulador actual?',options:['G17 · XY','G18 · XZ','G19 · YZ','G20 · pulgadas'],answer:0,explanation:'El simulador aproxima arcos G2/G3 en el plano G17 (XY), usando I/J o R. En G18/G19 no se genera un arco simulado; se conserva el punto final y se muestra una advertencia.',example:'G21 G90 G17\nG0 X0 Y0 Z5\nG1 Z-1 F200\nG2 X20 Y0 I10 J0 F300\nG0 Z5\nM30'},
-    {level:'Intermedio',title:'Ciclos de taladrado',prompt:'¿Qué sucede con un bloque G83 en la simulación actual?',options:['Se expande a picoteos y se simula','Se convierte automáticamente en G1','Se muestra como referencia/aviso; no se expande a trayectoria','Activa el husillo'],answer:2,explanation:'Los ciclos fijos como G81–G89 no se expanden. No debes confiar en que NC Studio simule sus movimientos internos; verifica el programa en el control/postprocesador correspondiente.',example:'G21 G90\nG0 X10 Y10 Z5\nG83 X10 Y10 Z-12 R2 Q2 F100\nG80\nG0 Z5\nM30'},
+    {level:'Intermedio',title:'Ciclo de taladrado G83',prompt:'¿Qué hace el parámetro Q en G83 dentro del subconjunto de simulación ISO de LogoRaster?',options:['Define el diámetro de herramienta','Define la profundidad incremental de cada picoteo','Selecciona el plano XZ','Activa la refrigeración'],answer:1,explanation:'En el perfil G17 de LogoRaster, G83 se expande en picoteos G0/G1: Q indica el incremento de profundidad y cada picoteo intermedio vuelve al plano R. Es una expansión para trayectoria y simulación, no un postprocesador certificado para todos los controles.',example:'G21 G90 G17 G94\nG0 X10 Y10 Z5\nG98 G81 Z-5 R2 F100\nG80\nG99 G83 X20 Y10 Z-12 R2 Q2 F100\nG80\nG0 Z10\nM5\nM30'},
     {level:'Intermedio',title:'Desplazamiento lógico G92',prompt:'¿Qué hace G92.1 en el analizador de LogoRaster?',options:['Activa pulgadas','Cancela el desplazamiento lógico definido por G92','Inicia un ciclo de taladrado','Selecciona el plano XZ'],answer:1,explanation:'G92 establece un desplazamiento lógico de coordenadas. G92.1 cancela ese desplazamiento en el analizador. La referencia y los offsets físicos siguen dependiendo del control.',example:'G21 G90\nG0 X10 Y10 Z5\nG92 X0 Y0\nG1 X5 F300\nG92.1\nG0 Z5\nM30'}
   ];
   let exerciseIndex=0,exerciseScore=0,exerciseChoice=null,exerciseFeedback='';
@@ -241,9 +241,10 @@
     tab=which;$('ncLibraryBackdrop').hidden=false;
     $('ncLibraryBackdrop').dataset.tab=which;
     document.querySelectorAll('[data-nc-library-tab]').forEach(b=>b.classList.toggle('active',b.dataset.ncLibraryTab===which));
-    $('ncCodesPane').hidden=which!=='codes';$('ncToolsPane').hidden=which!=='tools';$('ncExercisesPane').hidden=which!=='exercises';
+    $('ncCodesPane').hidden=which!=='codes';$('ncToolsPane').hidden=which!=='tools';$('ncExercisesPane').hidden=which!=='exercises';$('ncTutorialsPane').hidden=which!=='tutorials';
     if(which==='codes'){renderCodes();$('ncLibrarySearch').focus();}
     else if(which==='tools'){if(!selectedTool&&tools.length)selectedTool=tools[0].id;renderTools();loadToolForm();}
+    else if(which==='tutorials'){window.LogoRasterNCTutorials?.open();}
     else{renderExercise();}
   }
   function close(){$('ncLibraryBackdrop').hidden=true;}

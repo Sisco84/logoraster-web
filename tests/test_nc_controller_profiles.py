@@ -27,3 +27,14 @@ def test_nc_library_distinguishes_real_simulation_coverage():
 def test_siemens_profile_is_explicitly_unverified_in_current_catalogue():
     library = Path("web/nc-library.js").read_text(encoding="utf-8")
     assert "no dispone de fichas con compatibilidad Siemens documentada" in library
+
+
+
+def test_catalogue_marks_only_expanded_drilling_cycles_as_trajectory_support():
+    library = Path("web/nc-library.js").read_text(encoding="utf-8")
+    for code in ("G73", "G81", "G82", "G83"):
+        assert code in library
+    assert "expande G73 a movimientos G0/G1" in library
+    assert "expandido a movimientos G0/G1" in library
+    assert "G84 X10 Y10 Z-10 R2 F1.25" in library
+    assert "Ciclo no expandido ni sincronizado." in library
