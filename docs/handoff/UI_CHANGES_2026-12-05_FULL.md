@@ -14,7 +14,7 @@ Esta iteración completa la siguiente capa del informe de auditoría de Claude y
 - Agrupación de acciones por Archivo, Análisis, Aprender y Simulación sin sustituir sus controles ni escuchadores existentes.
 - Transporte móvil con Reproducir/Pausar, avance de bloque y selector de velocidad deslizante conectado al control de velocidad NC.
 - Lectura dinámica XYZ/F/S, tiempo de reproducción y marcas de rápidos/cortes en la línea de tiempo.
-- Cámara con vistas Planta, Frente, Lateral, Isométrica y Restablecer para trayectorias y bloque 3D.
+- Cámara con cubo XYZ clicable (planos XY/XZ/YZ) y vistas Planta, Frente, Lateral, Isométrica y Restablecer para trayectorias y bloque 3D.
 - Inspector extendido con Estadísticas, Tiempos y preflight unificado: interpreta el resultado del parser, las alertas del análisis CNC, los metadatos de herramienta y las cotas reales de corte. El contador de avisos abre el panel de diagnósticos mediante ratón o teclado.
 - Marcas en el margen del editor para rápidos, cortes y entradas Z; resaltados independientes para caret, rango de selección y bloque ejecutado, además del seguimiento sincronizado.
 
@@ -22,7 +22,7 @@ Esta iteración completa la siguiente capa del informe de auditoría de Claude y
 
 - Flujo guiado Imagen / Ajustes / Resultado. En móvil, Ajustes se abre como panel inferior; la imagen de trabajo queda despejada.
 - El selector de vista V-Carve se desplaza fuera del escenario para evitar que tape la pieza.
-- Tarjetas de desglose por Corte, Entradas Z, Rápidos, Pausas y Otros, con barras proporcionales.
+- Tarjetas de desglose por Corte, Entradas Z, Rápidos, Pausas y Otros, con barras proporcionales y sugerencias prácticas según la distribución temporal, sin recomendar avances inseguros.
 - La estrategia V-Carve añade **Contorneado por línea central** al selector. Es una nueva opción real del motor: adelgazamiento Zhang–Suen, trazado de segmentos y generación G-code con la profundidad local V-bit ya calculada y limitada por la geometría/distancia de seguridad existente.
 - La estrategia por islas sigue siendo la predeterminada; la estrategia por filas se conserva. El cambio no altera la profundidad máxima solicitada ni introduce un límite extra por tipo de herramienta.
 
@@ -34,7 +34,7 @@ Esta iteración completa la siguiente capa del informe de auditoría de Claude y
 - Diagramas SVG didácticos para planos G17–G19, sentidos G2/G3 y ciclos G81/G83.
 - Diagrama esquemático de geometría en la ficha de herramienta.
 - Botón para insertar la lección abierta en NC Studio y probarla en la simulación.
-- Controles táctiles, switches más visibles, contraste reforzado, foco de teclado, áreas seguras y respeto por `prefers-reduced-motion`.
+- Iconografía SVG unificada en navegación y transporte NC; controles táctiles, switches más visibles, contraste reforzado, foco de teclado, áreas seguras y respeto por `prefers-reduced-motion`.
 
 ## Desglose temporal
 
