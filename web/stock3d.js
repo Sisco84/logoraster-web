@@ -420,7 +420,7 @@
     }
     function requestDraw(){if(!raf)raf=requestAnimationFrame(render);}
     function updateTool(position){if(!meshes||!position)return;const f=meshes.frame,d=meshes.maxDim,depth=Math.max(0,(meshes.depthSign||-1)*Number(position[2]||0));toolOffset=[(Number(position[0])-meshes.cx)/d,-depth/d*meshes.verticalScale,-(Number(position[1])-meshes.cy)/d];requestDraw();}
-    let playbackSurfaceFrames=null,playbackSurfaceTimes=null,lastPlaybackFrame=-1;
+    let playbackSurfaceFrames=null,playbackSurfaceTimes=null,playbackInterpolatedValues=null,lastPlaybackFrame=-1;
     function halfToFloat(h){const sign=(h&0x8000)?-1:1,exp=(h>>10)&31,mant=h&1023;if(exp===0)return sign*Math.pow(2,-14)*(mant/1024);if(exp===31)return mant?NaN:sign*Infinity;return sign*Math.pow(2,exp-15)*(1+mant/1024);}
     async function loadPlaybackFrames(data){
       playbackSurfaceFrames=null;playbackSurfaceTimes=null;lastPlaybackFrame=-1;
@@ -429,11 +429,11 @@
         const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
         const bytes=new Uint8Array(await new Response(stream).arrayBuffer()),[ny,nx]=data.heightfield_shape,count=Number(data.playback_frame_count)||data.playback_times.length,frameSize=nx*ny;
         if(bytes.byteLength!==count*frameSize*2)throw new Error('Tamaño de checkpoints de material incoherente.');
-        playbackSurfaceFrames=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);playbackSurfaceTimes=data.playback_times.map(Number);lastPlaybackFrame=-1;return true;
-      }catch(error){playbackSurfaceFrames=null;playbackSurfaceTimes=null;console.warn('No se pudieron cargar los checkpoints de material:',error);return false;}
+        playbackSurfaceFrames=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);playbackSurfaceTimes=data.playback_times.map(Number);playbackInterpolatedValues=new Float32Array(frameSize);lastPlaybackFrame=-1;return true;
+      }catch(error){playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackInterpolatedValues=null;console.warn('No se pudieron cargar los checkpoints de material:',error);return false;}
     }
     function updatePlayback(elapsed){
-      if(!meshes||!playbackSurfaceFrames||!playbackSurfaceTimes||renderer!=='webgl')return false;
+      if(!meshes||!playbackSurfaceFrames||!playbackSurfaceTimes||!playbackInterpolatedValues||renderer!=='webgl')return false;
       const t=Math.max(0,Number(elapsed)||0);let lo=0,hi=playbackSurfaceTimes.length;while(lo<hi){const mid=(lo+hi)>>1;if(playbackSurfaceTimes[mid]<=t+1e-8)lo=mid+1;else hi=mid;}
       const lower=Math.max(0,Math.min(playbackSurfaceTimes.length-1,lo-1));
       const upper=Math.max(lower,Math.min(playbackSurfaceTimes.length-1,lo));
@@ -441,7 +441,7 @@
       const blend=upper===lower||t1<=t0?0:clamp((t-t0)/(t1-t0),0,1);
       const frameKey=lower+blend;
       if(Math.abs(frameKey-lastPlaybackFrame)<.001)return true;
-      const [ny,nx]=meshes.surfaceShape,frameSize=nx*ny,offset0=lower*frameSize,offset1=upper*frameSize,values=new Float32Array(frameSize);
+      const [ny,nx]=meshes.surfaceShape,frameSize=nx*ny,offset0=lower*frameSize,offset1=upper*frameSize,values=playbackInterpolatedValues;
       for(let k=0;k<values.length;k++){const a=halfToFloat(playbackSurfaceFrames[offset0+k]),b=halfToFloat(playbackSurfaceFrames[offset1+k]);values[k]=a+(b-a)*blend;}
       const {surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights,maxDim,verticalScale,frame,stats}=meshes;
       for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i,q=k*3;heights[k]=values[k]/maxDim*verticalScale;pos[q+1]=heights[k];
