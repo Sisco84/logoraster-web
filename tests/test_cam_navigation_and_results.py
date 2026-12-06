@@ -26,7 +26,10 @@ def test_3d_trajectory_supports_mouse_and_touch_pan():
     assert "e.button===2" in app
     assert "trajectory3dPinch={distance:Math.max(1,pointerDistance(a,b)),midpoint:pointerMidpoint(a,b)}" in app
     assert "contextmenu" in app
-    assert "2 dedos: zoom y paneo" in html
+    assert "2 dedos: zoom y paneo" not in html
+    assert "window.LogoRasterOrbit" in app
+    stock = Path("web/stock3d.js").read_text(encoding="utf-8")
+    assert "window.LogoRasterOrbit" in stock
 
 
 def test_cam_time_estimate_stays_visible_without_switching_to_nc_studio():
