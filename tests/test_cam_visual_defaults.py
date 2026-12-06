@@ -144,7 +144,7 @@ def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
     assert 'href="/assets/style.css?v=fix-cam-3d-theme-1"' in html
     assert '<script src="/assets/app.js?v=cam-mobile-light-3"></script>' in html
     assert '<script src="/assets/stock3d.js?v=fix-cam-3d-theme-1"></script>' in html
-    assert '<script src="/assets/ui-aether.js?v=cam-mobile-light-3"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=cam-mobile-preview-4"></script>' in html
     assert 'href="/assets/ui-aether.css?v=cam-mobile-light-3"' in html
 
 
@@ -232,7 +232,7 @@ def test_repaired_frontend_assets_have_fresh_cache_versions():
     assert 'href="/assets/ui-aether.css?v=cam-mobile-light-3"' in html
     assert '<script src="/assets/stock3d.js?v=fix-cam-3d-theme-1"></script>' in html
     assert '<script src="/assets/app.js?v=cam-mobile-light-3"></script>' in html
-    assert '<script src="/assets/ui-aether.js?v=cam-mobile-light-3"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=cam-mobile-preview-4"></script>' in html
 
 
 def test_aula_theme_styles_learning_preflight_and_tool_library_panels_light():
@@ -277,6 +277,12 @@ def test_mobile_cam_has_one_settings_entry_point_and_no_conflicting_click_handle
     assert "const settings = button('aether-mobile-secondary', 'Ajustes', () =>" not in ui
     assert ".aether-cam-steps{display:none!important}" in css
 
+def test_mobile_image_upload_stays_on_live_preview_until_settings_are_requested():
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+
+    assert "setCamStep(prefix, isMobile() ? 'image' : 'settings')" in ui
+    assert "The lower contextual action button opens the settings sheet only when the user asks for it." in ui
+
 
 def test_aula_theme_lightens_the_entire_cam_shell_and_preview_stage():
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
@@ -294,4 +300,4 @@ def test_cam_mobile_light_fix_busts_frontend_cache():
 
     assert 'href="/assets/ui-aether.css?v=cam-mobile-light-3"' in html
     assert '<script src="/assets/app.js?v=cam-mobile-light-3"></script>' in html
-    assert '<script src="/assets/ui-aether.js?v=cam-mobile-light-3"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=cam-mobile-preview-4"></script>' in html
