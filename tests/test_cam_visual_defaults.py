@@ -141,11 +141,11 @@ def test_webgl_fallback_and_accessible_control_names_are_improved():
 def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/style.css?v=aether-audit-1"' in html
-    assert '<script src="/assets/app.js?v=nc-stock-controls-1"></script>' in html
-    assert '<script src="/assets/stock3d.js?v=nc-stock-canvas-1"></script>' in html
-    assert '<script src="/assets/ui-aether.js?v=nc-stock-time-1"></script>' in html
-    assert 'href="/assets/ui-aether.css?v=nc-stock-time-1"' in html
+    assert 'href="/assets/style.css?v=fix-cam-3d-theme-1"' in html
+    assert '<script src="/assets/app.js?v=cam-mobile-light-3"></script>' in html
+    assert '<script src="/assets/stock3d.js?v=fix-cam-3d-theme-1"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=cam-mobile-light-3"></script>' in html
+    assert 'href="/assets/ui-aether.css?v=cam-mobile-light-3"' in html
 
 
 
@@ -229,17 +229,17 @@ def test_repaired_frontend_assets_have_fresh_cache_versions():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
     assert 'href="/assets/style.css?v=fix-cam-3d-theme-1"' in html
-    assert 'href="/assets/ui-aether.css?v=fix-cam-3d-theme-1"' in html
+    assert 'href="/assets/ui-aether.css?v=cam-mobile-light-3"' in html
     assert '<script src="/assets/stock3d.js?v=fix-cam-3d-theme-1"></script>' in html
-    assert '<script src="/assets/app.js?v=fix-cam-3d-theme-1"></script>' in html
-    assert '<script src="/assets/ui-aether.js?v=fix-cam-3d-theme-1"></script>' in html
+    assert '<script src="/assets/app.js?v=cam-mobile-light-3"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=cam-mobile-light-3"></script>' in html
 
 
 def test_aula_theme_styles_learning_preflight_and_tool_library_panels_light():
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=fix-aula-full-palette-2"' in html
+    assert 'href="/assets/ui-aether.css?v=cam-mobile-light-3"' in html
     assert 'body[data-theme="aula"] .nc-exercise-card' in css
     assert 'body[data-theme="aula"] .nc-preflight' in css
     assert 'body[data-theme="aula"] .nc-tool-material-profile' in css
