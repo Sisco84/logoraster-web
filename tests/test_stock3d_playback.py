@@ -74,6 +74,7 @@ def test_stock_playback_captures_intermediate_material_removal_during_cut_moves(
     assert "target_cut_times = (np.linspace(0.0, total_cut_seconds" in engine
     assert "_apply_move_sample_range(surface,playback_result,move,playback_offsets,last_applied+1,boundary)" in engine
     assert "frame_elapsed_times.append(move_start_time + fraction*move_duration)" in engine
+    assert "frame_move_indices.append(move_index)" in engine
     assert "frame_elapsed_times=result.frame_elapsed_times" in backend
     assert "frame_elapsed_times: Iterable[float] | None = None" in engine
 
