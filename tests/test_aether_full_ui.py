@@ -9,7 +9,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
 
     assert 'href="/assets/ui-aether.css?v=nc-light-contrast-2"' in html
-    assert '<script src="/assets/ui-aether.js?v=stock-action-removed-2"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-y-sign-fix-3"></script>' in html
     assert '<script src="/assets/app.js?v=stock-calculation-live-1"></script>' in html
     assert 'option value="centerline"' in html
@@ -135,7 +135,7 @@ def test_compact_toolbar_frontend_assets_are_cache_busted():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
     assert 'href="/assets/ui-aether.css?v=nc-light-contrast-2"' in html
-    assert '<script src="/assets/ui-aether.js?v=stock-action-removed-2"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
 
 
 def test_nc_studio_keeps_2d_and_3d_trajectory_choice_visible_separate_from_sim_tabs():
