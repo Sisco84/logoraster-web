@@ -9,8 +9,8 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
 
     assert 'href="/assets/ui-aether.css?v=stock-calculation-live-1"' in html
-    assert '<script src="/assets/ui-aether.js?v=stock-calculation-live-1"></script>' in html
-    assert '<script src="/assets/stock3d.js?v=stock-orientation-playback-2"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=stock-action-removed-2"></script>' in html
+    assert '<script src="/assets/stock3d.js?v=stock-y-sign-fix-3"></script>' in html
     assert '<script src="/assets/app.js?v=nc-studio-diagnostic-3"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
@@ -135,7 +135,7 @@ def test_compact_toolbar_frontend_assets_are_cache_busted():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
     assert 'href="/assets/ui-aether.css?v=stock-calculation-live-1"' in html
-    assert '<script src="/assets/ui-aether.js?v=stock-calculation-live-1"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=stock-action-removed-2"></script>' in html
 
 
 def test_nc_studio_keeps_2d_and_3d_trajectory_choice_visible_separate_from_sim_tabs():
@@ -205,4 +205,4 @@ def test_webgl2_context_retries_without_forced_high_performance_attribute():
 
 def test_stock3d_uses_fresh_cache_key_after_cone_geometry_scope_fix():
     html = Path("web/index.html").read_text(encoding="utf-8")
-    assert '<script src="/assets/stock3d.js?v=stock-orientation-playback-2"></script>' in html
+    assert '<script src="/assets/stock3d.js?v=stock-y-sign-fix-3"></script>' in html

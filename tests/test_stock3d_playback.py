@@ -46,3 +46,22 @@ def test_stock_calculation_waiting_message_is_painted_before_request():
     app = Path("web/app.js").read_text(encoding="utf-8")
     assert "Calculando el bloque y simulando la retirada de material" in app
     assert "requestAnimationFrame(()=>requestAnimationFrame(resolve))" in app
+
+
+def test_stock_surface_y_axis_matches_cnc_toolpath_without_180_degree_mirror():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    # Row zero of the heightfield is machine Y maximum; display Z is -Y.
+    assert "zvals[j]=-(frame.y_min+frame.height-j*frame.step-cy)/maxDim" in renderer
+    assert "z:-(frame.y_min+frame.height-sourceY*frame.step-cy)/maxDim" in renderer
+    assert "toolOffset=[(Number(position[0])-meshes.cx)/d,-depth/d*meshes.verticalScale,-(Number(position[1])-meshes.cy)/d]" in renderer
+    # Surface normals and triangle winding must face outwards after the Y sign correction.
+    assert "dz=(up-down)/(Math.max(1,Math.min(ny-1,j+1)-Math.max(0,j-1))*frame.step/maxDim)" in renderer
+    assert "idx[ix++]=a;idx[ix++]=c;idx[ix++]=b;" in renderer
+
+
+def test_calculate_stock_action_is_not_moved_next_to_playback_controls():
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    assert 'id="ncStock"' in html
+    assert "const stockAction = $('ncStock')" not in ui
+    assert "toolbar.insertBefore(stockAction,$('playBtn'))" not in ui

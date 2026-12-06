@@ -496,8 +496,6 @@
     if(ncToolbar)ncToolbar.appendChild(timePanel);else controls.appendChild(timePanel);
     const resetSimulation = $('resetBtn');
     if(resetSimulation&&controls.parentElement!==toolbar)resetSimulation.insertAdjacentElement('afterend',controls);
-    const stockAction = $('ncStock');
-    if(stockAction&&stockAction.parentElement!==toolbar)toolbar.insertBefore(stockAction,$('playBtn'));
 
     const coordsLabel = readout.querySelector('.aether-sim-coords');
     const modalLabel = readout.querySelector('.aether-sim-modal');

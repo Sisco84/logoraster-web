@@ -143,8 +143,8 @@ def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
 
     assert 'href="/assets/style.css?v=stock-calculation-live-1"' in html
     assert '<script src="/assets/app.js?v=nc-studio-diagnostic-3"></script>' in html
-    assert '<script src="/assets/stock3d.js?v=stock-orientation-playback-2"></script>' in html
-    assert '<script src="/assets/ui-aether.js?v=stock-calculation-live-1"></script>' in html
+    assert '<script src="/assets/stock3d.js?v=stock-y-sign-fix-3"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=stock-action-removed-2"></script>' in html
     assert 'href="/assets/ui-aether.css?v=stock-calculation-live-1"' in html
 
 
@@ -230,9 +230,9 @@ def test_repaired_frontend_assets_have_fresh_cache_versions():
 
     assert 'href="/assets/style.css?v=stock-calculation-live-1"' in html
     assert 'href="/assets/ui-aether.css?v=stock-calculation-live-1"' in html
-    assert '<script src="/assets/stock3d.js?v=stock-orientation-playback-2"></script>' in html
+    assert '<script src="/assets/stock3d.js?v=stock-y-sign-fix-3"></script>' in html
     assert '<script src="/assets/app.js?v=nc-studio-diagnostic-3"></script>' in html
-    assert '<script src="/assets/ui-aether.js?v=stock-calculation-live-1"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=stock-action-removed-2"></script>' in html
 
 
 def test_aula_theme_styles_learning_preflight_and_tool_library_panels_light():
@@ -300,7 +300,7 @@ def test_cam_mobile_light_fix_busts_frontend_cache():
 
     assert 'href="/assets/ui-aether.css?v=stock-calculation-live-1"' in html
     assert '<script src="/assets/app.js?v=nc-studio-diagnostic-3"></script>' in html
-    assert '<script src="/assets/ui-aether.js?v=stock-calculation-live-1"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=stock-action-removed-2"></script>' in html
 
 
 
