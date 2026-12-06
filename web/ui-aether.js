@@ -396,7 +396,7 @@
           editorStatus.classList.add('nc-editor-status-inline');
           editorHeadRight.appendChild(editorStatus);
         }
-        if (editorTools) editorTools.classList.add('nc-editor-tools-empty');
+        if (editorTools) editorTools.classList.remove('nc-editor-tools-empty');
         document.body.classList.add('aether-desktop-workspace');
       } else {
         layoutButtons.forEach(b => controls.appendChild(b));
