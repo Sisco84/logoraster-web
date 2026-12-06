@@ -456,6 +456,11 @@
         const filename = $(cfg.filename);
         const generate = $(cfg.generate);
         const download = $(cfg.download);
+        const preview = cfg.id === 'mode-vcarve' && mode.querySelector('.preview-panel');
+        const switcher = cfg.id === 'mode-vcarve' && $('vPreviewSwitch');
+        const footer = preview && preview.querySelector('.preview-footer');
+        const toggles = footer && (footer.querySelector('.toggle-line') || switcher.querySelector('.v-preview-options'));
+        const dimensions = $('vImageDimensions');
         if (!toolbarActions || !dockActions || !file || !filename || !generate || !download) return;
         if (desktop) {
           dock.classList.add('cam-command-dock');
@@ -467,11 +472,6 @@
           mode.classList.remove('cam-desktop-compact');
         }
         if (cfg.id === 'mode-vcarve') {
-          const preview = mode.querySelector('.preview-panel');
-          const switcher = $('vPreviewSwitch');
-          const footer = preview && preview.querySelector('.preview-footer');
-          const toggles = footer && footer.querySelector('.toggle-line');
-          const dimensions = $('vImageDimensions');
           if (switcher && footer && toggles && dimensions) {
             if (desktop) {
               toggles.classList.add('v-preview-options');
