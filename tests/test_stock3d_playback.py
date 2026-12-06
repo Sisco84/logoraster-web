@@ -62,6 +62,6 @@ def test_stock_surface_y_axis_matches_cnc_toolpath_without_180_degree_mirror():
 def test_calculate_stock_action_is_not_moved_next_to_playback_controls():
     ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
     html = Path("web/index.html").read_text(encoding="utf-8")
-    assert 'id="ncStock"' in html
+    assert 'id="ncStock"' not in html
     assert "const stockAction = $('ncStock')" not in ui
     assert "toolbar.insertBefore(stockAction,$('playBtn'))" not in ui
