@@ -562,7 +562,9 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
         playback_array = np.stack(result.frames).astype("<f2", copy=False)
         playback_bytes = zlib.compress(playback_array.tobytes(order="C"), level=3)
         playback_b64 = base64.b64encode(playback_bytes).decode("ascii")
-        playback_times = GS.frame_elapsed_seconds(parsed.moves, result.frame_move_indices)
+        playback_times = GS.frame_elapsed_seconds(
+            parsed.moves, result.frame_move_indices,
+            frame_elapsed_times=result.frame_elapsed_times)
         last_tool_position = list(last_cut_move.end) if last_cut_move is not None else None
         return {
             "ok": True, "image_png": _image_b64(image) if image is not None else None,
