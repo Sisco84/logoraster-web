@@ -684,7 +684,9 @@
   function collapseInspectorByDefault() {
     const body = $('inspectorBody');
     const toggle = $('inspectorToggle');
+    const stockConfig = $('ncConfig');
     if (body) body.hidden = true;
+    if (stockConfig) stockConfig.open = false;
     if (toggle) {
       toggle.setAttribute('aria-expanded','false');
       toggle.textContent = '＋ Inspector CNC · bajo demanda';
