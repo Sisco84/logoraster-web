@@ -6,7 +6,7 @@ def test_live_stock_snapshots_are_connected_to_webgl_playback():
     renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
     app = Path("web/app.js").read_text(encoding="utf-8")
 
-    assert "frame_count=120" in backend
+    assert "frame_count=240" in backend
     assert "GS.frame_elapsed_seconds(parsed.moves, result.frame_move_indices)" in backend
     assert "zlib.compress(playback_array.tobytes(order=\"C\"), level=3)" in backend
     assert "new DecompressionStream('deflate')" in renderer
@@ -39,7 +39,7 @@ def test_final_stock_is_shown_after_calculation_and_playback_rewinds_to_raw_stoc
     assert "lastPlaybackFrame=-1;return true;" in renderer
     assert "updatePlayback(0);return true;" not in renderer
     assert "renderPlaybackFrame(); // Rewind the completed stock" in app
-    assert "frame_count=120" in Path("app.py").read_text(encoding="utf-8")
+    assert "frame_count=240" in Path("app.py").read_text(encoding="utf-8")
 
 
 def test_stock_calculation_waiting_message_is_painted_before_request():
