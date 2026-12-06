@@ -523,7 +523,7 @@
           pinch={distance:nextDistance,midpoint};requestDraw();return;
         }
         if(point.mode==='pan')panPixels(dx,dy);
-        else{yaw+=dx*.008;pitch=clamp(pitch+dy*.006,-.05,1.48);}
+        else{const orbit=window.LogoRasterOrbit?window.LogoRasterOrbit(yaw,pitch,dx,dy):{yaw:yaw+dx*.009,pitch:clamp(pitch+dy*.008,.18,1.42)};yaw=orbit.yaw;pitch=orbit.pitch;}
         requestDraw();
       });
       const end=e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;};
@@ -598,4 +598,5 @@
     return {init,load,resize,resetCamera,setViewPreset,setShowTool,updateTool,loadPlaybackFrames,updatePlayback,supported,zoomBy,setZoomPercent,getZoomPercent,rendererName,diagnostics};
   })();
   window.Stock3D=Stock3D;
+  window.LogoRasterOrbit=window.LogoRasterOrbit||((yaw,pitch,dx,dy)=>({yaw:yaw+dx*.009,pitch:Math.max(.18,Math.min(1.42,pitch+dy*.008))}));
 })();
