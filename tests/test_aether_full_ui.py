@@ -143,6 +143,8 @@ def test_nc_studio_keeps_2d_and_3d_trajectory_choice_visible_separate_from_sim_t
     assert 'id="trajectory3dTools"' in html
     assert 'class="sim-tabs"><button class="sim-tab' in html
     assert 'id="ncSimName"' in html and 'id="ncMoveCount"' in html
+    assert 'class="panel-head sim-head"' not in html
+    assert "02 / SIMULACIÓN SINCRONIZADA" not in html
     assert "simTabs.appendChild(trajectoryControls)" not in ui
     assert '#mode-nc .trajectory-view-controls{' in css
     assert '#mode-nc .trajectory-view-tabs[hidden]{display:none!important}' in css
