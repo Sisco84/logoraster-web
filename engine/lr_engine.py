@@ -1005,6 +1005,88 @@ def _trace_centerline_paths(skeleton):
 
 
 
+
+
+def _join_centerline_paths(paths, straightness=-0.35):
+    """Continúa los trazos a través de cruces emparejando tangentes opuestas.
+
+    En una intersección no une todas las ramas: empareja los dos segmentos
+    cuya dirección produce la continuación más recta, dejando las ramas
+    laterales como recorridos independientes.
+    """
+    endpoints = {}
+    for index, path in enumerate(paths):
+        if len(path) < 2:
+            continue
+        for side, node, neighbour in (
+            (0, tuple(path[0]), tuple(path[1])),
+            (1, tuple(path[-1]), tuple(path[-2])),
+        ):
+            dr, dc = neighbour[0] - node[0], neighbour[1] - node[1]
+            length = math.hypot(dr, dc) or 1.0
+            endpoints.setdefault(node, []).append(
+                ((index, side), (dr / length, dc / length))
+            )
+
+    links = {}
+    for node, entries in endpoints.items():
+        if len(entries) < 2:
+            continue
+        remaining = list(entries)
+        while len(remaining) >= 2:
+            best = None
+            for i in range(len(remaining)):
+                for j in range(i + 1, len(remaining)):
+                    a, va = remaining[i]
+                    b, vb = remaining[j]
+                    score = va[0] * vb[0] + va[1] * vb[1]
+                    if best is None or score < best[0]:
+                        best = (score, i, j, a, b)
+            score, i, j, a, b = best
+            if score > straightness:
+                break
+            links[a] = b
+            links[b] = a
+            remaining.pop(j)
+            remaining.pop(i)
+
+    used = set()
+    merged = []
+
+    def walk(start):
+        current = start
+        result = []
+        while current is not None:
+            index, entry_side = current
+            if index in used:
+                break
+            used.add(index)
+            segment = list(paths[index])
+            if entry_side == 1:
+                segment.reverse()
+            if result and result[-1] == segment[0]:
+                result.extend(segment[1:])
+            else:
+                result.extend(segment)
+            exit_side = 1 - entry_side
+            current = links.get((index, exit_side))
+        if len(result) >= 2:
+            merged.append(result)
+
+    # Primero recorridos que empiezan en extremos sin pareja.
+    for index, path in enumerate(paths):
+        if index in used:
+            continue
+        for side in (0, 1):
+            if (index, side) not in links:
+                walk((index, side))
+                break
+    # Después componentes cerradas formadas solo por segmentos emparejados.
+    for index in range(len(paths)):
+        if index not in used:
+            walk((index, 0))
+    return merged
+
 def _smooth_centerline_path(path, mask, clearance, smoothing_px=0.65):
     """Ajusta una spline cúbica suave sin permitir que salga del trazo original.
 
@@ -1086,7 +1168,7 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
     if not mask.any():
         raise ValueError("La imagen no contiene trazos para el contorneado central.")
     skeleton = _zhang_suen_skeleton(mask)
-    paths = _trace_centerline_paths(skeleton)
+    paths = _join_centerline_paths(_trace_centerline_paths(skeleton))
     if not paths:
         raise ValueError("No se han podido extraer líneas centrales. Prueba otro umbral.")
     h, w = mask.shape
