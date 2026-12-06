@@ -156,3 +156,16 @@ def test_stock_playback_reuses_interpolation_buffer_between_animation_frames():
     assert "playbackInterpolatedValues=new Float32Array(frameSize)" in renderer
     assert "values=playbackInterpolatedValues" in renderer
     assert "values=new Float32Array(frameSize)" not in renderer
+
+
+
+def test_stock_tool_contact_ring_tracks_real_cutter_footprint_only_during_cutting():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    assert "function toolContactRadiusMm(tool, depth)" in renderer
+    assert "depth * Math.tan(angle * .5)" in renderer
+    assert "Math.sqrt(Math.max(0, 2 * radius * d - d * d))" in renderer
+    assert "toolContactRadiusMm(meshes.toolSpec,depth)" in renderer
+    assert "meshes.contactVisible=contactRadiusMm>.025" in renderer
+    assert "window.Stock3D.updateTool(frame.position,frame.move.code===1&&!!frame.move.cutting)" in app
+    assert "rgba(25,224,235,.96)" in renderer
