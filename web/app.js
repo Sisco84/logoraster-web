@@ -709,7 +709,7 @@
     $('ncCode').value=text;$('ncCode').setSelectionRange(0,0);$('ncCode').scrollTop=0;
     $('ncGutter').scrollTop=0;$('ncHighlight').scrollTop=0;
     $('ncFilename').textContent=state.ncName;$('ncSimName').textContent=state.ncName;
-    $('ncStock').disabled=false;$('ncValidate').disabled=false;$('ncDownload').disabled=false;
+    $('ncValidate').disabled=false;$('ncDownload').disabled=false;
     setDirty(dirty);refreshEditorDecorations();
     if(parsedResult&&parsedResult.moves){applyParsed(parsedResult,true);}else parseCurrentText(true);
     $('ncTimeline').value=0;$('ncTimeline').max=Math.max(0,state.moves.length-1);updatePlaybackUI();
@@ -1351,7 +1351,7 @@
   });
   async function calculateStock(){
     if(!$('ncCode').value.trim()){toast('No hay un programa NC cargado.',true);return;}
-    const btn=$('ncStock'),applyBtn=$('stockBlockApply'),loadStatus=$('stockLoadStatus');
+    const btn=$('stockCalcAgain'),applyBtn=$('stockBlockApply'),loadStatus=$('stockLoadStatus');
     switchSimTab('stock');
     const setLoadPhase=(label)=>{if(loadStatus){loadStatus.hidden=false;const text=loadStatus.querySelector('[data-load-label]');if(text)text.textContent=label;}};
     setLoadPhase('Calculando el bloque y simulando la retirada de material…');
@@ -1424,7 +1424,7 @@
     if($('stockZoomRange'))$('stockZoomRange').value=String(Math.max(50,Math.min(300,percent)));
     if($('stockZoomLabel'))$('stockZoomLabel').textContent=percent+' %';
   }
-  $('ncStock').onclick=$('stockCalcAgain').onclick=calculateStock;
+  $('stockCalcAgain').onclick=calculateStock;
   $('stockBlockApply').onclick=calculateStock;
   $('stockZoomIn').onclick=()=>{window.Stock3D?.zoomBy(.82);updateStockZoomControls();};
   $('stockZoomOut').onclick=()=>{window.Stock3D?.zoomBy(1.22);updateStockZoomControls();};
