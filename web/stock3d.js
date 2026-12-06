@@ -49,7 +49,7 @@
       const hmap=new Float32Array(bytes.buffer,bytes.byteOffset,Math.floor(bytes.byteLength/4));
       if(hmap.length!==nx*ny)throw new Error('La malla de alturas tiene dimensiones incoherentes.');
       const maxDim=Math.max(frame.width,frame.height,stats.stock_thickness,1);modelScale=maxDim;
-      verticalScale=4.5;
+      verticalScale=1.0;
       const cx=frame.x_min+frame.width/2,cy=frame.y_min+frame.height/2;
       const pos=new Float32Array(nx*ny*3),norm=new Float32Array(nx*ny*3),col=new Float32Array(nx*ny*3),idx=new Uint32Array((ny-1)*(nx-1)*6);let vtx=0,ix=0;
       const heights=new Float32Array(hmap.length), xvals=new Float32Array(nx), zvals=new Float32Array(ny);
@@ -200,7 +200,7 @@
       if(hmap.length!==nx*ny)throw new Error('La malla de alturas tiene dimensiones incoherentes.');
 
       const maxDim=Math.max(frame.width,frame.height,stats.stock_thickness,1);
-      const verticalScale=4.5;
+      const verticalScale=1.0;
       const cx=frame.x_min+frame.width/2,cy=frame.y_min+frame.height/2;
       const xIndices=sampleIndices(nx,80),yIndices=sampleIndices(ny,80);
       const grid=[];
