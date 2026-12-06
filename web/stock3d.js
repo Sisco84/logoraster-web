@@ -11,6 +11,20 @@
     let toolOffset = [0, 0, 0], showTool = true, pointers = new Map(), pinch = null;
     let uniforms = null, lastInitError = '';
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    function toolContactRadiusMm(tool, depth) {
+      if (!tool || !Number.isFinite(depth) || depth <= 0) return 0;
+      const diameter = Math.max(.2, Number(tool.diameter) || 3.175);
+      const radius = diameter * .5;
+      const kind = String(tool.kind || '').toLowerCase();
+      if (kind === 'flat' || kind === 'endmill' || kind === 'plana') return radius;
+      if (kind === 'ball' || kind === 'ballnose' || kind === 'esferica' || kind === 'bola') {
+        const d = Math.min(depth, radius);
+        return Math.sqrt(Math.max(0, 2 * radius * d - d * d));
+      }
+      const angle = clamp(Number(tool.angle) || 120, 1, 179) * Math.PI / 180;
+      const tipRadius = Math.max(0, Number(tool.tipDiameter) || 0) * .5;
+      return Math.min(radius, tipRadius + depth * Math.tan(angle * .5));
+    }
 
     function shader(type, source) {
       const s = gl.createShader(type); gl.shaderSource(s, source); gl.compileShader(s);
@@ -160,13 +174,21 @@
         addCylinder(shaftR,cutterHeight,shaftTop,shaftColor,false,true);
       }
       const toolMesh=makeMesh(toolP,toolN,toolC,null);
+      // Mark the cutter's theoretical opening at the original stock surface.
+      // The footprint is visible only while the current NC move is cutting.
+      const contactPositions=new Float32Array(seg*2*3),contactNormals=new Float32Array(seg*2*3),contactColors=new Float32Array(seg*2*3);
+      for(let i=0;i<seg*2;i++){
+        contactNormals[i*3+1]=1;
+        contactColors[i*3]=.10;contactColors[i*3+1]=.86;contactColors[i*3+2]=.91;
+      }
+      const contactMesh=makeMesh(contactPositions,contactNormals,contactColors,null,gl.LINES);
       const gridP=[],gridN=[],gridC=[],halfX=frame.width/(2*maxDim),halfZ=frame.height/(2*maxDim);
       for(let i=0;i<=10;i++){
         const u=-1+i*.2,x=u*halfX,z=u*halfZ;gridP.push(x,bottom-.002,-halfZ,x,bottom-.002,halfZ,-halfX,bottom-.002,z,halfX,bottom-.002,z);
         for(let q=0;q<4;q++){gridN.push(0,1,0);gridC.push(.16,.27,.34);}
       }
       const grid=makeMesh(gridP,gridN,gridC,null,gl.LINES);
-      return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights};
+      return {top,sides,toolMesh,contactMesh,contactPositions,contactVisible:false,contactRadius:0,toolSpec:{kind,diameter,angle:Number(t.angle)||120,tipDiameter:tip},grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights};
     }
     function matPerspective(fovy,aspect,near,far){const f=1/Math.tan(fovy/2),out=new Float32Array(16);out[0]=f/aspect;out[5]=f;out[10]=(far+near)/(near-far);out[11]=-1;out[14]=(2*far*near)/(near-far);return out;}
     function matLookAt(eye,center,up){
@@ -305,7 +327,7 @@
         }
         if(toolHeight>coneH)cylinder(radius,coneH,toolHeight);
       }
-      return {faces,toolFaces,surfaceGrid:grid,frame,stats,cx,cy,maxDim,verticalScale,bottom,toolPosition:data.tool_position||null};
+      return {faces,toolFaces,surfaceGrid:grid,frame,stats,cx,cy,maxDim,verticalScale,bottom,toolPosition:data.tool_position||null,contactVisible:false,contactRadius:0,toolSpec:{kind,diameter,angle:Number(tool.angle)||120,tipDiameter:tip}};
     }
     function normaliseVector(v){
       const length=Math.hypot(v[0],v[1],v[2])||1;
@@ -388,6 +410,17 @@
         ctx.stroke();
       }
 
+      if(showTool&&meshes.contactVisible&&meshes.contactRadius>0){
+        const radius=meshes.contactRadius,ox=toolOffset[0],oz=toolOffset[2],segments=48;
+        ctx.strokeStyle='rgba(25,224,235,.96)';ctx.lineWidth=2;ctx.beginPath();
+        for(let i=0;i<=segments;i++){
+          const angle=i/segments*Math.PI*2;
+          const p=project({x:ox+Math.cos(angle)*radius,y:.001,z:oz+Math.sin(angle)*radius});
+          if(i===0)ctx.moveTo(p.x,p.y);else ctx.lineTo(p.x,p.y);
+        }
+        ctx.stroke();
+      }
+
       if(showTool&&meshes.toolFaces&&meshes.toolFaces.length){
         const ox=toolOffset[0],oy=toolOffset[1],oz=toolOffset[2];
         const toolProjected=meshes.toolFaces.map(face=>{
@@ -415,11 +448,32 @@
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.useProgram(program);gl.uniformMatrix4fv(uniforms.vp,false,cameraMatrix());gl.uniform3fv(uniforms.offset,[0,0,0]);
       drawMesh(meshes.grid,[0,0,0],.55);gl.disable(gl.CULL_FACE);drawMesh(meshes.sides);gl.enable(gl.CULL_FACE);drawMesh(meshes.top);
+      if(showTool&&meshes.contactVisible&&meshes.contactMesh){
+        drawMesh(meshes.contactMesh,[toolOffset[0],0,toolOffset[2]],1);
+      }
       if(showTool&&meshes.toolMesh){gl.disable(gl.CULL_FACE);drawMesh(meshes.toolMesh,toolOffset,.95);gl.enable(gl.CULL_FACE);}
       gl.bindVertexArray(null);
     }
     function requestDraw(){if(!raf)raf=requestAnimationFrame(render);}
-    function updateTool(position){if(!meshes||!position)return;const f=meshes.frame,d=meshes.maxDim,depth=Math.max(0,(meshes.depthSign||-1)*Number(position[2]||0));toolOffset=[(Number(position[0])-meshes.cx)/d,-depth/d*meshes.verticalScale,-(Number(position[1])-meshes.cy)/d];requestDraw();}
+    function updateTool(position, cutting=false){
+      if(!meshes||!position)return;
+      const d=meshes.maxDim,depth=Math.max(0,(meshes.depthSign||-1)*Number(position[2]||0));
+      toolOffset=[(Number(position[0])-meshes.cx)/d,-depth/d*meshes.verticalScale,-(Number(position[1])-meshes.cy)/d];
+      const contactRadiusMm=cutting&&depth>.015?toolContactRadiusMm(meshes.toolSpec,depth):0;
+      meshes.contactVisible=contactRadiusMm>.025;
+      meshes.contactRadius=contactRadiusMm/d;
+      if(renderer==='webgl'&&meshes.contactPositions&&meshes.contactMesh){
+        const points=meshes.contactPositions,segments=points.length/6,radius=meshes.contactRadius;
+        for(let i=0;i<segments;i++){
+          const a0=i/segments*Math.PI*2,a1=(i+1)/segments*Math.PI*2,base=i*6;
+          points[base]=Math.cos(a0)*radius;points[base+1]=.001;points[base+2]=Math.sin(a0)*radius;
+          points[base+3]=Math.cos(a1)*radius;points[base+4]=.001;points[base+5]=Math.sin(a1)*radius;
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER,meshes.contactMesh.buffers[0]);
+        gl.bufferSubData(gl.ARRAY_BUFFER,0,points);
+      }
+      requestDraw();
+    }
     let playbackSurfaceFrames=null,playbackSurfaceTimes=null,playbackInterpolatedValues=null,lastPlaybackFrame=-1;
     function halfToFloat(h){const sign=(h&0x8000)?-1:1,exp=(h>>10)&31,mant=h&1023;if(exp===0)return sign*Math.pow(2,-14)*(mant/1024);if(exp===31)return mant?NaN:sign*Infinity;return sign*Math.pow(2,exp-15)*(1+mant/1024);}
     async function loadPlaybackFrames(data){
