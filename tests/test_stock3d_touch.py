@@ -19,8 +19,9 @@ def test_stock_3d_keeps_one_finger_orbit_and_desktop_pan_gesture():
     stock = Path("web/stock3d.js").read_text(encoding="utf-8")
 
     assert "point.mode==='pan'" in stock
-    assert "yaw+=dx*.008" in stock
-    assert "pitch=clamp(pitch+dy*.006,-.05,1.48)" in stock
+    assert "window.LogoRasterOrbit" in stock
+    assert "yaw+dx*.009" in stock
+    assert "pitch+dy*.008" in stock
     assert "e.button===1||e.button===2||e.shiftKey" in stock
     assert "wheel" in stock
 
