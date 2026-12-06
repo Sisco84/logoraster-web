@@ -1246,7 +1246,7 @@ def png_to_gcode(
         # inside the intended target even if a legacy CLI/config flag is false.
         mask = compensate_vbit_mask(mask, compensation_radius, step)
     black_pixels = int(mask.sum())
-    if black_pixels == 0:
+    if black_pixels == 0 and planner != "centerline":
         raise ValueError(
             "La compensación de la fresa V ha eliminado todo el dibujo. "
             "Reduce profundidad/ángulo, aumenta el tamaño del logo o desactiva la compensación."
@@ -1259,7 +1259,7 @@ def png_to_gcode(
             tool_angle, tool_tip_diameter, tool_diameter, tool_cut_length)
         # Cells that cannot safely accommodate even the minimum cut are omitted.
         mask = target_mask & (safe_adaptive_depth >= 0.05)
-        if not mask.any():
+        if not mask.any() and planner != "centerline":
             raise ValueError("No hay zonas que admitan una profundidad de corte segura. Ajusta el tamaño, el ángulo o la profundidad.")
 
     native_centerline_paths = None
