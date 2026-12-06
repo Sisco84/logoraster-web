@@ -141,11 +141,11 @@ def test_webgl_fallback_and_accessible_control_names_are_improved():
 def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/style.css?v=fix-cam-3d-theme-1"' in html
+    assert 'href="/assets/style.css?v=stock-calculation-live-1"' in html
     assert '<script src="/assets/app.js?v=nc-studio-diagnostic-3"></script>' in html
-    assert '<script src="/assets/stock3d.js?v=stock3d-coneh-scope-4"></script>' in html
-    assert '<script src="/assets/ui-aether.js?v=nc-studio-fixes-3"></script>' in html
-    assert 'href="/assets/ui-aether.css?v=nc-studio-fixes-3"' in html
+    assert '<script src="/assets/stock3d.js?v=stock-orientation-playback-2"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=stock-calculation-live-1"></script>' in html
+    assert 'href="/assets/ui-aether.css?v=stock-calculation-live-1"' in html
 
 
 
@@ -228,18 +228,18 @@ def test_aula_theme_toggle_has_explicit_action_label_and_full_light_nc_editor():
 def test_repaired_frontend_assets_have_fresh_cache_versions():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/style.css?v=fix-cam-3d-theme-1"' in html
-    assert 'href="/assets/ui-aether.css?v=nc-studio-fixes-3"' in html
-    assert '<script src="/assets/stock3d.js?v=stock3d-coneh-scope-4"></script>' in html
+    assert 'href="/assets/style.css?v=stock-calculation-live-1"' in html
+    assert 'href="/assets/ui-aether.css?v=stock-calculation-live-1"' in html
+    assert '<script src="/assets/stock3d.js?v=stock-orientation-playback-2"></script>' in html
     assert '<script src="/assets/app.js?v=nc-studio-diagnostic-3"></script>' in html
-    assert '<script src="/assets/ui-aether.js?v=nc-studio-fixes-3"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=stock-calculation-live-1"></script>' in html
 
 
 def test_aula_theme_styles_learning_preflight_and_tool_library_panels_light():
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=nc-studio-fixes-3"' in html
+    assert 'href="/assets/ui-aether.css?v=stock-calculation-live-1"' in html
     assert 'body[data-theme="aula"] .nc-exercise-card' in css
     assert 'body[data-theme="aula"] .nc-preflight' in css
     assert 'body[data-theme="aula"] .nc-tool-material-profile' in css
@@ -298,9 +298,9 @@ def test_aula_theme_lightens_the_entire_cam_shell_and_preview_stage():
 def test_cam_mobile_light_fix_busts_frontend_cache():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=nc-studio-fixes-3"' in html
+    assert 'href="/assets/ui-aether.css?v=stock-calculation-live-1"' in html
     assert '<script src="/assets/app.js?v=nc-studio-diagnostic-3"></script>' in html
-    assert '<script src="/assets/ui-aether.js?v=nc-studio-fixes-3"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=stock-calculation-live-1"></script>' in html
 
 
 
