@@ -79,7 +79,8 @@ def test_stock_playback_captures_intermediate_material_removal_during_cut_moves(
     assert "target_sample_positions = _playback_checkpoint_targets(moves, step, frame_count)" in engine
     assert "move_sample_end = path_sample_elapsed + samples" in engine
     assert "_apply_move_sample_range(surface,playback_result,move,playback_offsets,last_applied+1,boundary)" in engine
-    assert "frame_elapsed_times.append(move_start_time + fraction*move_duration)" in engine
+    assert "sample_fraction = boundary / float(samples)" in engine
+    assert "frame_elapsed_times.append(move_start_time + sample_fraction*move_duration)" in engine
     assert "frame_move_indices.append(move_index)" in engine
     assert "frame_elapsed_times=result.frame_elapsed_times" in backend
     assert "frame_elapsed_times: Iterable[float] | None = None" in engine
