@@ -1190,7 +1190,7 @@
       trajectory3dPinch={distance,midpoint:mid};return;
     }
     if(point.mode==='pan'){state.trajectory3d.panX+=dx;state.trajectory3d.panY+=dy;}
-    else{state.trajectory3d.yaw+=dx*.009;state.trajectory3d.pitch=Math.max(.18,Math.min(1.42,state.trajectory3d.pitch+dy*.008));}
+    else{const orbit=window.LogoRasterOrbit?window.LogoRasterOrbit(state.trajectory3d.yaw,state.trajectory3d.pitch,dx,dy):{yaw:state.trajectory3d.yaw+dx*.009,pitch:Math.max(.18,Math.min(1.42,state.trajectory3d.pitch+dy*.008))};state.trajectory3d.yaw=orbit.yaw;state.trajectory3d.pitch=orbit.pitch;}
     resizeTrajectory3D();
   });
   const endTrajectory3DPointer=e=>{trajectory3dPointers.delete(e.pointerId);if(trajectory3dPointers.size<2)trajectory3dPinch=null;};
