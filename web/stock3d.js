@@ -414,7 +414,7 @@
       if(document.body?.dataset.theme==='aula')gl.clearColor(.965,.978,.99,1);else gl.clearColor(.025,.055,.085,1);
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
       gl.useProgram(program);gl.uniformMatrix4fv(uniforms.vp,false,cameraMatrix());gl.uniform3fv(uniforms.offset,[0,0,0]);
-      drawMesh(meshes.grid,[0,0,0],.55);drawMesh(meshes.sides);drawMesh(meshes.top);
+      drawMesh(meshes.grid,[0,0,0],.55);gl.disable(gl.CULL_FACE);drawMesh(meshes.sides);gl.enable(gl.CULL_FACE);drawMesh(meshes.top);
       if(showTool&&meshes.toolMesh){gl.disable(gl.CULL_FACE);drawMesh(meshes.toolMesh,toolOffset,.95);gl.enable(gl.CULL_FACE);}
       gl.bindVertexArray(null);
     }
