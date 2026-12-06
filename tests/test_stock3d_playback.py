@@ -68,7 +68,7 @@ def test_calculate_stock_action_is_not_moved_next_to_playback_controls():
 
 
 
-def test_stock_playback_captures_intermediate_material_removal_inside_each_cut_move():
+def test_stock_playback_captures_intermediate_material_removal_during_cut_moves():
     engine = Path("engine/gcode_simulator.py").read_text(encoding="utf-8")
     backend = Path("app.py").read_text(encoding="utf-8")
     assert "target_cut_times = (np.linspace(0.0, total_cut_seconds" in engine
@@ -83,7 +83,7 @@ def test_light_theme_scrollbars_active_controls_and_editor_action_icons_are_visi
     ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
     html = Path("web/index.html").read_text(encoding="utf-8")
     assert 'body[data-theme="aula"] *::-webkit-scrollbar-thumb' in css
-    assert 'body[data-theme="aula"] #mode-nc .aether-layout-choice.active' in css
+    assert 'body[data-theme="aula"] .aether-layout-choice.active' in css
     assert "icons.undo+'<span>Deshacer</span>'" in ui
     assert "icons.redo+'<span>Rehacer</span>'" in ui
     assert "icons.search+'<span>Buscar</span>'" in ui
