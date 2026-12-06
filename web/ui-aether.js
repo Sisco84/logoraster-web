@@ -419,6 +419,7 @@
       } else {
         layoutButtons.forEach(b => controls.appendChild(b));
         if (viewGroup.parentElement) viewGroup.remove();
+        if (editGroup.parentElement) editGroup.remove();
         if (more && more.parentElement !== actions) actions.appendChild(more);
         if (moreGroup.parentElement) moreGroup.remove();
         if (controls.parentElement !== toolbar) toolbar.insertAdjacentElement('afterend', controls);
