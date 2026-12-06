@@ -943,8 +943,13 @@ def _trace_centerline_paths(skeleton):
                 if dr == 0 and dc == 0:
                     continue
                 candidate = (row + dr, col + dc)
-                if candidate in nodes:
-                    neighbours.append(candidate)
+                if candidate not in nodes:
+                    continue
+                # Evita diagonales redundantes cuando ya existe un enlace
+                # ortogonal: sin esto, las esquinas generan falsos cruces y ramas.
+                if dr and dc and ((row + dr, col) in nodes or (row, col + dc) in nodes):
+                    continue
+                neighbours.append(candidate)
         adjacency[(row, col)] = neighbours
 
 
@@ -996,6 +1001,83 @@ def _trace_centerline_paths(skeleton):
     return paths
 
 
+
+
+def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
+                                 tool_angle, tool_tip_diameter, max_depth):
+    """Extrae el eje central a resolución nativa y lo convierte a coordenadas CAM.
+
+    No reduce la imagen a la rejilla del raster: así sobreviven trazos finos,
+    curvas y separaciones que desaparecerían con pasos de mecanizado grandes.
+    """
+    from scipy import ndimage
+
+    source = _cropped(load_gray(input_file), _check_threshold(threshold), bool(invert), bool(crop))
+    raw = np.asarray(source, dtype=np.uint8)
+    mask = raw >= int(threshold) if invert else raw < int(threshold)
+    if not mask.any():
+        raise ValueError("La imagen no contiene trazos para el contorneado central.")
+    skeleton = _zhang_suen_skeleton(mask)
+    paths = _trace_centerline_paths(skeleton)
+    if not paths:
+        raise ValueError("No se han podido extraer líneas centrales. Prueba otro umbral.")
+    h, w = mask.shape
+    if sum(len(path) for path in paths) > 200_000:
+        raise ValueError("El dibujo contiene demasiados puntos centrales. Simplifica la imagen.")
+    # Distancia física desde el eje hasta el borde del trazo. La profundidad
+    # de la V-bit se limita para que su cono no salga de la línea original.
+    sx, sy = frame.width / w, frame.height / h
+    clearance = ndimage.distance_transform_edt(mask, sampling=(sy, sx))
+    tan_half = math.tan(math.radians(float(tool_angle) / 2.0))
+    tip_radius = max(0.0, float(tool_tip_diameter)) * 0.5
+    output = []
+    for path in paths:
+        world = []
+        for row, col in path:
+            radius = float(clearance[row, col])
+            depth = min(float(max_depth), max(0.0, (radius - tip_radius) / max(tan_half, 1e-9)))
+            if depth < 0.03:
+                continue
+            x = frame.xmin + (float(col) + 0.5) * sx
+            y = frame.ymax - (float(row) + 0.5) * sy
+            world.append((x, y, depth))
+        if len(world) >= 2:
+            output.append(world)
+    if not output:
+        raise ValueError(
+            "Los trazos son demasiado finos para la punta y el tamaño de fresa seleccionados. "
+            "Aumenta el tamaño del dibujo o utiliza una punta más pequeña."
+        )
+    return output, (w, h), int(skeleton.sum())
+
+
+def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel):
+    """Mecaniza polilíneas del eje central con profundidad limitada por el ancho real."""
+    first_approach = True
+    chains = 0
+    for path in paths:
+        if len(path) < 2:
+            continue
+        x, y, depth = path[0]
+        if not first_approach:
+            g.g0(z=z_travel)
+            g.g0(x=x, y=y)
+        else:
+            g.g1(FIRST_APPROACH_FEED, x=x, y=y)
+            g.feed = None
+            g.g1(FIRST_APPROACH_FEED, z=z_travel)
+            first_approach = False
+        g.g1(feed_plunge, z=-depth)
+        previous_depth = depth
+        chains += 1
+        for x, y, depth in path[1:]:
+            transition = min(previous_depth, depth)
+            g.g1(feed_cut, x=x, y=y, z=-transition)
+            if depth > transition + 1e-9:
+                g.g1(feed_plunge, z=-depth)
+            previous_depth = depth
+    return chains
+
 def _emit_centerline(g, paths, frame, depths, feed_cut, feed_plunge, z_travel):
     """Emite trazados de eje medio con profundidad V-bit local y enlaces levantados."""
     first_approach = True
@@ -1038,7 +1120,7 @@ def _emit_centerline(g, paths, frame, depths, feed_cut, feed_plunge, z_travel):
 
 def build_raster_program(mask, safe_depth, *, size_mm=None, step=None, depth_mm=None, adaptive=True,
                          feed_cut, feed_plunge, rapid, z_safe, z_travel, spindle,
-                         frame=None, planner="islands"):
+                         frame=None, planner="islands", centerline_paths=None):
     """Genera NC V-Carve raster, islas, filas o contorneado central (V8.7)."""
     ny, nx = mask.shape
     if frame is None:
@@ -1062,14 +1144,19 @@ def build_raster_program(mask, safe_depth, *, size_mm=None, step=None, depth_mm=
         _emit_islands(em, active, frame, (0.0, 0.0))
         chains = em.chains
     elif planner == "centerline":
-        skeleton = _zhang_suen_skeleton(active)
-        paths = _trace_centerline_paths(skeleton)
-        if not paths:
-            raise ValueError("No se ha podido obtener una línea central continua. Ajusta la imagen o el paso raster.")
-        centerline_count = sum(len(path) for path in paths)
-        if centerline_count > 100_000:
-            raise ValueError("El contorneado central supera 100.000 puntos. Aumenta el paso raster.")
-        chains = _emit_centerline(g, paths, frame, q, feed_cut, feed_plunge, z_travel)
+        if centerline_paths is not None:
+            chains = _emit_centerline_world(g, centerline_paths, feed_cut, feed_plunge, z_travel)
+        else:
+            # Compatibilidad con llamadas antiguas del motor: el generador
+            # principal usa la extracción nativa de la imagen original.
+            skeleton = _zhang_suen_skeleton(active)
+            paths = _trace_centerline_paths(skeleton)
+            if not paths:
+                raise ValueError("No se ha podido obtener una línea central continua. Ajusta la imagen o el paso raster.")
+            centerline_count = sum(len(path) for path in paths)
+            if centerline_count > 100_000:
+                raise ValueError("El contorneado central supera 100.000 puntos. Aumenta el paso raster.")
+            chains = _emit_centerline(g, paths, frame, q, feed_cut, feed_plunge, z_travel)
         if chains == 0:
             raise ValueError("No hay trazados centrales con profundidad suficiente para mecanizar.")
     else:
@@ -1175,10 +1262,18 @@ def png_to_gcode(
         if not mask.any():
             raise ValueError("No hay zonas que admitan una profundidad de corte segura. Ajusta el tamaño, el ángulo o la profundidad.")
 
+    native_centerline_paths = None
+    centerline_source_size = None
+    centerline_pixels = None
+    if planner == "centerline":
+        native_centerline_paths, centerline_source_size, centerline_pixels = _centerline_paths_from_image(
+            input_file, frame, threshold, invert, crop, tool_angle, tool_tip_diameter, effective_max_depth
+        )
     g, n_runs = build_raster_program(
         mask, safe_adaptive_depth, depth_mm=depth_mm, frame=frame, planner=planner,
         adaptive=adaptive_vcarve, feed_cut=feed_cut, feed_plunge=feed_plunge,
         rapid=rapid, z_safe=z_safe, z_travel=z_travel, spindle=spindle,
+        centerline_paths=native_centerline_paths,
     )
 
 
@@ -1199,6 +1294,7 @@ def png_to_gcode(
         f"(Primera aproximacion XY y descenso Z Safe->Z Travel a F{FIRST_APPROACH_FEED:g} mm/min)",
         f"(Husillo S{int(spindle)} | Z seguridad {z_safe:g} | Z desplazamiento {z_travel:g})",
         f"(Pixels negros: {black_pixels:,}/{mask.size:,} ({black_percent:.1f}%) | planificador {planner} | pasadas: {n_runs})",
+        *([f"(Eje central nativo: {centerline_source_size[0]}x{centerline_source_size[1]} px | puntos: {centerline_pixels:,})"] if centerline_source_size else []),
         f"(Distancia corte aprox: {g.cut_distance:.1f} mm | rapido eje dominante: {g.rapid_distance_axis:.1f} mm)",
         f"(Tiempo teorico: {fmt_time(g.minutes)}; sin aceleraciones ni retardos)",
         f"(Estimacion practica orientativa: {fmt_time(g.minutes * 1.20)} a {fmt_time(g.minutes * 1.40)})",
