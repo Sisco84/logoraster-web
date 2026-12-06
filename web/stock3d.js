@@ -100,7 +100,10 @@
       const cutLength=Math.max(.2,Number(t.cut_length)||12);
       const radius=diameter*.5/maxDim,toolP=[],toolN=[],toolC=[];
       const seg=48,toolColor=[.72,.82,.88],shaftColor=[.49,.62,.72];
-      let cutterHeight=cutLength,maxRadius=radius;
+      // These values are returned in the mesh descriptor for every tool family.
+      // Keep them in the outer scope: the V-bit branch is not entered for flat
+      // or ball cutters, but buildStock() must still return a complete object.
+      let cutterHeight=cutLength,maxRadius=radius,coneH=0,radiusTop=radius;
       function ringPoint(r,y,a){return [Math.cos(a)*r,y,Math.sin(a)*r];}
       function addCylinder(r,y0,y1,color,capBottom=false,capTop=false){
         const normalColor=color;
@@ -136,9 +139,10 @@
         if(totalCut>ballH+1e-6)addCylinder(radius,ballH,totalCut,toolColor,false,true);
         cutterHeight=totalCut;
       }else{
-        const radiusTop=diameter*.5/maxDim,radiusTip=tip*.5/maxDim;
+        radiusTop=diameter*.5/maxDim;
+        const radiusTip=tip*.5/maxDim;
         const coneMm=Math.max(.2,Math.min(cutLength,(diameter-tip)/(2*Math.tan(angle/2))));
-        const coneH=coneMm/maxDim*verticalScale;
+        coneH=coneMm/maxDim*verticalScale;
         for(let k=0;k<seg;k++){
           const a0=k/seg*Math.PI*2,a1=(k+1)/seg*Math.PI*2;
           const p0=[Math.cos(a0)*radiusTip,0,Math.sin(a0)*radiusTip],p1=[Math.cos(a1)*radiusTip,0,Math.sin(a1)*radiusTip];
