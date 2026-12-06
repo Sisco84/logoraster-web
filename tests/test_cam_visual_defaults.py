@@ -246,3 +246,52 @@ def test_aula_theme_styles_learning_preflight_and_tool_library_panels_light():
     assert 'body[data-theme="aula"] .nc-tutorial-detail' in css
     assert 'body[data-theme="aula"] .nc-library-profile-note' in css
     assert 'body[data-theme="aula"] .nc-support-pill.level-warning' in css
+
+
+def test_vcarve_threshold_histogram_is_attached_to_live_preview_not_settings():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+
+    switch_start = html.index('id="vPreviewSwitch"')
+    histogram_at = html.index('id="vHistogram"')
+    depth_status_at = html.index('id="vDepthStatus"')
+    settings_at = html.index('id="mode-vcarve"')
+    z_depth_settings_at = html.index('id="vOriginGrid"')
+
+    assert switch_start < histogram_at < depth_status_at
+    assert histogram_at < z_depth_settings_at
+    assert html.count('id="vHistogram"') == 1
+    assert html.count('id="vThreshold"') == 1
+    assert 'grid-template-areas:"heading histogram" "slider slider" "scale scale"' in css
+    assert "scheduleVDepthPreview(180)" in app
+    assert "drawVHistogram();" in app
+
+
+def test_mobile_cam_has_one_settings_entry_point_and_no_conflicting_click_handlers():
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+
+    assert "const settings = button('aether-mobile-secondary', 'Ajustes');" in ui
+    assert "secondary.onclick = () =>" in ui
+    assert "const settings = button('aether-mobile-secondary', 'Ajustes', () =>" not in ui
+    assert ".aether-cam-steps{display:none!important}" in css
+
+
+def test_aula_theme_lightens_the_entire_cam_shell_and_preview_stage():
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+
+    assert "--bg:#eef2f6;--bg2:#f6f8fb;--panel:#fff" in css
+    assert 'body[data-theme="aula"] .app-shell' in css
+    assert 'body[data-theme="aula"] .main-area' in css
+    assert 'body[data-theme="aula"] .image-stage' in css
+    assert 'body[data-theme="aula"] .input-unit' in css
+    assert 'body[data-theme="aula"] .preview-footer' in css
+
+
+def test_cam_mobile_light_fix_busts_frontend_cache():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+
+    assert 'href="/assets/ui-aether.css?v=cam-mobile-light-3"' in html
+    assert '<script src="/assets/app.js?v=cam-mobile-light-3"></script>' in html
+    assert '<script src="/assets/ui-aether.js?v=cam-mobile-light-3"></script>' in html
