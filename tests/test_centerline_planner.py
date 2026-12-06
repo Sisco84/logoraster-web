@@ -93,3 +93,19 @@ def test_centerline_spline_smooths_pixel_staircase_without_leaving_stroke():
     smooth_xy = np.asarray([(row, col) for row, col, _ in smooth])
     smooth_turn = np.diff(smooth_xy, n=2, axis=0)
     assert np.mean(np.linalg.norm(smooth_turn, axis=1)) < np.mean(np.linalg.norm(raw_turn, axis=1))
+
+
+
+def test_centerline_paths_continue_straight_through_crossings():
+    segments = [
+        [(10, 10), (10, 9), (10, 8)],
+        [(10, 10), (10, 11), (10, 12)],
+        [(10, 10), (11, 10), (12, 10)],
+        [(10, 10), (9, 10), (8, 10)],
+    ]
+    joined = E._join_centerline_paths(segments)
+    assert len(joined) == 2
+    assert all(len(path) == 5 for path in joined)
+    assert all(path[0] in ((10, 8), (10, 12), (8, 10), (12, 10)) for path in joined)
+    assert all(path[-1] in ((10, 8), (10, 12), (8, 10), (12, 10)) for path in joined)
+    assert all((10, 10) in path for path in joined)
