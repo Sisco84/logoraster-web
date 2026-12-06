@@ -188,7 +188,7 @@
         for(let q=0;q<4;q++){gridN.push(0,1,0);gridC.push(.16,.27,.34);}
       }
       const grid=makeMesh(gridP,gridN,gridC,null,gl.LINES);
-      return {top,sides,toolMesh,contactMesh,contactPositions,contactVisible:false,contactRadius:0,toolSpec:{kind,diameter,angle:Number(t.angle)||120,tipDiameter:tip},grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights};
+      return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,contactMesh,contactPositions,contactVisible:false,contactRadius:0,toolSpec:{kind,diameter,angle:Number(t.angle)||120,tipDiameter:tip},toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights};
     }
     function matPerspective(fovy,aspect,near,far){const f=1/Math.tan(fovy/2),out=new Float32Array(16);out[0]=f/aspect;out[5]=f;out[10]=(far+near)/(near-far);out[11]=-1;out[14]=(2*far*near)/(near-far);return out;}
     function matLookAt(eye,center,up){
