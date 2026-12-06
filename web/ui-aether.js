@@ -407,6 +407,8 @@
     const syncDesktopNcToolbar = () => {
       if (isDesktopWorkspace()) {
         if (viewGroup.parentElement !== groups) groups.appendChild(viewGroup);
+        if (editGroup.parentElement !== groups) groups.appendChild(editGroup);
+        editButtons.forEach(b => { if (b.parentElement !== editGroup) editGroup.appendChild(b); });
         if (more && more.parentElement !== moreGroup) moreGroup.appendChild(more);
         if (moreGroup.parentElement !== groups) groups.appendChild(moreGroup);
         if (controls.parentElement) controls.remove();
