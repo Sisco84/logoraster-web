@@ -158,8 +158,8 @@
                 <div class="inspector-pane" id="inspectorWarningsPane" hidden><div id="ncDiagnostics">Pulsa Validar para revisar el programa.</div></div>
               </div></div>
           </section>
-          <section class="sim-panel panel"><div class="panel-head sim-head"><div><span class="panel-kicker">02 / SIMULACIÓN SINCRONIZADA</span><h2 id="ncSimName">Sin programa cargado</h2></div><span id="ncMoveCount" class="chip">0 MOV.</span></div>
-            <div class="sim-tabs"><button class="sim-tab active" data-simtab="trajectory">TRAYECTORIAS · UGS</button><button class="sim-tab" data-simtab="stock">MATERIAL RETIRADO · 3D</button></div>
+          <section class="sim-panel panel">
+            <div class="sim-tabs"><button class="sim-tab active" data-simtab="trajectory">TRAYECTORIAS · UGS</button><button class="sim-tab" data-simtab="stock">MATERIAL RETIRADO · 3D</button><span class="sim-program-meta"><span id="ncSimName">Sin programa cargado</span><span id="ncMoveCount" class="chip">0 MOV.</span></span></div>
             <div class="trajectory-view-controls" id="trajectoryViewControls">
               <div class="trajectory-view-tabs">
                 <button class="trajectory-view-btn active" id="trajectory2dBtn" type="button">2D · XY</button>
@@ -179,6 +179,8 @@
                 <button class="btn small secondary" id="trajectory3dReset" type="button">Restablecer</button>
               </div>
             </div>
+            <details class="nc-config" id="ncConfig">
+              <summary>Configuración de bloque bruto y herramienta · ajustes manuales para NC externos</summary>
             <div class="nc-stock-size-quick" role="group" aria-label="Dimensiones del bloque para simulación 3D">
               <strong>Bloque para simulación 3D</strong>
               <label class="field"><span>X</span><div class="input-unit"><input id="ncStockX" type="number" min="0.1" step="0.1" placeholder="Automático"><em>mm</em></div></label>
@@ -187,8 +189,6 @@
               <button class="btn small primary" id="stockBlockApply" type="button">Aplicar y recalcular 3D</button>
               <small>Dimensiones solo para el bloque simulado; no modifican el G-code. En blanco se usan los metadatos NC cuando existen.</small>
             </div>
-            <details class="nc-config" id="ncConfig">
-              <summary>Configuración de bloque bruto y herramienta · ajustes manuales para NC externos</summary>
               <div class="nc-config-grid">
                 <label class="field"><span>Centro X</span><div class="input-unit"><input id="ncStockCX" type="number" step="0.1"><em>mm</em></div></label>
                 <label class="field"><span>Centro Y</span><div class="input-unit"><input id="ncStockCY" type="number" step="0.1"><em>mm</em></div></label>
