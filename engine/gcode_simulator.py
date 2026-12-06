@@ -859,6 +859,27 @@ def _move_sample_count(move: Move, step: float) -> int:
     return min(15000, max(1, nxy, nz))
 
 
+def _playback_checkpoint_targets(moves: Iterable[Move], step: float,
+                                 frame_count: int) -> np.ndarray:
+    """Place stock checkpoints at even intervals of cutter-path progress.
+
+    Time-based checkpoints can bunch up on slow/short moves and leave fast or
+    long moves visually jumping from one complete line to the next. The
+    simulation samples each cutting move spatially, so checkpoint positions
+    are distributed over that same cumulative sample count. Their timestamps
+    are still mapped back to the exact G-code clock during stock generation.
+    """
+    requested = max(2, min(240, int(frame_count)))
+    if requested <= 3:
+        return np.empty(0, dtype=np.float64)
+    total_samples = sum(_move_sample_count(move, step)
+                        for move in moves if move.cutting)
+    if total_samples <= 0:
+        return np.empty(0, dtype=np.float64)
+    return np.linspace(0.0, float(total_samples), requested - 1,
+                       dtype=np.float64)[1:-1]
+
+
 def _apply_move_sample_range(surface: np.ndarray, result: StockResult, move: Move,
                              offsets: tuple[np.ndarray, np.ndarray, np.ndarray],
                              first_sample: int, last_sample: int) -> None:
@@ -920,7 +941,18 @@ def restore_stock_playback_state(result: StockResult, frame_index: int,
     """Restore a saved stock checkpoint for timeline scrubbing or rewind."""
     index=max(0,min(len(result.frames)-1,int(frame_index)))
     move_index=int(result.frame_move_indices[index])
-    sample_index=_move_sample_count(result.moves[move_index],result.step) if move_index>=0 else -1
+    sample_index=-1
+    if move_index >= 0:
+        move=result.moves[move_index]
+        count=_move_sample_count(move,result.step)
+        if move.cutting:
+            timeline=move_timeline_seconds(result.moves)
+            duration=max(0.0,timeline[move_index+1]-timeline[move_index])
+            progress=(1.0 if duration<=1e-12 else
+                      min(1.0,max(0.0,(float(elapsed)-timeline[move_index])/duration)))
+            sample_index=min(count,max(-1,int(math.floor(progress*count+1e-9))))
+        else:
+            sample_index=count
     offsets=_tool_offsets(result.step,result.tool_type,result.tool_diameter,
                           result.tool_angle,result.tool_tip_diameter,result.tool_cut_length)
     surface=np.asarray(result.frames[index],dtype=np.float32).copy()
@@ -1105,12 +1137,10 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     bytes_per_frame = int(ny) * int(nx) * np.dtype(np.float16).itemsize
     frame_count = max(2, min(requested_frames, max(2, snapshot_budget_bytes // max(1, bytes_per_frame))))
     move_times = move_timeline_seconds(moves)
-    total_cut_seconds = sum(move_times[i+1]-move_times[i]
-                            for i, move in enumerate(moves) if move.cutting)
-    # Reserve room for the untouched start, the first-cut start and final stock.
-    # Intermediate checkpoints are spread through cutting time, not merely by line count.
-    target_cut_times = (np.linspace(0.0, total_cut_seconds, max(2, frame_count-1))[1:-1]
-                        if total_cut_seconds > 1e-12 and frame_count > 3 else [])
+    # Checkpoints follow cumulative cutter-path samples rather than elapsed
+    # seconds. This keeps material removal spatially coordinated with the tool
+    # even when adjacent G1 moves use very different feed rates.
+    target_sample_positions = _playback_checkpoint_targets(moves, step, frame_count)
     frames: list[np.ndarray] = [surface.astype(np.float16)]
     frame_move_indices: list[int] = [-1]
     frame_elapsed_times: list[float] = [0.0]
@@ -1120,7 +1150,7 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
         depth_sign,0.0,blank_thickness,frame_elapsed_times)
     cut_index = 0
     target_index = 0
-    cut_elapsed = 0.0
+    path_sample_elapsed = 0.0
     first_cut_seen = False
     for move_index, move in enumerate(moves):
         if not move.cutting:
@@ -1136,13 +1166,12 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
         first_cut_seen = True
         samples = _move_sample_count(move,step)
         last_applied = -1
-        cut_end = cut_elapsed + move_duration
-        while target_index < len(target_cut_times) and target_cut_times[target_index] <= cut_end + 1e-10:
-            target = float(target_cut_times[target_index])
+        move_sample_end = path_sample_elapsed + samples
+        while (target_index < len(target_sample_positions) and
+               target_sample_positions[target_index] <= move_sample_end + 1e-10):
+            target = float(target_sample_positions[target_index])
             target_index += 1
-            if move_duration <= 1e-12 or target <= cut_elapsed + 1e-10:
-                continue
-            fraction = min(1.0, max(0.0, (target-cut_elapsed)/move_duration))
+            fraction = min(1.0, max(0.0, (target-path_sample_elapsed)/samples))
             boundary = min(samples, max(0, int(round(fraction*samples))))
             if boundary <= last_applied:
                 continue
@@ -1150,10 +1179,13 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
             last_applied = boundary
             frames.append(surface.astype(np.float16))
             frame_move_indices.append(move_index)
-            frame_elapsed_times.append(move_start_time + fraction*move_duration)
+            # Timestamp the checkpoint at the exact discrete cutter sample
+            # represented by its surface, so restoring it cannot skip/redo a sample.
+            sample_fraction = boundary / float(samples)
+            frame_elapsed_times.append(move_start_time + sample_fraction*move_duration)
         if last_applied < samples:
             _apply_move_sample_range(surface,playback_result,move,playback_offsets,last_applied+1,samples)
-        cut_elapsed = cut_end
+        path_sample_elapsed = move_sample_end
         cut_index += 1
         if progress and (cut_index == len(cut_moves) or cut_index % max(1, len(cut_moves)//100) == 0):
             progress(cut_index / len(cut_moves))
@@ -1189,7 +1221,7 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     return StockResult(surface, x_min, y_min, step, width, height, frames,
                        frame_move_indices, moves, warnings, removed, minimum_z, surface.shape,
                        tool_family,dia,tool_angle,tip_dia,cut_length,tool_max_depth,
-                       depth_sign,removed_volume_mm3,blank_thickness)
+                       depth_sign,removed_volume_mm3,blank_thickness,frame_elapsed_times)
 
 
 def _splat_surface(buf, PX, PY, PD, colors):
