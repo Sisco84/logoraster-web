@@ -9,7 +9,7 @@
     currentMove: 0, selectedLine: 1, playing: false, timer: null, lastTick: 0,
     moveElapsed: 0, hasPlaybackTime: false, followScrollFrame: null, followScrollTarget: null,
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1, panX: 0, panY: 0 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
-    cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [],
+    cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [], stockTimelineMoves:null, stockTimeline:null,
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
     undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '',
   };
@@ -1209,11 +1209,15 @@
     if(m){state.currentSourceLine=m.line;updateExecutionMarker();if(state.playing&&$('ncFollow').checked)followLineIfNeeded(m.line);}
     renderPlaybackFrame();
   }
+  function getStockPlaybackElapsed(){
+    if(state.stockTimelineMoves!==state.moves){const timeline=new Float64Array(state.moves.length+1);for(let i=0;i<state.moves.length;i++)timeline[i+1]=timeline[i]+PlaybackCore.moveDuration(state.moves[i]);state.stockTimeline=timeline;state.stockTimelineMoves=state.moves;}
+    const index=Math.max(0,Math.min(state.currentMove,state.moves.length-1)),move=state.moves[index];return (state.stockTimeline?.[index]||0)+(state.hasPlaybackTime?state.moveElapsed:(move?PlaybackCore.moveDuration(move):0));
+  }
   function renderPlaybackFrame(){
     const frame=getPlaybackFrame();
     if(!frame){if(state.trajectoryView==='3d')drawTrajectory3D(null);else drawTrajectory(null);return;}
     if(state.trajectoryView==='3d')drawTrajectory3D(frame);else drawTrajectory(frame);
-    if(window.Stock3D&&state.simTab==='stock')window.Stock3D.updateTool(frame.position);
+    if(window.Stock3D&&state.simTab==='stock'){window.Stock3D.updateTool(frame.position);window.Stock3D.updatePlayback(getStockPlaybackElapsed());}
   }
   function cancelEditorFollowScroll(){
     if(state.followScrollFrame!==null){cancelAnimationFrame(state.followScrollFrame);state.followScrollFrame=null;}
@@ -1363,6 +1367,7 @@
       const result=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)});
       $('stockEmpty').hidden=true;
       const stockViewReady=!!(window.Stock3D&&window.Stock3D.load(result));
+      if(stockViewReady&&window.Stock3D.loadPlaybackFrames)await window.Stock3D.loadPlaybackFrames(result);
       if(!stockViewReady&&!result.image_png){
         const fallback=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...requestBody,include_preview:true})});
         result.image_png=fallback.image_png;
