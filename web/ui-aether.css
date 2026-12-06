@@ -1248,3 +1248,9 @@ body:not([data-theme="aula"]) .nav-item:hover,body:not([data-theme="aula"]) .nav
 #mode-nc #ncFilename{display:none!important}
 #mode-nc .nc-editor-tools-empty{display:flex!important;flex-wrap:wrap;gap:6px;min-height:34px}
 #mode-nc .editor-tools #ncValidate,#mode-nc .editor-tools #ncLibraryOpen,#mode-nc .editor-tools #ncDownload,#mode-nc .editor-tools #ncBlockToggle,#mode-nc .editor-tools #ncToolToggle{min-height:29px;padding:5px 8px;font-size:9px}
+
+/* Stock calculation feedback must remain visible over the 3D stage and respect the hidden attribute. */
+#stockStage{position:relative}
+.stock-load-status[hidden]{display:none!important}
+.stock-load-status:not([hidden]){position:absolute;inset:12px 12px auto;z-index:20;display:flex!important;justify-content:center;flex-wrap:wrap;box-shadow:0 12px 34px rgba(0,0,0,.24);backdrop-filter:blur(8px)}
+.stock-load-status:not([hidden]) small{flex:1 0 100%;margin:0;text-align:center}
