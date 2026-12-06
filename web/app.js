@@ -1351,6 +1351,7 @@
   async function calculateStock(){
     if(!$('ncCode').value.trim()){toast('No hay un programa NC cargado.',true);return;}
     const btn=$('ncStock'),applyBtn=$('stockBlockApply'),loadStatus=$('stockLoadStatus');
+    switchSimTab('stock');
     const setLoadPhase=(label)=>{if(loadStatus){loadStatus.hidden=false;const text=loadStatus.querySelector('[data-load-label]');if(text)text.textContent=label;}};
     setLoadPhase('Preparando programa, herramienta y bloque bruto…');
     btn.disabled=true;btn.textContent='Calculando…';
