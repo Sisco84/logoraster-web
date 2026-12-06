@@ -281,7 +281,7 @@ def test_mobile_image_upload_stays_on_live_preview_until_settings_are_requested(
     ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
 
     assert "setCamStep(prefix, isMobile() ? 'image' : 'settings')" in ui
-    assert "The lower contextual action button opens the settings sheet only when the user asks for it." in ui
+    assert "// On phones, keep the uploaded workpiece visible." in ui
 
 
 def test_aula_theme_lightens_the_entire_cam_shell_and_preview_stage():
