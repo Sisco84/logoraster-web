@@ -444,34 +444,39 @@
     const modes = [
       { id:'mode-vcarve', filename:'vFilename', generate:'vGenerate', download:'vDownload' },
       { id:'mode-zdepth', filename:'zFilename', generate:'zGenerate', download:'zDownload' }
-    ];
+    ].map(cfg => {
+      const mode = $(cfg.id);
+      const toolbarActions = mode && mode.querySelector('.mode-toolbar .toolbar-actions');
+      const dock = mode && mode.querySelector('.bottom-dock');
+      const dockActions = dock && dock.querySelector('.dock-actions');
+      const preview = cfg.id === 'mode-vcarve' && mode.querySelector('.preview-panel');
+      const footer = preview && preview.querySelector('.preview-footer');
+      const switcher = cfg.id === 'mode-vcarve' && $('vPreviewSwitch');
+      return {
+        ...cfg, mode, toolbarActions, dock, dockActions,
+        file: toolbarActions && toolbarActions.querySelector('.file-btn'),
+        filenameNode: $(cfg.filename), generateNode: $(cfg.generate), downloadNode: $(cfg.download),
+        footer, switcher,
+        toggles: footer && footer.querySelector('.toggle-line'),
+        dimensions: $('vImageDimensions')
+      };
+    });
     const sync = () => {
       const desktop = isDesktopWorkspace();
       modes.forEach(cfg => {
-        const mode = $(cfg.id);
-        const toolbarActions = mode && mode.querySelector('.mode-toolbar .toolbar-actions');
-        const dock = mode && mode.querySelector('.bottom-dock');
-        const dockActions = dock && dock.querySelector('.dock-actions');
-        const file = toolbarActions && toolbarActions.querySelector('.file-btn');
-        const filename = $(cfg.filename);
-        const generate = $(cfg.generate);
-        const download = $(cfg.download);
-        const preview = cfg.id === 'mode-vcarve' && mode.querySelector('.preview-panel');
-        const switcher = cfg.id === 'mode-vcarve' && $('vPreviewSwitch');
-        const footer = preview && preview.querySelector('.preview-footer');
-        const toggles = footer && (footer.querySelector('.toggle-line') || switcher.querySelector('.v-preview-options'));
-        const dimensions = $('vImageDimensions');
-        if (!toolbarActions || !dockActions || !file || !filename || !generate || !download) return;
+        const {mode,toolbarActions,dock,dockActions,file,filenameNode,generateNode,downloadNode} = cfg;
+        if (!toolbarActions || !dockActions || !file || !filenameNode || !generateNode || !downloadNode) return;
         if (desktop) {
           dock.classList.add('cam-command-dock');
           mode.classList.add('cam-desktop-compact');
-          [file,filename,generate].forEach(el => dockActions.insertBefore(el,download));
+          [file,filenameNode,generateNode].forEach(el => dockActions.insertBefore(el,downloadNode));
         } else {
-          toolbarActions.append(file,filename,generate);
+          toolbarActions.append(file,filenameNode,generateNode);
           dock.classList.remove('cam-command-dock');
           mode.classList.remove('cam-desktop-compact');
         }
         if (cfg.id === 'mode-vcarve') {
+          const {switcher,footer,toggles,dimensions} = cfg;
           if (switcher && footer && toggles && dimensions) {
             if (desktop) {
               toggles.classList.add('v-preview-options');
