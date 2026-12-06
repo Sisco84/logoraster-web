@@ -8,10 +8,10 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=desktop-compact-bars-2"' in html
-    assert '<script src="/assets/ui-aether.js?v=desktop-compact-bars-2"></script>' in html
-    assert '<script src="/assets/stock3d.js?v=fix-cam-3d-theme-1"></script>' in html
-    assert '<script src="/assets/app.js?v=cam-mobile-light-3"></script>' in html
+    assert 'href="/assets/ui-aether.css?v=nc-studio-fixes-3"' in html
+    assert '<script src="/assets/ui-aether.js?v=nc-studio-fixes-3"></script>' in html
+    assert '<script src="/assets/stock3d.js?v=nc-studio-webgl-fix-3"></script>' in html
+    assert '<script src="/assets/app.js?v=nc-studio-diagnostic-3"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
@@ -103,13 +103,14 @@ def test_nc_studio_merges_view_modes_editor_actions_and_sim_view_controls_on_des
     assert "const viewGroup = group('Vista', layoutButtons)" in ui
     assert "groups.appendChild(viewGroup)" in ui
     assert "moreGroup = group('Más', [more])" in ui
-    assert "editorHead.appendChild(editorTools)" in ui
-    assert "editorHead.insertAdjacentElement('afterend', editorTools)" in ui
-    assert "simTabs.appendChild(trajectoryControls)" in ui
-    assert "simTabs.insertAdjacentElement('afterend', trajectoryControls)" in ui
+    assert "const editGroup = group('Edición', editButtons)" in ui
+    assert "editButtons.forEach(b => { if (editorTools) editorTools.appendChild(b); })" in ui
+    assert "editorHead.appendChild(editorTools)" not in ui
+    assert "simTabs.appendChild(trajectoryControls)" not in ui
     assert '#mode-nc .nc-toolbar .aether-command-groups' in css
-    assert '#mode-nc .editor-tools.nc-editor-actions' in css
-    assert '#mode-nc .sim-tabs>.trajectory-view-controls' in css
+    assert '#mode-nc .nc-toolbar .aether-command-label' in css
+    assert '#mode-nc .trajectory-view-controls' in css
+    assert '#mode-nc .trajectory-view-controls>.aether-time-estimate-panel' in css
 
 
 def test_desktop_toolbar_compaction_does_not_change_mobile_breakpoint_layout():
@@ -127,5 +128,68 @@ def test_desktop_toolbar_compaction_does_not_change_mobile_breakpoint_layout():
 def test_compact_toolbar_frontend_assets_are_cache_busted():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=desktop-compact-bars-2"' in html
-    assert '<script src="/assets/ui-aether.js?v=desktop-compact-bars-2"></script>' in html
+    assert 'href="/assets/ui-aether.css?v=nc-studio-fixes-3"' in html
+    assert '<script src="/assets/ui-aether.js?v=nc-studio-fixes-3"></script>' in html
+
+
+def test_nc_studio_keeps_2d_and_3d_trajectory_choice_visible_separate_from_sim_tabs():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+
+    assert 'id="trajectory2dBtn"' in html
+    assert 'id="trajectory3dBtn"' in html
+    assert 'id="trajectoryViewControls"' in html
+    assert 'id="trajectory3dTools"' in html
+    assert 'class="sim-tabs"><button class="sim-tab' in html
+    assert 'id="ncSimName"' in html and 'id="ncMoveCount"' in html
+    assert "simTabs.appendChild(trajectoryControls)" not in ui
+    assert '#mode-nc .trajectory-view-controls{' in css
+    assert '#mode-nc .trajectory-view-tabs[hidden]{display:none!important}' in css
+
+
+def test_nc_stock_quick_dimensions_are_inside_collapsed_configuration_disclosure():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+    start = html.index('<details class="nc-config" id="ncConfig">')
+    quick = html.index('class="nc-stock-size-quick"')
+    grid = html.index('class="nc-config-grid"')
+    close = html.index('</details>', start)
+
+    assert start < quick < grid < close
+    assert 'open' not in html[start:html.index('>',start)]
+    assert "if (stockConfig) stockConfig.open = false" in ui
+    assert html.count('id="ncStockX"') == 1
+    assert html.count('id="stockBlockApply"') == 1
+
+
+def test_nc_inspector_is_explicitly_collapsed_on_initial_load():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+
+    body = html[html.index('id="inspectorBody"')-20:html.index('id="inspectorBody"')+80]
+    assert 'id="inspectorBody" hidden' in body
+    assert "function collapseInspectorByDefault()" in ui
+    assert "if (body) body.hidden = true" in ui
+    assert "collapseInspectorByDefault()" in ui
+
+
+def test_aula_nc_buttons_keep_legible_light_hover_styles():
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+
+    assert 'body[data-theme="aula"] #mode-nc button:hover:not(.primary)' in css
+    assert 'body[data-theme="aula"] #mode-nc button.primary:hover' in css
+    assert 'color:#173b53!important' in css
+    assert 'background:#087f82!important' in css
+
+
+def test_webgl2_context_retries_without_forced_high_performance_attribute():
+    stock = Path("web/stock3d.js").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+
+    assert "function createWebGL2Context()" in stock
+    assert "{alpha:false,antialias:false,depth:true,stencil:false}" in stock
+    assert "canvas.getContext('webgl2',attributes)" in stock
+    assert "powerPreference:'high-performance'" not in stock
+    assert "function diagnostics()" in stock
+    assert "No se pudo iniciar la vista 3D interactiva:" in app
