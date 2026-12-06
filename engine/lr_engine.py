@@ -1113,41 +1113,36 @@ def _join_centerline_paths(paths, straightness=-0.35):
             walk((index, 0))
     return merged
 
-def _smooth_centerline_path(path, mask, clearance, smoothing_px=0.65):
-    """Ajusta una spline cúbica suave sin permitir que salga del trazo original.
-
-    Si el suavizado propuesto abandona la máscara, reduce automáticamente la
-    tolerancia y termina usando la polilínea original como alternativa segura.
-    Devuelve coordenadas (fila, columna, semiancho físico en mm).
-    """
+def _smooth_centerline_segment(path, mask, clearance, smoothing_px=0.65):
+    """Suaviza un tramo sin alterar sus extremos."""
     from scipy import ndimage
     from scipy.interpolate import splprep, splev
 
-    if len(path) < 4:
-        coords = np.asarray(path, dtype=float)
-        radii = ndimage.map_coordinates(
-            clearance, [coords[:, 0], coords[:, 1]], order=1, mode="nearest"
-        )
-        return [(float(p[0]), float(p[1]), float(r)) for p, r in zip(coords, radii)]
-
     source = np.asarray(path, dtype=float)
+    if len(source) < 4:
+        radii = ndimage.map_coordinates(
+            clearance, [source[:, 0], source[:, 1]], order=1, mode="nearest"
+        )
+        return [(float(p[0]), float(p[1]), float(r)) for p, r in zip(source, radii)]
+
     delta = np.diff(source, axis=0)
     segment_lengths = np.hypot(delta[:, 0], delta[:, 1])
     keep = np.concatenate(([True], segment_lengths > 1e-5))
     source = source[keep]
     if len(source) < 4:
-        return [(float(r), float(c), float(clearance[int(round(r)), int(round(c))])) for r, c in source]
+        return [(float(r), float(c), float(clearance[int(round(r)), int(round(c))]))
+                for r, c in source]
 
     distances = np.concatenate(([0.0], np.cumsum(np.hypot(
         np.diff(source[:, 0]), np.diff(source[:, 1])
     ))))
     total = float(distances[-1])
     if total < 3.0:
-        candidates = [source]
+        coords = source
     else:
         count = max(len(source), int(math.ceil(total / 0.8)) + 1)
         u = np.linspace(0.0, 1.0, count)
-        candidates = []
+        coords = source
         for sigma in (float(smoothing_px), 0.40, 0.20, 0.0):
             if sigma <= 0:
                 candidate = np.column_stack((
@@ -1168,16 +1163,74 @@ def _smooth_centerline_path(path, mask, clearance, smoothing_px=0.65):
             rr = np.clip(np.rint(candidate[:, 0]).astype(int), 0, mask.shape[0]-1)
             cc = np.clip(np.rint(candidate[:, 1]).astype(int), 0, mask.shape[1]-1)
             if np.all(mask[rr, cc]):
-                candidates.append(candidate)
+                coords = candidate
                 break
-        if not candidates:
-            candidates = [source]
 
-    coords = candidates[0]
+    # Los extremos se conservan exactamente: así los segmentos pueden
+    # recomponerse sin desplazar el vértice que se quiere proteger.
+    coords[0] = source[0]
+    coords[-1] = source[-1]
     radii = ndimage.map_coordinates(
         clearance, [coords[:, 0], coords[:, 1]], order=1, mode="nearest"
     )
     return [(float(p[0]), float(p[1]), float(r)) for p, r in zip(coords, radii)]
+
+
+def _centerline_corner_indices(path, lookahead=3, min_turn_degrees=42.0):
+    """Detecta vértices persistentes usando tangentes a ambos lados del punto."""
+    points = np.asarray(path, dtype=float)
+    if len(points) < 2 * int(lookahead) + 1:
+        return []
+    window = max(2, int(lookahead))
+    threshold = math.cos(math.radians(float(min_turn_degrees)))
+    corners = []
+    last_corner = -window
+    for index in range(window, len(points) - window):
+        incoming = points[index] - points[index - window]
+        outgoing = points[index + window] - points[index]
+        norm_in = float(np.linalg.norm(incoming))
+        norm_out = float(np.linalg.norm(outgoing))
+        if norm_in < window * 0.65 or norm_out < window * 0.65:
+            continue
+        cosine = float(np.dot(incoming, outgoing) / (norm_in * norm_out))
+        if cosine < threshold and index - last_corner >= window * 2:
+            corners.append(index)
+            last_corner = index
+    return corners
+
+
+def _smooth_centerline_path(path, mask, clearance, smoothing_px=0.65,
+                            preserve_corners=True, corner_lookahead=3,
+                            corner_angle_degrees=42.0):
+    """Suaviza curvas, pero separa los tramos en vértices para no redondearlos.
+
+    Las esquinas detectadas se mantienen como puntos exactos y actúan como
+    extremos comunes de dos splines. Cada curva se valida contra la máscara
+    original; si sale del trazo se reduce el suavizado o se conserva el tramo.
+    Devuelve coordenadas (fila, columna, semiancho físico en mm).
+    """
+    source = np.asarray(path, dtype=float)
+    if len(source) < 2:
+        return _smooth_centerline_segment(source, mask, clearance, smoothing_px)
+    corners = (_centerline_corner_indices(
+        source, lookahead=corner_lookahead,
+        min_turn_degrees=corner_angle_degrees
+    ) if preserve_corners else [])
+    boundaries = [0] + corners + [len(source) - 1]
+    if len(boundaries) == 2:
+        return _smooth_centerline_segment(source, mask, clearance, smoothing_px)
+
+    output = []
+    for start, end in zip(boundaries[:-1], boundaries[1:]):
+        if end <= start:
+            continue
+        segment = _smooth_centerline_segment(
+            source[start:end + 1], mask, clearance, smoothing_px
+        )
+        if output and segment and np.allclose(output[-1][:2], segment[0][:2], atol=1e-8):
+            segment = segment[1:]
+        output.extend(segment)
+    return output
 
 def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
                                  tool_angle, tool_tip_diameter, max_depth):
