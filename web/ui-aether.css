@@ -597,3 +597,218 @@ body[data-theme="aula"] .v-toolpath-legend,
 body[data-theme="aula"] .v-toolpath-note,
 body[data-theme="aula"] .nc-grid-resolution-note{color:#526a80!important}
 body[data-theme="aula"] .stock-view-tools input[type="range"]{accent-color:#087f85}
+
+
+/* Mobile CAM: one contextual settings entry point; the desktop stepper is hidden
+   on phones to avoid presenting the same settings navigation twice. */
+@media(max-width:820px){
+  .aether-cam-steps{display:none!important}
+  .aether-mobile-actionbar .aether-mobile-secondary{min-height:44px}
+  #mode-vcarve .preview-panel,#mode-zdepth .preview-panel{min-height:0}
+  #mode-vcarve .image-stage{min-height:min(43dvh,360px);flex:1 1 auto}
+}
+
+/* V-Carve: the histogram and threshold belong to the live preview, not the
+   settings sheet. Keep them visible while switching Image / Depth Z. */
+.preview-panel>#vPreviewSwitch{
+  position:static!important;inset:auto!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-areas:"tabs status zoom" "threshold threshold threshold" "toolpath note note";
+  align-items:center;gap:8px 12px;width:auto;margin:8px 10px 0;padding:9px 11px;
+  border:1px solid #293f55;border-radius:7px;background:#0d1928;backdrop-filter:none;
+}
+.preview-panel>#vPreviewSwitch[hidden]{display:none!important}
+#vPreviewSwitch>.v-preview-tabs{grid-area:tabs;display:flex;align-items:center;gap:5px}
+#vPreviewSwitch>#vDepthStatus{grid-area:status;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+#vPreviewSwitch>.v-zoom-controls{grid-area:zoom;justify-self:end}
+#vPreviewSwitch>.threshold-field{
+  grid-area:threshold;display:grid;grid-template-columns:100px minmax(0,1fr);
+  grid-template-areas:"heading histogram" "slider slider" "scale scale";
+  align-items:center;gap:5px 10px;min-width:0;margin:0;padding:8px 10px;
+  border:1px solid #294358;border-radius:6px;background:rgba(5,16,28,.32)
+}
+#vPreviewSwitch .threshold-heading{grid-area:heading;display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0;color:#a9c2d1;font-size:10px}
+#vPreviewSwitch .threshold-heading>span{font-size:10px;color:#a9c2d1;font-weight:800}
+#vPreviewSwitch .threshold-heading output{min-width:38px;padding:3px 6px;border:1px solid #315d6c;border-radius:4px;background:rgba(37,213,209,.1);color:#53d9d3;font:11px var(--mono);text-align:center}
+#vPreviewSwitch .threshold-histogram{grid-area:histogram;display:block;width:100%;height:42px;border:1px solid #34516a;border-radius:4px;background:#101d2d}
+#vPreviewSwitch .threshold-range{grid-area:slider;width:100%;height:24px;margin:0}
+#vPreviewSwitch .threshold-scale{grid-area:scale;display:flex;justify-content:space-between;margin:0;color:#8aa2b6;font:9px var(--mono)}
+#vPreviewSwitch>.v-toolpath-toggle{grid-area:toolpath;justify-self:start;margin:0}
+#vPreviewSwitch>.v-toolpath-note{grid-area:note;justify-self:end;color:#8da7b7;text-align:right}
+#vPreviewSwitch .v-preview-tabs .trajectory-view-btn{min-height:36px;padding:7px 12px}
+#vPreviewSwitch .v-preview-tabs .trajectory-view-btn.active{background:#1abdb9;color:#05222b;border-color:#1abdb9}
+@media(max-width:820px){
+  .preview-panel>#vPreviewSwitch{
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-areas:"tabs tabs" "threshold threshold" "status zoom" "toolpath toolpath" "note note";
+    gap:7px;margin:7px 7px 0;padding:8px
+  }
+  #vPreviewSwitch>.v-preview-tabs{width:100%;justify-content:stretch}
+  #vPreviewSwitch .v-preview-tabs .trajectory-view-btn{flex:1;min-height:40px}
+  #vPreviewSwitch>.threshold-field{
+    grid-template-columns:minmax(0,1fr);grid-template-areas:"heading" "histogram" "slider" "scale";
+    gap:4px;padding:8px
+  }
+  #vPreviewSwitch .threshold-histogram{height:38px}
+  #vPreviewSwitch .threshold-range{height:30px}
+  #vPreviewSwitch>#vDepthStatus{font-size:9px}
+  #vPreviewSwitch>.v-zoom-controls{width:auto;margin:0}
+  #vPreviewSwitch>.v-toolpath-toggle{width:auto;min-height:34px}
+  #vPreviewSwitch>.v-toolpath-note{justify-self:start;text-align:left;font-size:8px}
+}
+
+/* Aula is a genuinely light workspace, not a white card sitting on a dark shell. */
+body[data-theme="aula"]{
+  --bg:#eef2f6;--bg2:#f6f8fb;--panel:#fff;--panel2:#f8fafc;--panel3:#edf2f7;
+  --line:#d5dee7;--line2:#c3d0dc;--text:#203044;--muted:#526a80;--dim:#71859a;
+  --cyan:#0a8d8a;--cyan2:#087f82;--cyan-soft:rgba(10,141,138,.12);
+  --shadow:0 5px 18px rgba(37,58,79,.09);
+  background:#eef2f6!important;color:#203044!important
+}
+body[data-theme="aula"] .app-shell{
+  background:#eef2f6!important
+}
+body[data-theme="aula"] .main-area,
+body[data-theme="aula"] .mode-view{
+  background:#eef2f6!important;color:#203044!important;
+  scrollbar-color:#c1ceda #edf2f6
+}
+body[data-theme="aula"] .mode-toolbar,
+body[data-theme="aula"] .preview-panel,
+body[data-theme="aula"] .settings-column,
+body[data-theme="aula"] .settings-panel,
+body[data-theme="aula"] .bottom-dock,
+body[data-theme="aula"] .panel{
+  background:#fff!important;color:#26394d!important;border-color:#d2dde7!important;box-shadow:0 3px 12px rgba(36,58,80,.07)
+}
+body[data-theme="aula"] .preview-panel .panel-head,
+body[data-theme="aula"] .settings-panel .panel-head{
+  background:#fff!important;border-color:#dbe3eb!important;color:#26394d!important
+}
+body[data-theme="aula"] .panel-head h2,
+body[data-theme="aula"] .mode-heading h1,
+body[data-theme="aula"] .mode-heading h1 span,
+body[data-theme="aula"] .stage-empty b,
+body[data-theme="aula"] .dock-stat b{color:#26394d!important}
+body[data-theme="aula"] .image-stage,
+body[data-theme="aula"] #vStage{
+  background-color:#f6f9fc!important;
+  background-image:linear-gradient(rgba(105,128,151,.14) 1px,transparent 1px),linear-gradient(90deg,rgba(105,128,151,.14) 1px,transparent 1px),radial-gradient(ellipse at center,rgba(184,204,219,.16),transparent 72%)!important;
+  background-size:28px 28px,28px 28px,auto!important
+}
+body[data-theme="aula"] #vStage.no-grid{
+  background-image:radial-gradient(ellipse at center,rgba(184,204,219,.16),transparent 72%)!important
+}
+body[data-theme="aula"] .stage-empty{color:#526a80!important}
+body[data-theme="aula"] .stage-empty b{color:#26394d!important}
+body[data-theme="aula"] .stage-empty span{color:#657b90!important}
+body[data-theme="aula"] .upload-symbol{
+  color:#087f82!important;border-color:#8ebdbb!important;background:#e8f4f3!important
+}
+body[data-theme="aula"] .preview-footer{
+  background:#f4f7fa!important;border-color:#d6e0e9!important;color:#526a80!important
+}
+body[data-theme="aula"] .preview-footer .toggle-line label,
+body[data-theme="aula"] .scale-label{color:#526a80!important}
+body[data-theme="aula"] .v-preview-switch{
+  background:#f4f7fa!important;border-color:#d2dde7!important;color:#344b60!important
+}
+body[data-theme="aula"] #vPreviewSwitch>#vDepthStatus{color:#526a80!important}
+body[data-theme="aula"] #vPreviewSwitch>.threshold-field{
+  background:#fff!important;border-color:#d2dde7!important
+}
+body[data-theme="aula"] #vPreviewSwitch .threshold-heading,
+body[data-theme="aula"] #vPreviewSwitch .threshold-heading>span,
+body[data-theme="aula"] #vPreviewSwitch .threshold-scale{color:#526a80!important}
+body[data-theme="aula"] #vPreviewSwitch .threshold-heading output{
+  background:#e8f4f3!important;border-color:#9fc9c7!important;color:#076f70!important
+}
+body[data-theme="aula"] #vPreviewSwitch .threshold-histogram{
+  background:#f5f8fb!important;border-color:#cbd7e2!important
+}
+body[data-theme="aula"] .v-preview-tabs .trajectory-view-btn{
+  background:#edf2f7!important;border-color:#cbd7e2!important;color:#425b72!important
+}
+body[data-theme="aula"] .v-preview-tabs .trajectory-view-btn.active{
+  background:#0b898c!important;border-color:#0b898c!important;color:#fff!important
+}
+body[data-theme="aula"] .v-zoom-controls>span,
+body[data-theme="aula"] .v-toolpath-note,
+body[data-theme="aula"] .v-toolpath-legend{color:#526a80!important}
+body[data-theme="aula"] .v-toolpath-toggle{
+  background:#fff!important;border-color:#cbd7e2!important;color:#31566a!important
+}
+body[data-theme="aula"] .field>span,
+body[data-theme="aula"] .field-label-row>span,
+body[data-theme="aula"] .field-label-row small{color:#526a80!important}
+body[data-theme="aula"] .field input,
+body[data-theme="aula"] .field select,
+body[data-theme="aula"] .input-unit,
+body[data-theme="aula"] input,
+body[data-theme="aula"] select,
+body[data-theme="aula"] textarea{
+  border-color:#c6d3df!important;background:#fff!important;color:#1b2a3c!important
+}
+body[data-theme="aula"] .input-unit input{background:transparent!important;color:#1b2a3c!important}
+body[data-theme="aula"] .input-unit em{color:#60778d!important}
+body[data-theme="aula"] .origin-wrap .field-label-row small{color:#087f82!important}
+body[data-theme="aula"] .origin-grid{
+  background:#f1f5f9!important;border-color:#cbd7e2!important
+}
+body[data-theme="aula"] .origin-dot{
+  background:#e3eaf1!important;border-color:#d0dbe5!important;color:#526a80!important
+}
+body[data-theme="aula"] .origin-dot:hover{border-color:#85b2b1!important}
+body[data-theme="aula"] .origin-dot.selected{
+  background:#0baaa7!important;border-color:#0baaa7!important;color:#fff!important
+}
+body[data-theme="aula"] .angle-pills button{
+  background:#edf2f7!important;border-color:#cbd7e2!important;color:#425b72!important
+}
+body[data-theme="aula"] .angle-pills button.selected{
+  background:#0baaa7!important;border-color:#0baaa7!important;color:#fff!important
+}
+body[data-theme="aula"] .panel-note{
+  background:#edf7f6!important;border-left-color:#0b898c!important;color:#426c72!important
+}
+body[data-theme="aula"] .bottom-dock{
+  border-color:#d2dde7!important
+}
+body[data-theme="aula"] .dock-stat>span,
+body[data-theme="aula"] .dock-status,
+body[data-theme="aula"] .filename,
+body[data-theme="aula"] .head-tags{color:#526a80!important}
+body[data-theme="aula"] .v-fabricability,
+body[data-theme="aula"] .v-fabricability-content{
+  background:#f8fafc!important;border-color:#d2dde7!important
+}
+body[data-theme="aula"] .v-fabricability-summary>strong,
+body[data-theme="aula"] .v-fabricability-metrics b{color:#26394d!important}
+body[data-theme="aula"] .v-fabricability-metrics span,
+body[data-theme="aula"] .v-fabricability p{color:#526a80!important}
+body[data-theme="aula"] .v-depth-readout{
+  background:rgba(255,255,255,.96)!important;color:#20374c!important;border-color:#82bcb8!important
+}
+body[data-theme="aula"] .btn.secondary{
+  background:#edf2f7!important;border-color:#c7d4e0!important;color:#344b60!important
+}
+body[data-theme="aula"] .btn.secondary:hover{
+  background:#e3edf3!important;border-color:#83b8b6!important;color:#1c5054!important
+}
+body[data-theme="aula"] .aether-cam-steps{
+  background:#f6f8fb!important;border-color:#d2dde7!important
+}
+body[data-theme="aula"] .aether-sheet-backdrop{background:rgba(35,53,70,.24)!important}
+body[data-theme="aula"] #mode-vcarve.aether-step-settings .settings-column,
+body[data-theme="aula"] #mode-zdepth.aether-step-settings .settings-column{
+  background:#fff!important;border-color:#cbd7e2!important;box-shadow:0 18px 45px rgba(27,48,70,.17)!important
+}
+body[data-theme="aula"] .aether-mobile-actionbar{
+  background:rgba(250,252,254,.98)!important;border-color:#cbd7e2!important
+}
+body[data-theme="aula"] .aether-mobile-secondary{
+  background:#edf2f7!important;color:#29445b!important;border-color:#c7d4e0!important
+}
+body[data-theme="aula"] .aether-mobile-primary{
+  background:#0c8889!important;color:#fff!important;border-color:#0c8889!important
+}
