@@ -1075,7 +1075,7 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     max_cut_depth = max((max(0.0, depth_sign*m.start[2], depth_sign*m.end[2])
                          for m in cut_moves), default=0.0)
     if stock_thickness is None:
-        blank_thickness = max(18.0, max_cut_depth + 4.0)
+        blank_thickness = max_cut_depth + 4.0
     else:
         blank_thickness = float(stock_thickness)
     if not math.isfinite(blank_thickness) or blank_thickness <= 0:

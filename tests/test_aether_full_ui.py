@@ -102,7 +102,10 @@ def test_nc_studio_merges_view_modes_editor_actions_and_sim_view_controls_on_des
 
     assert "const viewGroup = group('Vista', layoutButtons)" in ui
     assert "groups.appendChild(viewGroup)" in ui
-    assert "moreGroup = group('Más', [more])" in ui
+    assert "moreGroup = group('Más', [more])" not in ui
+    assert "groups.append(group('Archivo',[file,save]),editGroup)" in ui
+    assert "if(more)more.remove()" in ui
+    assert "editorTools.appendChild(el)" in ui
     assert "const editGroup = group('Edición', editButtons)" in ui
     assert "editButtons.forEach(b => { if (editorTools) editorTools.appendChild(b); })" in ui
     assert "editorHead.appendChild(editorTools)" not in ui
@@ -111,6 +114,9 @@ def test_nc_studio_merges_view_modes_editor_actions_and_sim_view_controls_on_des
     assert '#mode-nc .nc-toolbar .aether-command-label' in css
     assert '#mode-nc .trajectory-view-controls' in css
     assert '#mode-nc .trajectory-view-controls>.aether-time-estimate-panel' in css
+    assert "const ncToolbar = document.querySelector('#mode-nc .nc-toolbar')" in ui
+    assert "resetSimulation.insertAdjacentElement('afterend',controls)" in ui
+    assert "ncToolbar.appendChild(timePanel)" in ui
 
 
 def test_desktop_toolbar_compaction_does_not_change_mobile_breakpoint_layout():

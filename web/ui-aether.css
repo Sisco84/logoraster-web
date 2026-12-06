@@ -1220,3 +1220,37 @@ body[data-theme="aula"] #mode-nc .trajectory-view-btn.active:hover{
 body[data-theme="aula"] #mode-nc .editor-tools button:hover{
   background:#e2edf4!important;color:#173b53!important;border-color:#76aaa9!important
 }
+
+/* NC Studio compact toolbar and shared interaction feedback. */
+#mode-nc .nc-toolbar{flex-wrap:wrap;align-items:center;gap:7px}
+#mode-nc .nc-toolbar>.aether-time-estimate-panel{flex:1 1 300px;min-width:230px;min-height:42px;margin:0;padding:5px 9px;border-radius:6px}
+#mode-nc .nc-toolbar>.aether-time-estimate-panel .aether-time-estimate-main{min-width:112px}
+#mode-nc .nc-toolbar>.aether-time-estimate-panel .aether-time-estimate-main>strong{font-size:14px}
+#mode-nc .sim-toolbar>#trajectoryViewControls{display:flex!important;flex:1 1 360px;width:auto;min-width:0;min-height:34px;margin:0;padding:0;border:0;background:transparent;gap:7px}
+#mode-nc .sim-toolbar>#trajectoryViewControls .trajectory-view-tabs{display:flex;flex:0 0 auto;gap:4px}
+#mode-nc .sim-toolbar>#trajectoryViewControls .trajectory-view-btn{min-width:65px;min-height:32px;padding:5px 8px;font-size:9px}
+#mode-nc .sim-toolbar>#trajectoryViewControls .trajectory-2d-tools,#mode-nc .sim-toolbar>#trajectoryViewControls .trajectory-3d-tools{display:flex;flex:1 1 auto;min-width:0;gap:4px}
+#mode-nc .sim-toolbar>#trajectoryViewControls .trajectory-gesture-help{display:none!important}
+#mode-nc .sim-toolbar>#trajectoryViewControls .trajectory-zoom-btn{width:29px;height:29px;min-width:29px}
+#mode-nc .sim-toolbar>#trajectoryViewControls .btn{min-height:29px;padding:5px 8px;font-size:9px}
+#mode-nc .sim-toolbar>#ncStock{flex:0 0 auto;min-height:34px;padding:7px 10px;font-size:9px}
+#mode-nc .sim-toolbar>.speed-select{margin-left:auto}
+.stock-load-status{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px solid #2c5368;border-radius:7px;background:#102338;color:#d4e5ef;font-size:11px}
+.stock-load-status small{margin-left:auto;color:#8da7ba;font-size:9px}
+.stock-load-spinner{width:15px;height:15px;flex:0 0 15px;border:2px solid #55758b;border-top-color:#36d4cc;border-radius:50%;animation:stock-load-spin .8s linear infinite}
+@keyframes stock-load-spin{to{transform:rotate(360deg)}}
+body[data-theme="aula"] .stock-load-status{background:#f5f9fc;border-color:#cbd9e5;color:#28445b}
+body[data-theme="aula"] .stock-load-status small{color:#60778d}
+body[data-theme="aula"] .nav-item:hover,body[data-theme="aula"] .nav-item:focus-visible,body[data-theme="aula"] .sidebar button:hover,body[data-theme="aula"] .sidebar a:hover{background:#e5edf5!important;color:#17364e!important}
+body:not([data-theme="aula"]) .nav-item:hover,body:not([data-theme="aula"]) .nav-item:focus-visible,body:not([data-theme="aula"]) .sidebar button:hover,body:not([data-theme="aula"]) .sidebar a:hover{background:#1b344a;color:#f1f7fc}
+@media(max-width:980px){#mode-nc .nc-toolbar>.aether-time-estimate-panel{flex-basis:100%;order:5}#mode-nc .sim-toolbar>#trajectoryViewControls{flex-basis:100%;order:8;flex-wrap:wrap}#mode-nc .sim-toolbar>#trajectoryViewControls .trajectory-2d-tools,#mode-nc .sim-toolbar>#trajectoryViewControls .trajectory-3d-tools{flex-wrap:wrap}}
+
+#mode-nc #ncFilename{display:none!important}
+#mode-nc .nc-editor-tools-empty{display:flex!important;flex-wrap:wrap;gap:6px;min-height:34px}
+#mode-nc .editor-tools #ncValidate,#mode-nc .editor-tools #ncLibraryOpen,#mode-nc .editor-tools #ncDownload,#mode-nc .editor-tools #ncBlockToggle,#mode-nc .editor-tools #ncToolToggle{min-height:29px;padding:5px 8px;font-size:9px}
+
+/* Stock calculation feedback must remain visible over the 3D stage and respect the hidden attribute. */
+#stockStage{position:relative}
+.stock-load-status[hidden]{display:none!important}
+.stock-load-status:not([hidden]){position:absolute;inset:12px 12px auto;z-index:20;display:flex!important;justify-content:center;flex-wrap:wrap;box-shadow:0 12px 34px rgba(0,0,0,.24);backdrop-filter:blur(8px)}
+.stock-load-status:not([hidden]) small{flex:1 0 100%;margin:0;text-align:center}

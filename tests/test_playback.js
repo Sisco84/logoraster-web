@@ -26,11 +26,11 @@ test('uses rapid feed for G0 and the declared modal feed for G1', () => {
   assert.equal(moveDuration(cut), 0.5);
 });
 
-test('falls back to the nominal feed and minimum duration for degenerate moves', () => {
+test('falls back to nominal feed and gives zero-length moves zero travel time', () => {
   const noFeed = { start: [0, 0, 0], end: [3, 0, 0], code: 1 };
   const still = { start: [0, 0, 0], end: [0, 0, 0], code: 1, feed: 0 };
   assert.equal(moveDuration(noFeed), 0.06);
-  assert.equal(moveDuration(still), 0.018);
+  assert.equal(moveDuration(still), 0);
 });
 
 

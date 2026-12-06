@@ -172,7 +172,6 @@
                 <span id="trajectory2dZoomLabel">100 %</span><span class="trajectory-gesture-help">Arrastrar: mover · pinza: zoom</span>
               </div>
               <div class="trajectory-3d-tools" id="trajectory3dTools" hidden>
-                <span>Izquierdo: orbitar · derecho/Mayús: desplazar · 2 dedos: zoom y paneo</span>
                 <button class="trajectory-zoom-btn" id="trajectory3dZoomOut" type="button" aria-label="Alejar 3D">−</button>
                 <button class="trajectory-zoom-btn" id="trajectory3dZoomIn" type="button" aria-label="Acercar 3D">+</button>
                 <span id="trajectory3dZoomLabel">100 %</span>
@@ -207,6 +206,7 @@
             <div class="sim-stage" id="trajectoryStage"><canvas id="trajectoryCanvas"></canvas><div class="stage-coords" id="ncPosition">X 0.000 · Y 0.000 · Z 0.000</div><div class="stage-help" id="ncStageHelp">Abre un programa NC para visualizar los movimientos G0 y G1.</div></div>
             <div class="sim-stage trajectory-3d-stage" id="trajectory3dStage" hidden><canvas id="trajectory3dCanvas" aria-label="Trayectorias CNC en tres dimensiones, con movimientos X, Y y Z"></canvas><div class="stage-coords" id="nc3dPosition">X 0.000 · Y 0.000 · Z 0.000</div><div class="stage-help" id="nc3dHelp">Abre o genera un programa NC para visualizar las trayectorias XYZ en 3D.</div></div>
             <div class="stock-stage" id="stockStage" hidden>
+              <div class="stock-load-status" id="stockLoadStatus" role="status" aria-live="polite" hidden><span class="stock-load-spinner" aria-hidden="true"></span><span data-load-label>Preparando simulación 3D…</span><small>Fase de trabajo; el motor de cálculo no proporciona un porcentaje intermedio fiable.</small></div>
               <div class="stock-empty" id="stockEmpty"><div class="upload-symbol">▱</div><b>Material retirado 3D</b><span>La simulación física 2.5D se calcula bajo demanda.</span><button class="btn primary" id="stockCalcAgain">Calcular bloque bruto</button></div>
               <canvas id="stock3dCanvas" aria-label="Vista 3D navegable del bloque mecanizado" hidden></canvas>
               <div class="stock-view-tools" id="stockViewTools" hidden>

@@ -3,13 +3,16 @@
   const $ = (id) => document.getElementById(id);
   const PlaybackCore = window.LogoRasterPlayback;
   if (!PlaybackCore) throw new Error('No se ha cargado el núcleo de reproducción de LogoRaster.');
+  const warmStockRenderer = () => { if (window.Stock3D) window.Stock3D.supported(); };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(warmStockRenderer,{timeout:2200});
+  else window.addEventListener('load',warmStockRenderer,{once:true});
   const state = {
     mode: 'vcarve', lastMode: 'nc', vImage: null, zImage: null, vAspect: 1, zAspect: 1,
     vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vFabricability: null, vCamera: {zoom:1,panX:0,panY:0,pointers:new Map(),pinch:null}, vHistogramBins: null, vToolpathMoves: [], ncText: '', ncName: '', moves: [],
     currentMove: 0, selectedLine: 1, playing: false, timer: null, lastTick: 0,
     moveElapsed: 0, hasPlaybackTime: false, followScrollFrame: null, followScrollTarget: null,
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1, panX: 0, panY: 0 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
-    cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [],
+    cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [], stockTimelineMoves:null, stockTimeline:null,
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
     undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '',
   };
@@ -1187,7 +1190,7 @@
       trajectory3dPinch={distance,midpoint:mid};return;
     }
     if(point.mode==='pan'){state.trajectory3d.panX+=dx;state.trajectory3d.panY+=dy;}
-    else{state.trajectory3d.yaw+=dx*.009;state.trajectory3d.pitch=Math.max(.18,Math.min(1.42,state.trajectory3d.pitch+dy*.008));}
+    else{const orbit=window.LogoRasterOrbit?window.LogoRasterOrbit(state.trajectory3d.yaw,state.trajectory3d.pitch,dx,dy):{yaw:state.trajectory3d.yaw+dx*.009,pitch:Math.max(.18,Math.min(1.42,state.trajectory3d.pitch+dy*.008))};state.trajectory3d.yaw=orbit.yaw;state.trajectory3d.pitch=orbit.pitch;}
     resizeTrajectory3D();
   });
   const endTrajectory3DPointer=e=>{trajectory3dPointers.delete(e.pointerId);if(trajectory3dPointers.size<2)trajectory3dPinch=null;};
@@ -1209,11 +1212,15 @@
     if(m){state.currentSourceLine=m.line;updateExecutionMarker();if(state.playing&&$('ncFollow').checked)followLineIfNeeded(m.line);}
     renderPlaybackFrame();
   }
+  function getStockPlaybackElapsed(){
+    if(state.stockTimelineMoves!==state.moves){const timeline=new Float64Array(state.moves.length+1);for(let i=0;i<state.moves.length;i++)timeline[i+1]=timeline[i]+PlaybackCore.moveDuration(state.moves[i]);state.stockTimeline=timeline;state.stockTimelineMoves=state.moves;}
+    const index=Math.max(0,Math.min(state.currentMove,state.moves.length-1)),move=state.moves[index];return (state.stockTimeline?.[index]||0)+(state.hasPlaybackTime?state.moveElapsed:(move?PlaybackCore.moveDuration(move):0));
+  }
   function renderPlaybackFrame(){
     const frame=getPlaybackFrame();
     if(!frame){if(state.trajectoryView==='3d')drawTrajectory3D(null);else drawTrajectory(null);return;}
     if(state.trajectoryView==='3d')drawTrajectory3D(frame);else drawTrajectory(frame);
-    if(window.Stock3D&&state.simTab==='stock')window.Stock3D.updateTool(frame.position);
+    if(window.Stock3D&&state.simTab==='stock'){window.Stock3D.updateTool(frame.position);window.Stock3D.updatePlayback(getStockPlaybackElapsed());}
   }
   function cancelEditorFollowScroll(){
     if(state.followScrollFrame!==null){cancelAnimationFrame(state.followScrollFrame);state.followScrollFrame=null;}
@@ -1294,6 +1301,7 @@
     const atEnd=state.currentMove>=lastIndex&&(!state.hasPlaybackTime||state.moveElapsed>=PlaybackCore.moveDuration(lastMove)-1e-6);
     if(atEnd)setMove(0);
     state.playing=true;state.hasPlaybackTime=true;state.lastTick=0;
+    renderPlaybackFrame(); // Rewind the completed stock to the untouched blank at the start of playback.
     const current=state.moves[state.currentMove];if(current&&$('ncFollow').checked)followLineIfNeeded(current.line);
     syncPlaybackButton();state.timer=requestAnimationFrame(tick);
   };
@@ -1315,7 +1323,7 @@
     $('trajectory3dStage').hidden=tab!=='trajectory'||state.trajectoryView!=='3d';
     $('stockStage').hidden=tab!=='stock';
     if(tab==='trajectory'){if(state.trajectoryView==='3d')resizeTrajectory3D();else resizeTrajectory();}
-    else if(window.Stock3D)requestAnimationFrame(()=>window.Stock3D.resize());
+    else if(window.Stock3D)requestAnimationFrame(()=>{window.Stock3D.resize();renderPlaybackFrame();});
   }
   document.querySelectorAll('.sim-tab').forEach(b=>b.addEventListener('click',()=>switchSimTab(b.dataset.simtab)));
   function updateNCToolFields(){
@@ -1343,9 +1351,14 @@
   });
   async function calculateStock(){
     if(!$('ncCode').value.trim()){toast('No hay un programa NC cargado.',true);return;}
-    const btn=$('ncStock'),applyBtn=$('stockBlockApply');
+    const btn=$('ncStock'),applyBtn=$('stockBlockApply'),loadStatus=$('stockLoadStatus');
+    switchSimTab('stock');
+    const setLoadPhase=(label)=>{if(loadStatus){loadStatus.hidden=false;const text=loadStatus.querySelector('[data-load-label]');if(text)text.textContent=label;}};
+    setLoadPhase('Calculando el bloque y simulando la retirada de material…');
     btn.disabled=true;btn.textContent='Calculando…';
     if(applyBtn){applyBtn.disabled=true;applyBtn.textContent='Calculando…';}
+    // Give the browser two paint opportunities so the waiting state is visible before the synchronous server-side CAM calculation begins.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const readOptional=(id)=>$(id).value.trim()===''?null:Number($(id).value);
     const selectedTool=$('ncToolType').value,toolType=selectedTool==='auto'?null:selectedTool;
     const requestBody={
@@ -1361,8 +1374,10 @@
     };
     try{
       const result=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)});
+      setLoadPhase('Cálculo terminado. Construyendo el modelo 3D final…');
       $('stockEmpty').hidden=true;
       const stockViewReady=!!(window.Stock3D&&window.Stock3D.load(result));
+      if(stockViewReady&&window.Stock3D.loadPlaybackFrames){setLoadPhase('Preparando la simulación progresiva de la herramienta…');await window.Stock3D.loadPlaybackFrames(result);}
       if(!stockViewReady&&!result.image_png){
         const fallback=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...requestBody,include_preview:true})});
         result.image_png=fallback.image_png;
@@ -1393,10 +1408,11 @@
         : 'Paso aplicado: '+fmt(effectiveStep,2)+' mm.';
       $('stockStats').textContent=`Retirada estimada: ${fmt(s.removed_volume_mm3,1)} mm³ · Z mínima: ${fmt(s.minimum_z,3)} mm · Malla: ${gridLabel} · Paso: ${fmt(effectiveStep,2)} mm`;
       $('ncGridResolutionNote').textContent=resolutionNote;
+      if(loadStatus)loadStatus.hidden=true;
       if(result.warnings?.length)toast(result.warnings[0]);
       else toast(stockViewReady?'Modelo 3D interactivo preparado.':'WebGL/Canvas 2D no disponibles; se muestra la vista estática.');
       switchSimTab('stock');
-    }catch(e){toast(e.message,true);}
+    }catch(e){if(loadStatus)loadStatus.hidden=true;toast(e.message,true);}
     finally{
       btn.disabled=false;btn.textContent='Calcular material 3D';
       if(applyBtn){applyBtn.disabled=false;applyBtn.textContent='Aplicar y recalcular 3D';}

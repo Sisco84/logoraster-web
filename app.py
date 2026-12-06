@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import secrets
+import zlib
 from threading import BoundedSemaphore
 import numpy as np
 from PIL import Image, ImageOps
@@ -343,7 +344,7 @@ def vcarve(
                 "shank_diameter": None, "total_length": None,
                 "stock_x": size_x_mm, "stock_y": size_y_mm,
                 "stock_center_x": result["frame"].center[0], "stock_center_y": result["frame"].center[1],
-                "stock_depth": depth_mm, "stock_thickness": float(depth_mm) + 10.0,
+                "stock_depth": depth_mm, "stock_thickness": float(depth_mm) + 4.0,
                 "strategy": planner,
             })
             nc_text = out.read_text(encoding="utf-8", errors="replace")
@@ -416,7 +417,7 @@ def zdepth(
                 "shank_diameter": None, "total_length": None,
                 "stock_x": size_x_mm, "stock_y": size_y_mm,
                 "stock_center_x": center_x, "stock_center_y": center_y,
-                "stock_depth": max_depth, "stock_thickness": float(max_depth) + 10.0,
+                "stock_depth": max_depth, "stock_thickness": float(max_depth) + 4.0,
                 "strategy": "zdepth",
             })
             nc_text = out.read_text(encoding="utf-8", errors="replace")
@@ -515,23 +516,24 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
         stock_y = payload.stock_y or mfloat("STOCK_Y")
         cx = payload.stock_center_x if payload.stock_center_x is not None else mfloat("STOCK_CENTER_X")
         cy = payload.stock_center_y if payload.stock_center_y is not None else mfloat("STOCK_CENTER_Y")
-        thickness = payload.stock_thickness or mfloat("STOCK_THICKNESS")
+        # The blank depth is derived from the deepest actual cutting Z, with
+        # exactly 4 mm of backing material. Do not trust stale STOCK_THICKNESS
+        # metadata from older NC files (which used +10 mm).
+        depth_sign = GS.infer_gcode_depth_sign(parsed.moves)
+        depth = max((max(0.0, depth_sign*m.start[2], depth_sign*m.end[2])
+                     for m in parsed.moves if m.cutting), default=1.0)
+        thickness = depth + 4.0
         if stock_x and stock_y:
             stock_size = (float(stock_x), float(stock_y))
             stock_center = (float(cx or 0.0), float(cy or 0.0))
         else:
             stock_size = None
             stock_center = (0.0, 0.0)
-        if thickness is None:
-            depth_sign = GS.infer_gcode_depth_sign(parsed.moves)
-            depth = max((max(0.0, depth_sign*m.start[2], depth_sign*m.end[2])
-                         for m in parsed.moves if m.cutting), default=1.0)
-            thickness = depth + 10.0
         with CAM_SEMAPHORE:
             result = GS.simulate_stock_removal(
                 parsed.moves, tool_type=tool_type, diameter=diameter, angle=angle,
                 tip_diameter=tip, tool_cut_length=cut_length,
-                grid_step=float(payload.grid_step), max_cells=150_000, frame_count=2,
+                grid_step=float(payload.grid_step), max_cells=150_000, frame_count=120,
                 stock_size=stock_size, stock_center=stock_center, stock_thickness=thickness,
             )
         last_cut_move = next((m for m in reversed(parsed.moves) if m.cutting), None)
@@ -556,11 +558,20 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
         # The static PNG remains as a compatibility fallback when WebGL is unavailable.
         height_bytes = np.ascontiguousarray(result.surface, dtype="<f4").tobytes(order="C")
         height_b64 = base64.b64encode(height_bytes).decode("ascii")
+        # Physical checkpoints from the same cutter kernel, compressed for browser playback.
+        playback_array = np.stack(result.frames).astype("<f2", copy=False)
+        playback_bytes = zlib.compress(playback_array.tobytes(order="C"), level=3)
+        playback_b64 = base64.b64encode(playback_bytes).decode("ascii")
+        playback_times = GS.frame_elapsed_seconds(parsed.moves, result.frame_move_indices)
         last_tool_position = list(last_cut_move.end) if last_cut_move is not None else None
         return {
             "ok": True, "image_png": _image_b64(image) if image is not None else None,
             "heightfield": height_b64,
             "heightfield_encoding": "float32-le",
+            "playback_frames": playback_b64,
+            "playback_encoding": "zlib-float16-le",
+            "playback_frame_count": int(len(result.frames)),
+            "playback_times": playback_times,
             "heightfield_shape": list(result.grid_shape),
             "heightfield_frame": {"x_min": result.x_min, "y_min": result.y_min,
                                    "step": result.step, "width": result.width,
