@@ -1244,3 +1244,7 @@ body[data-theme="aula"] .stock-load-status small{color:#60778d}
 body[data-theme="aula"] .nav-item:hover,body[data-theme="aula"] .nav-item:focus-visible,body[data-theme="aula"] .sidebar button:hover,body[data-theme="aula"] .sidebar a:hover{background:#e5edf5!important;color:#17364e!important}
 body:not([data-theme="aula"]) .nav-item:hover,body:not([data-theme="aula"]) .nav-item:focus-visible,body:not([data-theme="aula"]) .sidebar button:hover,body:not([data-theme="aula"]) .sidebar a:hover{background:#1b344a;color:#f1f7fc}
 @media(max-width:980px){#mode-nc .nc-toolbar>.aether-time-estimate-panel{flex-basis:100%;order:5}#mode-nc .sim-toolbar>#trajectoryViewControls{flex-basis:100%;order:8;flex-wrap:wrap}#mode-nc .sim-toolbar>#trajectoryViewControls .trajectory-2d-tools,#mode-nc .sim-toolbar>#trajectoryViewControls .trajectory-3d-tools{flex-wrap:wrap}}
+
+#mode-nc #ncFilename{display:none!important}
+#mode-nc .nc-editor-tools-empty{display:flex!important;flex-wrap:wrap;gap:6px;min-height:34px}
+#mode-nc .editor-tools #ncValidate,#mode-nc .editor-tools #ncLibraryOpen,#mode-nc .editor-tools #ncDownload,#mode-nc .editor-tools #ncBlockToggle,#mode-nc .editor-tools #ncToolToggle{min-height:29px;padding:5px 8px;font-size:9px}
