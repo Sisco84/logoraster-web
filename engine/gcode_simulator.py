@@ -174,10 +174,15 @@ def position_at_time(moves: Iterable[Move], timeline: Iterable[float], elapsed: 
 
 
 def frame_elapsed_seconds(moves: Iterable[Move], frame_move_indices: Iterable[int],
-                          *, rapid_feed: float = 5000.0, default_feed: float = 3000.0) -> list[float]:
-    """Cumulative simulated time for stock frames mapped to completed moves."""
-    move_list = list(moves)
+                          *, rapid_feed: float = 5000.0, default_feed: float = 3000.0,
+                          frame_elapsed_times: Iterable[float] | None = None) -> list[float]:
+    """Cumulative simulated time for snapshots, preferring exact in-move timestamps."""
     frame_indices = list(frame_move_indices)
+    if frame_elapsed_times is not None:
+        exact = [max(0.0, float(value)) for value in frame_elapsed_times]
+        if len(exact) == len(frame_indices):
+            return exact
+    move_list = list(moves)
     if not frame_indices:
         return []
     cumulative = move_timeline_seconds(move_list, rapid_feed=rapid_feed, default_feed=default_feed)
@@ -306,6 +311,8 @@ class StockResult:
     depth_sign: int = -1
     removed_volume_mm3: float = 0.0
     stock_thickness_mm: float = 18.0
+    # Exact simulated time for every stock snapshot, including fractions of a G-code move.
+    frame_elapsed_times: list[float] | None = None
 
 
 @dataclass
@@ -1097,27 +1104,62 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     snapshot_budget_bytes = 256 * 1024 * 1024
     bytes_per_frame = int(ny) * int(nx) * np.dtype(np.float16).itemsize
     frame_count = max(2, min(requested_frames, max(2, snapshot_budget_bytes // max(1, bytes_per_frame))))
-    checkpoints = set(np.linspace(0, len(cut_moves), frame_count, dtype=int).tolist())
+    move_times = move_timeline_seconds(moves)
+    total_cut_seconds = sum(move_times[i+1]-move_times[i]
+                            for i, move in enumerate(moves) if move.cutting)
+    # Reserve room for the untouched start, the first-cut start and final stock.
+    # Intermediate checkpoints are spread through cutting time, not merely by line count.
+    target_cut_times = (np.linspace(0.0, total_cut_seconds, max(2, frame_count-1))[1:-1]
+                        if total_cut_seconds > 1e-12 and frame_count > 3 else [])
     frames: list[np.ndarray] = [surface.astype(np.float16)]
     frame_move_indices: list[int] = [-1]
+    frame_elapsed_times: list[float] = [0.0]
     playback_offsets=(oy,ox,rise)
     playback_result=StockResult(surface,x_min,y_min,step,width,height,frames,frame_move_indices,
         moves,[],0,0.0,surface.shape,tool_family,dia,tool_angle,tip_dia,cut_length,tool_max_depth,
-        depth_sign,0.0,blank_thickness)
+        depth_sign,0.0,blank_thickness,frame_elapsed_times)
     cut_index = 0
-    for move in moves:
+    target_index = 0
+    cut_elapsed = 0.0
+    first_cut_seen = False
+    for move_index, move in enumerate(moves):
         if not move.cutting:
             continue
-        samples = _move_sample_count(move,step)
-        _apply_move_sample_range(surface,playback_result,move,playback_offsets,0,samples)
-        cut_index += 1
-        if cut_index in checkpoints and cut_index < len(cut_moves):
+        move_start_time = move_times[move_index]
+        move_duration = max(0.0, move_times[move_index+1]-move_start_time)
+        if not first_cut_seen and move_start_time > 1e-9:
+            # Hold the raw blank during preceding G0/plunge motions; never interpolate
+            # material removal before the first actual cutting move.
             frames.append(surface.astype(np.float16))
-            frame_move_indices.append(move.index)
+            frame_move_indices.append(move_index-1)
+            frame_elapsed_times.append(move_start_time)
+        first_cut_seen = True
+        samples = _move_sample_count(move,step)
+        last_applied = -1
+        cut_end = cut_elapsed + move_duration
+        while target_index < len(target_cut_times) and target_cut_times[target_index] <= cut_end + 1e-10:
+            target = float(target_cut_times[target_index])
+            target_index += 1
+            if move_duration <= 1e-12 or target <= cut_elapsed + 1e-10:
+                continue
+            fraction = min(1.0, max(0.0, (target-cut_elapsed)/move_duration))
+            boundary = min(samples, max(0, int(round(fraction*samples))))
+            if boundary <= last_applied:
+                continue
+            _apply_move_sample_range(surface,playback_result,move,playback_offsets,last_applied+1,boundary)
+            last_applied = boundary
+            frames.append(surface.astype(np.float16))
+            frame_move_indices.append(move_index)
+            frame_elapsed_times.append(move_start_time + fraction*move_duration)
+        if last_applied < samples:
+            _apply_move_sample_range(surface,playback_result,move,playback_offsets,last_applied+1,samples)
+        cut_elapsed = cut_end
+        cut_index += 1
         if progress and (cut_index == len(cut_moves) or cut_index % max(1, len(cut_moves)//100) == 0):
             progress(cut_index / len(cut_moves))
     frames.append(surface.astype(np.float16))
     frame_move_indices.append(len(moves)-1)
+    frame_elapsed_times.append(move_times[-1])
     removed = int(np.count_nonzero(surface < -1e-5))
     minimum_z = float(np.min(surface))
     warnings = []
