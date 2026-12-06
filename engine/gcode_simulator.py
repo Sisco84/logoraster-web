@@ -1221,7 +1221,7 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     return StockResult(surface, x_min, y_min, step, width, height, frames,
                        frame_move_indices, moves, warnings, removed, minimum_z, surface.shape,
                        tool_family,dia,tool_angle,tip_dia,cut_length,tool_max_depth,
-                       depth_sign,removed_volume_mm3,blank_thickness)
+                       depth_sign,removed_volume_mm3,blank_thickness,frame_elapsed_times)
 
 
 def _splat_surface(buf, PX, PY, PD, colors):
