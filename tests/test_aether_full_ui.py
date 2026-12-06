@@ -8,10 +8,10 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=nc-stock-time-1"' in html
-    assert '<script src="/assets/ui-aether.js?v=nc-stock-time-1"></script>' in html
-    assert '<script src="/assets/stock3d.js?v=nc-stock-canvas-1"></script>' in html
-    assert '<script src="/assets/app.js?v=nc-stock-controls-1"></script>' in html
+    assert 'href="/assets/ui-aether.css?v=cam-mobile-light-3"' in html
+    assert '<script src="/assets/ui-aether.js?v=cam-mobile-light-3"></script>' in html
+    assert '<script src="/assets/stock3d.js?v=fix-cam-3d-theme-1"></script>' in html
+    assert '<script src="/assets/app.js?v=cam-mobile-light-3"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
