@@ -193,7 +193,11 @@
       if (!input.hasAttribute('inputmode')) input.setAttribute('inputmode', 'decimal');
     });
     const imageInput = $(prefix === 'v' ? 'vImage' : 'zImage');
-    if (imageInput) imageInput.addEventListener('change', () => setCamStep(prefix, 'settings'));
+    if (imageInput) imageInput.addEventListener('change', () => {
+      // On phones, keep the uploaded workpiece visible. The lower contextual
+      // action button opens the settings sheet only when the user asks for it.
+      setCamStep(prefix, isMobile() ? 'image' : 'settings');
+    });
     const output = $(prefix === 'v' ? 'vTime' : 'zTime');
     if (output) {
       const observer = new MutationObserver(() => {
