@@ -516,18 +516,19 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
         stock_y = payload.stock_y or mfloat("STOCK_Y")
         cx = payload.stock_center_x if payload.stock_center_x is not None else mfloat("STOCK_CENTER_X")
         cy = payload.stock_center_y if payload.stock_center_y is not None else mfloat("STOCK_CENTER_Y")
-        thickness = payload.stock_thickness or mfloat("STOCK_THICKNESS")
+        # The blank depth is derived from the deepest actual cutting Z, with
+        # exactly 4 mm of backing material. Do not trust stale STOCK_THICKNESS
+        # metadata from older NC files (which used +10 mm).
+        depth_sign = GS.infer_gcode_depth_sign(parsed.moves)
+        depth = max((max(0.0, depth_sign*m.start[2], depth_sign*m.end[2])
+                     for m in parsed.moves if m.cutting), default=1.0)
+        thickness = depth + 4.0
         if stock_x and stock_y:
             stock_size = (float(stock_x), float(stock_y))
             stock_center = (float(cx or 0.0), float(cy or 0.0))
         else:
             stock_size = None
             stock_center = (0.0, 0.0)
-        if thickness is None:
-            depth_sign = GS.infer_gcode_depth_sign(parsed.moves)
-            depth = max((max(0.0, depth_sign*m.start[2], depth_sign*m.end[2])
-                         for m in parsed.moves if m.cutting), default=1.0)
-            thickness = depth + 4.0
         with CAM_SEMAPHORE:
             result = GS.simulate_stock_removal(
                 parsed.moves, tool_type=tool_type, diameter=diameter, angle=angle,
