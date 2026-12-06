@@ -533,7 +533,7 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
             result = GS.simulate_stock_removal(
                 parsed.moves, tool_type=tool_type, diameter=diameter, angle=angle,
                 tip_diameter=tip, tool_cut_length=cut_length,
-                grid_step=float(payload.grid_step), max_cells=150_000, frame_count=120,
+                grid_step=float(payload.grid_step), max_cells=150_000, frame_count=240,
                 stock_size=stock_size, stock_center=stock_center, stock_thickness=thickness,
             )
         last_cut_move = next((m for m in reversed(parsed.moves) if m.cutting), None)

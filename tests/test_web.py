@@ -191,7 +191,7 @@ def test_frontend_served():
     assert 'data-insert-example' in nc_library.text and 'insertSnippet' in js.text
     assert 'Ejemplo insertado' in js.text
     assert 'ncLibraryOpen' in page.text and 'ncToolToggle' in page.text and 'data-nc-library-tab' in page.text
-    assert '<script src="/assets/playback-core.js"></script>' in page.text
+    assert '<script src="/assets/playback-core.js?v=stock-playback-live-1"></script>' in page.text
     assert 'renderPlaybackFrame' in js.text and 'followLineIfNeeded' in js.text
     assert css.status_code==200 and '--cyan' in css.text
     assert 'function drawPlayedTrajectory' in js.text and '#26d9f3' in js.text

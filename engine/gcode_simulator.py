@@ -1093,7 +1093,7 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     y_max = y_min+height
     surface = np.zeros((ny, nx), dtype=np.float32)
     oy, ox, rise = _tool_offsets(step, tool_type, dia, angle, tip_diameter, tool_cut_length)
-    requested_frames = max(2, min(180, int(frame_count)))
+    requested_frames = max(2, min(240, int(frame_count)))
     snapshot_budget_bytes = 256 * 1024 * 1024
     bytes_per_frame = int(ny) * int(nx) * np.dtype(np.float16).itemsize
     frame_count = max(2, min(requested_frames, max(2, snapshot_budget_bytes // max(1, bytes_per_frame))))
