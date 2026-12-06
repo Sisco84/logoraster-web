@@ -826,3 +826,218 @@ body[data-theme="aula"] .aether-mobile-primary{
 @media(max-width:620px){
   .app-shell{grid-template-rows:54px minmax(0,1fr)!important}
 }
+
+
+/* Desktop workspace density pass: combine CAM preview controls and command
+   dock, then merge NC view selection and editor actions into existing headers. */
+@media(min-width:981px){
+  /* CAM title row stays a simple title; import/generate live in the result dock. */
+  #mode-vcarve.cam-desktop-compact .mode-toolbar,
+  #mode-zdepth.cam-desktop-compact .mode-toolbar{
+    min-height:38px;align-items:center
+  }
+  #mode-vcarve.cam-desktop-compact .mode-toolbar .toolbar-actions,
+  #mode-zdepth.cam-desktop-compact .mode-toolbar .toolbar-actions{
+    display:none!important
+  }
+  #mode-vcarve.cam-desktop-compact .bottom-dock.cam-command-dock,
+  #mode-zdepth.cam-desktop-compact .bottom-dock.cam-command-dock{
+    display:grid;grid-template-columns:minmax(105px,1fr) minmax(86px,.72fr) minmax(86px,.72fr) auto;
+    align-items:center;gap:10px;min-height:54px;padding:6px 9px
+  }
+  .cam-command-dock .dock-stat{min-width:0;gap:2px}
+  .cam-command-dock .dock-stat>span{font-size:7px;letter-spacing:.08em}
+  .cam-command-dock .dock-stat b{font-size:11px}
+  .cam-command-dock .dock-status{font-size:8px;line-height:1.2}
+  .cam-command-dock .dock-actions{
+    display:flex;align-items:center;justify-content:flex-end;gap:5px;
+    min-width:0;margin-left:0;flex-wrap:nowrap
+  }
+  .cam-command-dock .dock-actions .file-btn,
+  .cam-command-dock .dock-actions>.btn{
+    display:inline-flex;align-items:center;justify-content:center;
+    min-height:34px;padding:6px 9px;font-size:9px
+  }
+  .cam-command-dock .dock-actions .filename{
+    max-width:110px;min-width:54px;font-size:8px
+  }
+  .cam-command-dock .dock-actions .btn.primary{min-width:116px}
+  .cam-command-dock .dock-actions .btn.secondary{min-width:84px}
+  #mode-vcarve.cam-desktop-compact .preview-footer{display:none!important}
+  #mode-vcarve.cam-desktop-compact .preview-panel>#vPreviewSwitch{
+    position:static!important;inset:auto!important;display:grid!important;
+    grid-template-columns:auto auto minmax(205px,1fr) minmax(190px,auto) auto;
+    grid-template-areas:"tabs zoom threshold options dimensions" "status status toolpath note note";
+    align-items:center;gap:5px 9px;width:auto;margin:6px 9px 8px;padding:6px 8px;
+    border:1px solid #293f55;border-radius:6px;background:#0d1928;
+    box-shadow:none;backdrop-filter:none
+  }
+  #mode-vcarve.cam-desktop-compact .v-preview-tabs{
+    grid-area:tabs;display:flex;gap:4px;flex-wrap:nowrap
+  }
+  #mode-vcarve.cam-desktop-compact .v-preview-tabs .trajectory-view-btn{
+    min-height:30px;padding:5px 9px;font-size:9px;white-space:nowrap
+  }
+  #mode-vcarve.cam-desktop-compact .v-zoom-controls{
+    grid-area:zoom;display:flex;align-items:center;gap:3px;white-space:nowrap
+  }
+  #mode-vcarve.cam-desktop-compact .v-zoom-controls[hidden]{display:none!important}
+  #mode-vcarve.cam-desktop-compact .v-zoom-controls .trajectory-zoom-btn{
+    width:27px;height:27px;min-width:27px
+  }
+  #mode-vcarve.cam-desktop-compact .v-zoom-controls .btn{
+    min-height:27px;padding:4px 7px;font-size:8px
+  }
+  #mode-vcarve.cam-desktop-compact .v-zoom-controls>span{
+    min-width:38px;text-align:center;font:9px var(--mono)
+  }
+  #mode-vcarve.cam-desktop-compact .threshold-field{
+    grid-area:threshold;display:grid;grid-template-columns:auto minmax(70px,1fr) minmax(65px,.8fr);
+    grid-template-areas:"heading histogram slider";align-items:center;gap:6px;
+    min-width:0;margin:0;padding:0;border:0;background:transparent
+  }
+  #mode-vcarve.cam-desktop-compact .threshold-heading{
+    grid-area:heading;display:flex;align-items:center;gap:4px;margin:0;white-space:nowrap
+  }
+  #mode-vcarve.cam-desktop-compact .threshold-heading>span{font-size:8px;white-space:nowrap}
+  #mode-vcarve.cam-desktop-compact .threshold-heading output{
+    min-width:30px;padding:2px 4px;font-size:9px
+  }
+  #mode-vcarve.cam-desktop-compact .threshold-histogram{
+    grid-area:histogram;width:100%;height:28px;min-width:70px
+  }
+  #mode-vcarve.cam-desktop-compact .threshold-range{
+    grid-area:slider;width:100%;height:22px;margin:0
+  }
+  #mode-vcarve.cam-desktop-compact .threshold-scale{display:none!important}
+  #mode-vcarve.cam-desktop-compact .v-preview-options{
+    grid-area:options;display:flex;align-items:center;justify-content:flex-end;
+    gap:8px;min-width:0;flex-wrap:nowrap
+  }
+  #mode-vcarve.cam-desktop-compact .v-preview-options label{
+    display:flex;align-items:center;gap:4px;margin:0;color:#91a9bc;
+    font-size:8px;white-space:nowrap
+  }
+  #mode-vcarve.cam-desktop-compact .v-preview-options input{width:14px;height:14px;margin:0}
+  #mode-vcarve.cam-desktop-compact .v-preview-dimensions{
+    grid-area:dimensions;min-width:66px;color:#8da7ba;font:8px var(--mono);white-space:nowrap
+  }
+  #mode-vcarve.cam-desktop-compact #vDepthStatus{
+    grid-area:status;min-width:0;color:#829caf;font-size:8px;line-height:1.2
+  }
+  #mode-vcarve.cam-desktop-compact .v-toolpath-toggle{
+    grid-area:toolpath;display:flex;align-items:center;gap:4px;margin:0;font-size:8px;white-space:nowrap
+  }
+  #mode-vcarve.cam-desktop-compact .v-toolpath-note{
+    grid-area:note;margin:0;color:#71899e;font-size:7px;text-align:right
+  }
+
+  /* NC Studio: command groups, layout modes and focus become one toolbar. */
+  #mode-nc .nc-toolbar{
+    display:grid;grid-template-columns:minmax(118px,auto) minmax(0,1fr) auto;
+    align-items:center;gap:7px;min-height:43px
+  }
+  #mode-nc .nc-toolbar .aether-command-groups{
+    display:flex;align-items:center;justify-content:center;flex-wrap:nowrap;
+    gap:4px;min-width:0
+  }
+  #mode-nc .nc-toolbar .aether-command-group{
+    display:flex;align-items:center;gap:3px;min-width:0;padding:3px 4px;
+    white-space:nowrap
+  }
+  #mode-nc .nc-toolbar .aether-command-label{
+    padding:0 2px;font-size:7px;letter-spacing:.04em
+  }
+  #mode-nc .nc-toolbar .aether-command-group .btn{
+    min-height:29px;padding:5px 7px;font-size:8px
+  }
+  #mode-nc .nc-toolbar .aether-command-group[data-group="vista"] .aether-layout-choice{
+    min-height:29px;padding:4px 6px;font-size:8px;gap:3px
+  }
+  #mode-nc .nc-toolbar .aether-command-group[data-group="vista"] .aether-layout-choice svg{
+    width:12px;height:12px
+  }
+  #mode-nc .nc-toolbar .aether-command-group[data-group="vista"] .aether-focus-toggle{
+    min-height:29px;margin:0;padding:4px 6px;font-size:8px
+  }
+  #mode-nc .nc-toolbar .aether-command-group[data-group="más"] .nc-toolbar-more-menu{
+    display:flex!important;gap:3px
+  }
+  #mode-nc .nc-toolbar .aether-command-group[data-group="más"] .nc-toolbar-more-menu>.btn{
+    min-height:29px;padding:5px 6px;font-size:8px
+  }
+  #mode-nc .nc-toolbar .toolbar-actions{
+    display:flex;align-items:center;justify-content:flex-end;min-width:0
+  }
+  #mode-nc .nc-toolbar .toolbar-actions .filename{
+    max-width:100px;font-size:8px
+  }
+  #mode-nc .aether-nc-layout-controls{display:none!important}
+  #mode-nc .editor-head{
+    display:grid;grid-template-columns:minmax(100px,auto) minmax(0,1fr) auto;
+    align-items:center;gap:7px;min-height:42px;padding:6px 9px
+  }
+  #mode-nc .editor-head-right{grid-column:3;grid-row:1;gap:8px;font-size:8px}
+  #mode-nc .editor-tools.nc-editor-actions{
+    grid-column:2;grid-row:1;display:flex;align-items:center;gap:4px;
+    min-width:0;padding:0;border:0;background:transparent
+  }
+  #mode-nc .editor-tools.nc-editor-actions button{
+    min-height:27px;padding:4px 7px;font-size:8px;white-space:nowrap
+  }
+  #mode-nc .editor-tools.nc-editor-actions .editor-status{
+    min-width:0;margin-left:auto;font-size:8px;white-space:nowrap
+  }
+  /* The 2D/3D view selector and zoom controls share the simulation tabs row. */
+  #mode-nc .sim-tabs{
+    display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:4px 7px 5px
+  }
+  #mode-nc .sim-tabs>.sim-tab{min-height:29px;padding:5px 8px;font-size:8px}
+  #mode-nc .sim-tabs>.trajectory-view-controls{
+    display:flex;align-items:center;flex:1 1 420px;min-width:280px;
+    gap:7px;margin:0;padding:0 4px;border:0;background:transparent
+  }
+  #mode-nc .sim-tabs .trajectory-view-tabs,
+  #mode-nc .sim-tabs .trajectory-2d-tools,
+  #mode-nc .sim-tabs .trajectory-3d-tools{gap:4px}
+  #mode-nc .sim-tabs .trajectory-view-btn{min-height:27px;padding:4px 7px;font-size:8px}
+  #mode-nc .sim-tabs .trajectory-zoom-btn{width:26px;height:25px;min-width:26px}
+  #mode-nc .sim-tabs .trajectory-view-controls .btn{min-height:25px;padding:4px 7px;font-size:8px}
+  #mode-nc .sim-tabs .aether-time-estimate-panel{
+    flex:1 1 240px;min-width:200px;min-height:40px;margin-left:auto;
+    padding:4px 8px;border-radius:5px;gap:8px
+  }
+  #mode-nc .sim-tabs .aether-time-estimate-main{min-width:100px;gap:1px}
+  #mode-nc .sim-tabs .aether-time-estimate-main>span{font-size:7px}
+  #mode-nc .sim-tabs .aether-time-estimate-main>strong{font-size:13px}
+  #mode-nc .sim-tabs .aether-time-estimate-detail{gap:7px;font-size:8px}
+  #mode-nc .sim-tabs .aether-time-estimate-detail b{font-size:8px}
+  #mode-nc .sim-tabs .aether-time-estimate-track{min-width:45px}
+}
+
+/* Consistent compact toolbar colors when Aula is selected. */
+body[data-theme="aula"] #mode-vcarve.cam-desktop-compact .v-preview-switch{
+  background:#f6f9fc;border-color:#d3dfe9;color:#344b60
+}
+body[data-theme="aula"] #mode-vcarve.cam-desktop-compact #vDepthStatus,
+body[data-theme="aula"] #mode-vcarve.cam-desktop-compact .v-preview-options label,
+body[data-theme="aula"] #mode-vcarve.cam-desktop-compact .v-preview-dimensions{
+  color:#526a80
+}
+body[data-theme="aula"] #mode-vcarve.cam-desktop-compact .threshold-field{
+  background:transparent!important
+}
+body[data-theme="aula"] #mode-vcarve.cam-desktop-compact .threshold-histogram{
+  background:#fff;border-color:#cbd7e2
+}
+body[data-theme="aula"] #mode-nc .aether-command-group{
+  background:#f5f8fb;border-color:#d2dde7
+}
+body[data-theme="aula"] #mode-nc .aether-command-label{color:#60778d}
+body[data-theme="aula"] #mode-nc .aether-command-group .btn,
+body[data-theme="aula"] #mode-nc .editor-tools.nc-editor-actions button{
+  background:#edf2f7;border-color:#c7d4e0;color:#344b60
+}
+body[data-theme="aula"] #mode-nc .aether-command-group .btn.primary{
+  background:#0b9290;border-color:#0b9290;color:#fff
+}
