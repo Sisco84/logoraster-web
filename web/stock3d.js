@@ -69,7 +69,7 @@
         const q=k*3;pos[q]=xvals[i];pos[q+1]=heights[k];pos[q+2]=zvals[j];norm[q]=nxn;norm[q+1]=nyn;norm[q+2]=nzn;col[q]=r;col[q+1]=g;col[q+2]=b;vtx++;
       }
       for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
-        const a=j*nx+i,b=a+1,c=a+nx,d=c+1;idx[ix++]=a;idx[ix++]=c;idx[ix++]=b;idx[ix++]=b;idx[ix++]=c;idx[ix++]=d;
+        const a=j*nx+i,b=a+1,c=a+nx,d=c+1;idx[ix++]=a;idx[ix++]=b;idx[ix++]=c;idx[ix++]=b;idx[ix++]=d;idx[ix++]=c;
       }
       const top=makeMesh(pos,norm,col,idx);
       // Four stock walls and the underside make the raw blank visibly solid.
@@ -234,8 +234,8 @@
         for(let i=0;i<grid[j].length-1;i++){
           const a=grid[j][i],b=grid[j][i+1],cc=grid[j+1][i],d=grid[j+1][i+1];
           const depth=(a.depth+b.depth+cc.depth+d.depth)*.25;
-          addFace(a,cc,b,'top',depth);
-          addFace(b,cc,d,'top',depth);
+          addFace(a,b,cc,'top',depth);
+          addFace(b,d,cc,'top',depth);
         }
       }
       const bottomPoint=p=>({x:p.x,y:bottom,z:p.z,depth:0});
