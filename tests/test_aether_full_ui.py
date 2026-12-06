@@ -8,7 +8,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=cam-mobile-light-3"' in html
+    assert 'href="/assets/ui-aether.css?v=mobile-bottom-nav-only-1"' in html
     assert '<script src="/assets/ui-aether.js?v=cam-mobile-preview-4"></script>' in html
     assert '<script src="/assets/stock3d.js?v=fix-cam-3d-theme-1"></script>' in html
     assert '<script src="/assets/app.js?v=cam-mobile-light-3"></script>' in html
@@ -57,3 +57,13 @@ def test_all_static_html_ids_are_unique_and_listed_in_the_ui_contract():
     assert len(ids) == len(set(ids)), "HTML IDs must remain unique"
     for item in ids:
         assert f"- `{item}`" in contract, f"Missing ID contract entry: {item}"
+
+
+def test_mobile_uses_only_the_fixed_bottom_mode_navigation():
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+
+    assert ".sidebar{display:none!important}" in css
+    assert "grid-template-rows:58px minmax(0,1fr)!important" in css
+    assert ".main-area{grid-column:1!important;grid-row:2!important}" in css
+    assert ".aether-bottom-nav{position:fixed" in css
+    assert "@media(max-width:820px)" in css
