@@ -1195,14 +1195,92 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
             y = frame.ymax - (float(row) + 0.5) * sy
             world.append((x, y, depth))
         if len(world) >= 2:
-            output.append(world)
+            output.append(_simplify_centerline_world(world))
     if not output:
         raise ValueError(
             "Los trazos son demasiado finos para la punta y el tamaño de fresa seleccionados. "
             "Aumenta el tamaño del dibujo o utiliza una punta más pequeña."
         )
-    return output, (w, h), int(skeleton.sum())
+    return _order_centerline_paths(output), (w, h), int(skeleton.sum())
 
+
+
+
+def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
+    """Reduce G1 point count while bounding 3D deviation and segment length."""
+    points = np.asarray(path, dtype=float)
+    if len(points) <= 2:
+        return [tuple(map(float, p)) for p in points]
+
+    keep = {0, len(points) - 1}
+    stack = [(0, len(points) - 1)]
+    tolerance = max(0.0, float(tolerance_mm))
+    max_length = max(0.1, float(max_segment_mm))
+
+    while stack:
+        start, end = stack.pop()
+        segment = points[end] - points[start]
+        length = float(np.linalg.norm(segment))
+        interior = points[start + 1:end]
+        split_index = None
+        split_score = -1.0
+
+        if len(interior):
+            if length > 1e-12:
+                rel = interior - points[start]
+                projection = np.clip((rel @ segment) / (length * length), 0.0, 1.0)
+                closest = points[start] + projection[:, None] * segment
+                errors = np.linalg.norm(interior - closest, axis=1)
+            else:
+                errors = np.linalg.norm(interior - points[start], axis=1)
+            local_index = int(np.argmax(errors))
+            max_error = float(errors[local_index])
+            if max_error > tolerance:
+                split_index = start + 1 + local_index
+                split_score = max_error / max(tolerance, 1e-9)
+
+        if length > max_length and (split_index is None or length / max_length > split_score):
+            split_index = (start + end) // 2
+
+        if split_index is not None and start < split_index < end:
+            keep.add(split_index)
+            stack.append((start, split_index))
+            stack.append((split_index, end))
+
+    return [tuple(map(float, points[i])) for i in sorted(keep)]
+
+
+def _order_centerline_paths(paths):
+    """Ordena trazos abiertos por proximidad al extremo anterior y los invierte si conviene.
+
+    No conecta geometrías distintas ni elimina levantamientos: solo reduce
+    los desplazamientos rápidos entre trazos desconectados.
+    """
+    remaining = [
+        [tuple(map(float, point)) for point in path]
+        for path in paths if len(path) >= 2
+    ]
+    if len(remaining) < 2:
+        return remaining
+
+    ordered = [remaining.pop(0)]
+    while remaining:
+        current = np.asarray(ordered[-1][-1][:2], dtype=float)
+        best = None
+        for index, path in enumerate(remaining):
+            start = np.asarray(path[0][:2], dtype=float)
+            end = np.asarray(path[-1][:2], dtype=float)
+            start_distance = float(np.linalg.norm(start - current))
+            end_distance = float(np.linalg.norm(end - current))
+            candidate = (min(start_distance, end_distance), index, end_distance < start_distance)
+            if best is None or candidate[0] < best[0]:
+                best = candidate
+        _, index, reverse = best
+        selected = remaining.pop(index)
+        if reverse:
+            selected.reverse()
+        ordered.append(selected)
+    return ordered
 
 def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel):
     """Mecaniza polilíneas del eje central con profundidad limitada por el ancho real."""
