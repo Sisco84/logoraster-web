@@ -143,7 +143,7 @@ def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
 
     assert 'href="/assets/style.css?v=fix-cam-3d-theme-1"' in html
     assert '<script src="/assets/app.js?v=nc-studio-diagnostic-3"></script>' in html
-    assert '<script src="/assets/stock3d.js?v=nc-studio-webgl-fix-3"></script>' in html
+    assert '<script src="/assets/stock3d.js?v=stock3d-coneh-scope-4"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-studio-fixes-3"></script>' in html
     assert 'href="/assets/ui-aether.css?v=nc-studio-fixes-3"' in html
 
@@ -230,7 +230,7 @@ def test_repaired_frontend_assets_have_fresh_cache_versions():
 
     assert 'href="/assets/style.css?v=fix-cam-3d-theme-1"' in html
     assert 'href="/assets/ui-aether.css?v=nc-studio-fixes-3"' in html
-    assert '<script src="/assets/stock3d.js?v=nc-studio-webgl-fix-3"></script>' in html
+    assert '<script src="/assets/stock3d.js?v=stock3d-coneh-scope-4"></script>' in html
     assert '<script src="/assets/app.js?v=nc-studio-diagnostic-3"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-studio-fixes-3"></script>' in html
 
@@ -302,3 +302,30 @@ def test_cam_mobile_light_fix_busts_frontend_cache():
     assert '<script src="/assets/app.js?v=nc-studio-diagnostic-3"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-studio-fixes-3"></script>' in html
 
+
+
+def test_stock3d_webgl_mesh_descriptor_initializes_cutter_fields_for_every_tool_family():
+    stock = Path("web/stock3d.js").read_text(encoding="utf-8")
+    build = stock[stock.index("function buildStock(data)"):stock.index("function matPerspective")]
+
+    # The returned mesh descriptor is used for V-bit, flat and ball tools.
+    # These fields must be initialized outside the V-bit-only branch.
+    declaration = build.index("let cutterHeight=cutLength,maxRadius=radius,coneH=0,radiusTop=radius")
+    flat_branch = build.index("if(kind==='flat'||kind==='endmill'||kind==='plana')")
+    vbit_branch = build.index("}else{", flat_branch)
+    cone_assignment = build.index("coneH=coneMm/maxDim*verticalScale")
+    descriptor = build.index("return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop")
+
+    assert declaration < flat_branch < vbit_branch < cone_assignment < descriptor
+    assert "const coneH=coneMm/maxDim*verticalScale" not in build
+    assert "const radiusTop=diameter*.5/maxDim" not in build
+
+
+def test_stock3d_mesh_descriptor_uses_safe_defaults_for_non_vbit_tools():
+    stock = Path("web/stock3d.js").read_text(encoding="utf-8")
+    build = stock[stock.index("function buildStock(data)"):stock.index("function matPerspective")]
+
+    assert "coneH=0,radiusTop=radius" in build
+    assert "radiusTop=diameter*.5/maxDim;" in build
+    assert "coneH=coneMm/maxDim*verticalScale;" in build
+    assert "return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop" in build
