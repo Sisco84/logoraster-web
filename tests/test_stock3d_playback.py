@@ -21,3 +21,28 @@ def test_stock_preview_uses_true_millimetre_z_scale():
     assert "verticalScale=1.0" in renderer
     assert "const verticalScale=1.0" in renderer
     assert "verticalScale=4.5" not in renderer
+
+
+def test_stock_thickness_uses_max_depth_plus_four_mm():
+    backend = Path("app.py").read_text(encoding="utf-8")
+    engine = Path("engine/gcode_simulator.py").read_text(encoding="utf-8")
+    assert '"stock_thickness": float(depth_mm) + 4.0' in backend
+    assert '"stock_thickness": float(max_depth) + 4.0' in backend
+    assert "thickness = depth + 4.0" in backend
+    assert "blank_thickness = max_cut_depth + 4.0" in engine
+    assert "max(18.0, max_cut_depth + 4.0)" not in engine
+
+
+def test_final_stock_is_shown_after_calculation_and_playback_rewinds_to_raw_stock():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    assert "lastPlaybackFrame=-1;return true;" in renderer
+    assert "updatePlayback(0);return true;" not in renderer
+    assert "renderPlaybackFrame(); // Rewind the completed stock" in app
+    assert "frame_count=120" in Path("app.py").read_text(encoding="utf-8")
+
+
+def test_stock_calculation_waiting_message_is_painted_before_request():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    assert "Calculando el bloque y simulando la retirada de material" in app
+    assert "requestAnimationFrame(()=>requestAnimationFrame(resolve))" in app
