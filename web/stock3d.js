@@ -54,13 +54,13 @@
       const pos=new Float32Array(nx*ny*3),norm=new Float32Array(nx*ny*3),col=new Float32Array(nx*ny*3),idx=new Uint32Array((ny-1)*(nx-1)*6);let vtx=0,ix=0;
       const heights=new Float32Array(hmap.length), xvals=new Float32Array(nx), zvals=new Float32Array(ny);
       for(let i=0;i<nx;i++)xvals[i]=(frame.x_min+i*frame.step-cx)/maxDim;
-      for(let j=0;j<ny;j++)zvals[j]=(frame.y_min+j*frame.step-cy)/maxDim;
+      for(let j=0;j<ny;j++)zvals[j]=(frame.y_min+frame.height-j*frame.step-cy)/maxDim;
       for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)heights[j*nx+i]=hmap[j*nx+i]/maxDim*verticalScale;
       for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
         const k=j*nx+i, left=heights[j*nx+Math.max(0,i-1)],right=heights[j*nx+Math.min(nx-1,i+1)];
         const down=heights[Math.max(0,j-1)*nx+i],up=heights[Math.min(ny-1,j+1)*nx+i];
         const dx=(right-left)/(Math.max(1,Math.min(nx-1,i+1)-Math.max(0,i-1))*frame.step/maxDim);
-        const dz=(up-down)/(Math.max(1,Math.min(ny-1,j+1)-Math.max(0,j-1))*frame.step/maxDim);
+        const dz=-(up-down)/(Math.max(1,Math.min(ny-1,j+1)-Math.max(0,j-1))*frame.step/maxDim);
         let nxn=-dx,nyn=1,nzn=-dz,nn=Math.hypot(nxn,nyn,nzn)||1;nxn/=nn;nyn/=nn;nzn/=nn;
         const depth=Math.max(0,-hmap[k]),ratio=clamp(depth/Math.max(0.05,-stats.minimum_z),0,1);
         let r,g,b;
@@ -214,7 +214,7 @@
           row.push({
             x:(frame.x_min+sourceX*frame.step-cx)/maxDim,
             y:rawHeight/maxDim*verticalScale,
-            z:(frame.y_min+sourceY*frame.step-cy)/maxDim,
+            z:(frame.y_min+frame.height-sourceY*frame.step-cy)/maxDim,
             depth:Math.max(0,-rawHeight)
           });
         }
@@ -419,7 +419,7 @@
       gl.bindVertexArray(null);
     }
     function requestDraw(){if(!raf)raf=requestAnimationFrame(render);}
-    function updateTool(position){if(!meshes||!position)return;const f=meshes.frame,d=meshes.maxDim,depth=Math.max(0,(meshes.depthSign||-1)*Number(position[2]||0));toolOffset=[(Number(position[0])-meshes.cx)/d,-depth/d*meshes.verticalScale,(Number(position[1])-meshes.cy)/d];requestDraw();}
+    function updateTool(position){if(!meshes||!position)return;const f=meshes.frame,d=meshes.maxDim,depth=Math.max(0,(meshes.depthSign||-1)*Number(position[2]||0));toolOffset=[(Number(position[0])-meshes.cx)/d,-depth/d*meshes.verticalScale,-(Number(position[1])-meshes.cy)/d];requestDraw();}
     let playbackSurfaceFrames=null,playbackSurfaceTimes=null,lastPlaybackFrame=-1;
     function halfToFloat(h){const sign=(h&0x8000)?-1:1,exp=(h>>10)&31,mant=h&1023;if(exp===0)return sign*Math.pow(2,-14)*(mant/1024);if(exp===31)return mant?NaN:sign*Infinity;return sign*Math.pow(2,exp-15)*(1+mant/1024);}
     async function loadPlaybackFrames(data){
@@ -440,7 +440,7 @@
       const t0=Number(playbackSurfaceTimes[lower])||0,t1=Number(playbackSurfaceTimes[upper])||t0;
       const blend=upper===lower||t1<=t0?0:clamp((t-t0)/(t1-t0),0,1);
       const frameKey=lower+blend;
-      if(Math.abs(frameKey-lastPlaybackFrame)<.015)return true;
+      if(Math.abs(frameKey-lastPlaybackFrame)<.001)return true;
       const [ny,nx]=meshes.surfaceShape,frameSize=nx*ny,offset0=lower*frameSize,offset1=upper*frameSize,values=new Float32Array(frameSize);
       for(let k=0;k<values.length;k++){const a=halfToFloat(playbackSurfaceFrames[offset0+k]),b=halfToFloat(playbackSurfaceFrames[offset1+k]);values[k]=a+(b-a)*blend;}
       const {surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights,maxDim,verticalScale,frame,stats}=meshes;
