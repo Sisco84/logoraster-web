@@ -10,7 +10,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
 
     assert 'href="/assets/ui-aether.css?v=nc-studio-fixes-3"' in html
     assert '<script src="/assets/ui-aether.js?v=nc-studio-fixes-3"></script>' in html
-    assert '<script src="/assets/stock3d.js?v=nc-studio-webgl-fix-3"></script>' in html
+    assert '<script src="/assets/stock3d.js?v=stock3d-coneh-scope-4"></script>' in html
     assert '<script src="/assets/app.js?v=nc-studio-diagnostic-3"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
@@ -195,3 +195,8 @@ def test_webgl2_context_retries_without_forced_high_performance_attribute():
     assert "powerPreference:'high-performance'" not in stock
     assert "function diagnostics()" in stock
     assert "No se pudo iniciar la vista 3D interactiva:" in app
+
+
+def test_stock3d_uses_fresh_cache_key_after_cone_geometry_scope_fix():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    assert '<script src="/assets/stock3d.js?v=stock3d-coneh-scope-4"></script>' in html
