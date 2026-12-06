@@ -109,3 +109,28 @@ def test_centerline_paths_continue_straight_through_crossings():
     assert all(path[0] in ((10, 8), (10, 12), (8, 10), (12, 10)) for path in joined)
     assert all(path[-1] in ((10, 8), (10, 12), (8, 10), (12, 10)) for path in joined)
     assert all((10, 10) in path for path in joined)
+
+
+
+def test_centerline_world_simplification_bounds_deviation_and_segment_length():
+    path = []
+    for x in np.linspace(0.0, 20.0, 401):
+        path.append((float(x), float(2.0 * np.sin(x / 4.0)), float(0.4 + 0.05 * np.sin(x / 3.0))))
+    simplified = E._simplify_centerline_world(path, tolerance_mm=0.01, max_segment_mm=1.0)
+    assert len(simplified) < len(path) / 3
+    assert np.allclose(simplified[0], path[0])
+    assert np.allclose(simplified[-1], path[-1])
+    assert max(np.linalg.norm(np.diff(np.asarray(simplified), axis=0), axis=1)) <= 1.000001
+
+
+def test_centerline_path_ordering_reverses_nearest_endpoint_without_joining():
+    paths = [
+        [(0.0, 0.0, 0.2), (1.0, 0.0, 0.2)],
+        [(20.0, 0.0, 0.2), (21.0, 0.0, 0.2)],
+        [(2.0, 0.0, 0.2), (3.0, 0.0, 0.2)],
+    ]
+    ordered = E._order_centerline_paths(paths)
+    assert ordered[0] == paths[0]
+    assert ordered[1] == paths[2]
+    assert ordered[2] == list(reversed(paths[1]))
+    assert len(ordered) == len(paths)
