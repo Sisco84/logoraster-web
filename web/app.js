@@ -1301,6 +1301,7 @@
     const atEnd=state.currentMove>=lastIndex&&(!state.hasPlaybackTime||state.moveElapsed>=PlaybackCore.moveDuration(lastMove)-1e-6);
     if(atEnd)setMove(0);
     state.playing=true;state.hasPlaybackTime=true;state.lastTick=0;
+    renderPlaybackFrame(); // Rewind the completed stock to the untouched blank at the start of playback.
     const current=state.moves[state.currentMove];if(current&&$('ncFollow').checked)followLineIfNeeded(current.line);
     syncPlaybackButton();state.timer=requestAnimationFrame(tick);
   };
