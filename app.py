@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import secrets
+import zlib
 from threading import BoundedSemaphore
 import numpy as np
 from PIL import Image, ImageOps
@@ -531,7 +532,7 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
             result = GS.simulate_stock_removal(
                 parsed.moves, tool_type=tool_type, diameter=diameter, angle=angle,
                 tip_diameter=tip, tool_cut_length=cut_length,
-                grid_step=float(payload.grid_step), max_cells=150_000, frame_count=2,
+                grid_step=float(payload.grid_step), max_cells=150_000, frame_count=36,
                 stock_size=stock_size, stock_center=stock_center, stock_thickness=thickness,
             )
         last_cut_move = next((m for m in reversed(parsed.moves) if m.cutting), None)
@@ -556,11 +557,20 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
         # The static PNG remains as a compatibility fallback when WebGL is unavailable.
         height_bytes = np.ascontiguousarray(result.surface, dtype="<f4").tobytes(order="C")
         height_b64 = base64.b64encode(height_bytes).decode("ascii")
+        # Physical checkpoints from the same cutter kernel, compressed for browser playback.
+        playback_array = np.stack(result.frames).astype("<f2", copy=False)
+        playback_bytes = zlib.compress(playback_array.tobytes(order="C"), level=3)
+        playback_b64 = base64.b64encode(playback_bytes).decode("ascii")
+        playback_times = GS.frame_elapsed_seconds(parsed.moves, result.frame_move_indices)
         last_tool_position = list(last_cut_move.end) if last_cut_move is not None else None
         return {
             "ok": True, "image_png": _image_b64(image) if image is not None else None,
             "heightfield": height_b64,
             "heightfield_encoding": "float32-le",
+            "playback_frames": playback_b64,
+            "playback_encoding": "zlib-float16-le",
+            "playback_frame_count": int(len(result.frames)),
+            "playback_times": playback_times,
             "heightfield_shape": list(result.grid_shape),
             "heightfield_frame": {"x_min": result.x_min, "y_min": result.y_min,
                                    "step": result.step, "width": result.width,
