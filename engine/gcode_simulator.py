@@ -1150,7 +1150,6 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
         depth_sign,0.0,blank_thickness,frame_elapsed_times)
     cut_index = 0
     target_index = 0
-    cut_elapsed = 0.0
     path_sample_elapsed = 0.0
     first_cut_seen = False
     for move_index, move in enumerate(moves):
@@ -1167,7 +1166,6 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
         first_cut_seen = True
         samples = _move_sample_count(move,step)
         last_applied = -1
-        cut_end = cut_elapsed + move_duration
         move_sample_end = path_sample_elapsed + samples
         while (target_index < len(target_sample_positions) and
                target_sample_positions[target_index] <= move_sample_end + 1e-10):
@@ -1188,7 +1186,6 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
         if last_applied < samples:
             _apply_move_sample_range(surface,playback_result,move,playback_offsets,last_applied+1,samples)
         path_sample_elapsed = move_sample_end
-        cut_elapsed = cut_end
         cut_index += 1
         if progress and (cut_index == len(cut_moves) or cut_index % max(1, len(cut_moves)//100) == 0):
             progress(cut_index / len(cut_moves))
