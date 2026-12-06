@@ -7,7 +7,8 @@ def test_live_stock_snapshots_are_connected_to_webgl_playback():
     app = Path("web/app.js").read_text(encoding="utf-8")
 
     assert "frame_count=240" in backend
-    assert "GS.frame_elapsed_seconds(parsed.moves, result.frame_move_indices)" in backend
+    assert "GS.frame_elapsed_seconds(" in backend
+    assert "frame_elapsed_times=result.frame_elapsed_times" in backend
     assert "zlib.compress(playback_array.tobytes(order=\"C\"), level=3)" in backend
     assert "new DecompressionStream('deflate')" in renderer
     assert "gl.bufferSubData(gl.ARRAY_BUFFER,0,pos)" in renderer
