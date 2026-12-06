@@ -1003,6 +1003,74 @@ def _trace_centerline_paths(skeleton):
 
 
 
+
+
+def _smooth_centerline_path(path, mask, clearance, smoothing_px=0.65):
+    """Ajusta una spline cúbica suave sin permitir que salga del trazo original.
+
+    Si el suavizado propuesto abandona la máscara, reduce automáticamente la
+    tolerancia y termina usando la polilínea original como alternativa segura.
+    Devuelve coordenadas (fila, columna, semiancho físico en mm).
+    """
+    from scipy import ndimage
+    from scipy.interpolate import splprep, splev
+
+    if len(path) < 4:
+        coords = np.asarray(path, dtype=float)
+        radii = ndimage.map_coordinates(
+            clearance, [coords[:, 0], coords[:, 1]], order=1, mode="nearest"
+        )
+        return [(float(p[0]), float(p[1]), float(r)) for p, r in zip(coords, radii)]
+
+    source = np.asarray(path, dtype=float)
+    delta = np.diff(source, axis=0)
+    segment_lengths = np.hypot(delta[:, 0], delta[:, 1])
+    keep = np.concatenate(([True], segment_lengths > 1e-5))
+    source = source[keep]
+    if len(source) < 4:
+        return [(float(r), float(c), float(clearance[int(round(r)), int(round(c))])) for r, c in source]
+
+    distances = np.concatenate(([0.0], np.cumsum(np.hypot(
+        np.diff(source[:, 0]), np.diff(source[:, 1])
+    ))))
+    total = float(distances[-1])
+    if total < 3.0:
+        candidates = [source]
+    else:
+        count = max(len(source), int(math.ceil(total / 0.8)) + 1)
+        u = np.linspace(0.0, 1.0, count)
+        candidates = []
+        for sigma in (float(smoothing_px), 0.40, 0.20, 0.0):
+            if sigma <= 0:
+                candidate = np.column_stack((
+                    np.interp(u, distances / total, source[:, 0]),
+                    np.interp(u, distances / total, source[:, 1]),
+                ))
+            else:
+                try:
+                    spline, _ = splprep(
+                        [source[:, 0], source[:, 1]],
+                        u=distances / total, s=len(source) * sigma * sigma,
+                        k=3, per=False,
+                    )
+                    row, col = splev(u, spline)
+                    candidate = np.column_stack((row, col))
+                except (TypeError, ValueError):
+                    continue
+            rr = np.clip(np.rint(candidate[:, 0]).astype(int), 0, mask.shape[0]-1)
+            cc = np.clip(np.rint(candidate[:, 1]).astype(int), 0, mask.shape[1]-1)
+            if np.all(mask[rr, cc]):
+                candidates.append(candidate)
+                break
+        if not candidates:
+            candidates = [source]
+
+    coords = candidates[0]
+    radii = ndimage.map_coordinates(
+        clearance, [coords[:, 0], coords[:, 1]], order=1, mode="nearest"
+    )
+    return [(float(p[0]), float(p[1]), float(r)) for p, r in zip(coords, radii)]
+
 def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
                                  tool_angle, tool_tip_diameter, max_depth):
     """Extrae el eje central a resolución nativa y lo convierte a coordenadas CAM.
@@ -1033,8 +1101,11 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
     output = []
     for path in paths:
         world = []
-        for row, col in path:
-            radius = float(clearance[row, col])
+        # La spline elimina el aspecto dentado del esqueleto por píxeles.
+        # Cada punto suavizado se valida contra la máscara; nunca se mecaniza
+        # una curva que salga del trazo fuente.
+        smooth_path = _smooth_centerline_path(path, mask, clearance)
+        for row, col, radius in smooth_path:
             depth = min(float(max_depth), max(0.0, (radius - tip_radius) / max(tan_half, 1e-9)))
             if depth < 0.03:
                 continue
