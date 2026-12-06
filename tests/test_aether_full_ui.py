@@ -121,7 +121,7 @@ def test_desktop_toolbar_compaction_does_not_change_mobile_breakpoint_layout():
     assert "window.addEventListener('resize', syncDesktopNcToolbar)" in ui
     assert "@media(min-width:981px)" in css
     assert "@media(max-width:820px)" in css
-    assert "body.aether-desktop-workspace" in ui
+    assert "document.body.classList.add('aether-desktop-workspace')" in ui
 
 
 def test_compact_toolbar_frontend_assets_are_cache_busted():
