@@ -1356,7 +1356,8 @@
     setLoadPhase('Calculando el bloque y simulando la retirada de material…');
     btn.disabled=true;btn.textContent='Calculando…';
     if(applyBtn){applyBtn.disabled=true;applyBtn.textContent='Calculando…';}
-    // Give the browser two paint opportunities so the waiting state is visible before the synchronous server-side CAM calculation begins.\n    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));\n    const readOptional=(id)=>$(id).value.trim()===''?null:Number($(id).value);
+    // Give the browser two paint opportunities so the waiting state is visible before the synchronous server-side CAM calculation begins.
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));\n    const readOptional=(id)=>$(id).value.trim()===''?null:Number($(id).value);
     const selectedTool=$('ncToolType').value,toolType=selectedTool==='auto'?null:selectedTool;
     const requestBody={
       text:$('ncCode').value,
