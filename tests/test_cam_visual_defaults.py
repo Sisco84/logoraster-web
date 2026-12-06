@@ -301,3 +301,4 @@ def test_cam_mobile_light_fix_busts_frontend_cache():
     assert 'href="/assets/ui-aether.css?v=desktop-compact-bars-2"' in html
     assert '<script src="/assets/app.js?v=cam-mobile-light-3"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=desktop-compact-bars-2"></script>' in html
+
