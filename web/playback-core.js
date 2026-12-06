@@ -16,8 +16,8 @@
     }
     const rapidFeed = finiteNumber(options.rapidFeed, 5000);
     const defaultFeed = finiteNumber(options.defaultFeed, 3000);
-    const minLength = finiteNumber(options.minLength, 0.03);
-    const minDuration = finiteNumber(options.minDuration, 0.018);
+    const minLength = Math.max(0, finiteNumber(options.minLength, 0));
+    const minDuration = Math.max(0, finiteNumber(options.minDuration, 0));
     const start = Array.isArray(move && move.start) ? move.start : [0, 0, 0];
     const end = Array.isArray(move && move.end) ? move.end : start;
     const distance = Math.hypot(
@@ -26,6 +26,7 @@
       finiteNumber(end[2], 0) - finiteNumber(start[2], 0)
     );
     const length = Math.max(minLength, Number.isFinite(distance) ? distance : minLength);
+    if (length <= 1e-9) return 0;
     const declaredFeed = finiteNumber(move && move.feed, defaultFeed);
     const feed = Number(move && move.code) === 0
       ? rapidFeed
