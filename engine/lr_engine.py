@@ -115,6 +115,32 @@ class Emitter:
         self.lines.append("G0" + self._axes(x, y, z))
         self.pos = list(target)
 
+
+    def arc(self, clockwise, x, y, z, i, j, f):
+        """Emite G2/G3 XY con centro relativo I/J y actualiza la estimación."""
+        target = (float(x), float(y), float(z))
+        radius = math.hypot(float(i), float(j))
+        start_angle = math.atan2(-float(j), -float(i))
+        end_angle = math.atan2(target[1] - self.pos[1] - float(j),
+                               target[0] - self.pos[0] - float(i))
+        if clockwise:
+            sweep = (start_angle - end_angle) % (2.0 * math.pi)
+            code = "G2"
+        else:
+            sweep = (end_angle - start_angle) % (2.0 * math.pi)
+            code = "G3"
+        distance = math.hypot(radius * sweep, target[2] - self.pos[2])
+        self.minutes += distance / float(f)
+        self.cut_distance += distance
+        self.cut_moves += 1
+        line = code + self._axes(x, y, z)
+        line += f" I{float(i):.3f} J{float(j):.3f}"
+        if f != self.feed:
+            line += f" F{f:g}"
+            self.feed = f
+        self.lines.append(line)
+        self.pos = list(target)
+
     def g1(self, f, x=None, y=None, z=None):
         target = self._target(x, y, z)
         distance = math.dist(self.pos, target)
@@ -1195,14 +1221,139 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
             y = frame.ymax - (float(row) + 0.5) * sy
             world.append((x, y, depth))
         if len(world) >= 2:
-            output.append(world)
+            output.append(_simplify_centerline_world(world))
     if not output:
         raise ValueError(
             "Los trazos son demasiado finos para la punta y el tamaño de fresa seleccionados. "
             "Aumenta el tamaño del dibujo o utiliza una punta más pequeña."
         )
-    return output, (w, h), int(skeleton.sum())
+    return _order_centerline_paths(output), (w, h), int(skeleton.sum())
 
+
+
+
+def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
+    """Reduce G1 point count while bounding 3D deviation and segment length."""
+    points = np.asarray(path, dtype=float)
+    if len(points) <= 2:
+        return [tuple(map(float, p)) for p in points]
+
+    keep = {0, len(points) - 1}
+    stack = [(0, len(points) - 1)]
+    tolerance = max(0.0, float(tolerance_mm))
+    max_length = max(0.1, float(max_segment_mm))
+
+    while stack:
+        start, end = stack.pop()
+        segment = points[end] - points[start]
+        length = float(np.linalg.norm(segment))
+        interior = points[start + 1:end]
+        split_index = None
+        split_score = -1.0
+
+        if len(interior):
+            if length > 1e-12:
+                rel = interior - points[start]
+                projection = np.clip((rel @ segment) / (length * length), 0.0, 1.0)
+                closest = points[start] + projection[:, None] * segment
+                errors = np.linalg.norm(interior - closest, axis=1)
+            else:
+                errors = np.linalg.norm(interior - points[start], axis=1)
+            local_index = int(np.argmax(errors))
+            max_error = float(errors[local_index])
+            if max_error > tolerance:
+                split_index = start + 1 + local_index
+                split_score = max_error / max(tolerance, 1e-9)
+
+        if length > max_length and (split_index is None or length / max_length > split_score):
+            split_index = (start + end) // 2
+
+        if split_index is not None and start < split_index < end:
+            keep.add(split_index)
+            stack.append((start, split_index))
+            stack.append((split_index, end))
+
+    return [tuple(map(float, points[i])) for i in sorted(keep)]
+
+
+def _order_centerline_paths(paths):
+    """Ordena trazos abiertos por proximidad al extremo anterior y los invierte si conviene.
+
+    No conecta geometrías distintas ni elimina levantamientos: solo reduce
+    los desplazamientos rápidos entre trazos desconectados.
+    """
+    remaining = [
+        [tuple(map(float, point)) for point in path]
+        for path in paths if len(path) >= 2
+    ]
+    if len(remaining) < 2:
+        return remaining
+
+    ordered = [remaining.pop(0)]
+    while remaining:
+        current = np.asarray(ordered[-1][-1][:2], dtype=float)
+        best = None
+        for index, path in enumerate(remaining):
+            start = np.asarray(path[0][:2], dtype=float)
+            end = np.asarray(path[-1][:2], dtype=float)
+            start_distance = float(np.linalg.norm(start - current))
+            end_distance = float(np.linalg.norm(end - current))
+            candidate = (min(start_distance, end_distance), index, end_distance < start_distance)
+            if best is None or candidate[0] < best[0]:
+                best = candidate
+        _, index, reverse = best
+        selected = remaining.pop(index)
+        if reverse:
+            selected.reverse()
+        ordered.append(selected)
+    return ordered
+
+
+
+def _fit_centerline_arc(path, start_index, max_points=12, tolerance_mm=0.04, z_tolerance_mm=0.01):
+    """Busca el arco circular más largo válido desde start_index.
+
+    Devuelve (end_index, clockwise, center_x, center_y), o None. Solo admite
+    XY con Z prácticamente constante, barrido <= 180 grados y error radial
+    acotado; los demás tramos permanecen como G1.
+    """
+    points = np.asarray(path, dtype=float)
+    remaining = len(points) - start_index
+    if remaining < 5:
+        return None
+
+    for count in range(min(int(max_points), remaining), 4, -1):
+        segment = points[start_index:start_index + count]
+        if float(np.ptp(segment[:, 2])) > z_tolerance_mm:
+            continue
+        a, b, c = segment[0, :2], segment[count // 2, :2], segment[-1, :2]
+        matrix = 2.0 * np.vstack((b - a, c - a))
+        rhs = np.array([b @ b - a @ a, c @ c - a @ a], dtype=float)
+        try:
+            center = np.linalg.solve(matrix, rhs)
+        except np.linalg.LinAlgError:
+            continue
+        radius = float(np.linalg.norm(a - center))
+        if not math.isfinite(radius) or radius < 0.15:
+            continue
+        radii = np.linalg.norm(segment[:, :2] - center, axis=1)
+        if float(np.max(np.abs(radii - radius))) > tolerance_mm:
+            continue
+        angles = np.unwrap(np.arctan2(segment[:, 1] - center[1],
+                                      segment[:, 0] - center[0]))
+        deltas = np.diff(angles)
+        if np.any(np.abs(deltas) < 1e-5):
+            continue
+        clockwise = float(np.sum(deltas)) < 0.0
+        if clockwise and np.any(deltas >= 0.0):
+            continue
+        if not clockwise and np.any(deltas <= 0.0):
+            continue
+        sweep = abs(float(np.sum(deltas)))
+        if sweep < math.radians(8.0) or sweep > math.pi + 1e-5:
+            continue
+        return start_index + count - 1, clockwise, float(center[0]), float(center[1])
+    return None
 
 def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel):
     """Mecaniza polilíneas del eje central con profundidad limitada por el ancho real."""
@@ -1223,12 +1374,27 @@ def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel):
         g.g1(feed_plunge, z=-depth)
         previous_depth = depth
         chains += 1
-        for x, y, depth in path[1:]:
+        index = 1
+        while index < len(path):
+            arc = _fit_centerline_arc(path, index - 1)
+            if arc is not None:
+                end_index, clockwise, center_x, center_y = arc
+                end_x, end_y, end_depth = path[end_index]
+                # Mantiene la profundidad media del tramo; la variación permitida
+                # es inferior a 0.01 mm y no cambia materialmente el relieve.
+                arc_depth = float(np.mean([point[2] for point in path[index - 1:end_index + 1]]))
+                g.arc(clockwise, end_x, end_y, -arc_depth,
+                      center_x - g.pos[0], center_y - g.pos[1], feed_cut)
+                previous_depth = arc_depth
+                index = end_index + 1
+                continue
+            x, y, depth = path[index]
             transition = min(previous_depth, depth)
             g.g1(feed_cut, x=x, y=y, z=-transition)
             if depth > transition + 1e-9:
                 g.g1(feed_plunge, z=-depth)
             previous_depth = depth
+            index += 1
     return chains
 
 def _emit_centerline(g, paths, frame, depths, feed_cut, feed_plunge, z_travel):

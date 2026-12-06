@@ -71,7 +71,7 @@ def test_native_centerline_preserves_source_resolution_with_coarse_cam_step(tmp_
     assert "Eje central nativo: 250x5" not in text  # recorte de margen conservado, no rejilla CAM
     assert "Eje central nativo:" in text
     assert "puntos:" in text
-    assert text.count("G1 X") > 100
+    assert text.count("G1 X") > 60  # la simplificación y los arcos reducen movimientos redundantes
     assert "CONTORNEADO POR LINEA CENTRAL" in text
 
 
@@ -109,3 +109,57 @@ def test_centerline_paths_continue_straight_through_crossings():
     assert all(path[0] in ((10, 8), (10, 12), (8, 10), (12, 10)) for path in joined)
     assert all(path[-1] in ((10, 8), (10, 12), (8, 10), (12, 10)) for path in joined)
     assert all((10, 10) in path for path in joined)
+
+
+
+def test_centerline_world_simplification_bounds_deviation_and_segment_length():
+    path = []
+    for x in np.linspace(0.0, 20.0, 401):
+        path.append((float(x), float(2.0 * np.sin(x / 4.0)), float(0.4 + 0.05 * np.sin(x / 3.0))))
+    simplified = E._simplify_centerline_world(path, tolerance_mm=0.01, max_segment_mm=1.0)
+    assert len(simplified) < len(path) / 3
+    assert np.allclose(simplified[0], path[0])
+    assert np.allclose(simplified[-1], path[-1])
+    assert max(np.linalg.norm(np.diff(np.asarray(simplified), axis=0), axis=1)) <= 1.000001
+
+
+def test_centerline_path_ordering_reverses_nearest_endpoint_without_joining():
+    paths = [
+        [(0.0, 0.0, 0.2), (1.0, 0.0, 0.2)],
+        [(21.0, 0.0, 0.2), (20.0, 0.0, 0.2)],
+        [(2.0, 0.0, 0.2), (3.0, 0.0, 0.2)],
+    ]
+    ordered = E._order_centerline_paths(paths)
+    assert ordered[0] == paths[0]
+    assert ordered[1] == paths[2]
+    assert ordered[2] == list(reversed(paths[1]))
+    assert len(ordered) == len(paths)
+
+
+
+def test_centerline_arc_fit_recognizes_constant_depth_quarter_circle():
+    angles = np.linspace(0.0, np.pi / 2.0, 12)
+    path = [(10.0 + 5.0 * np.cos(a), 20.0 + 5.0 * np.sin(a), 0.6) for a in angles]
+    arc = E._fit_centerline_arc(path, 0)
+    assert arc is not None
+    end, clockwise, cx, cy = arc
+    assert end == len(path) - 1
+    assert clockwise is False
+    assert abs(cx - 10.0) < 1e-6
+    assert abs(cy - 20.0) < 1e-6
+
+
+def test_centerline_arc_fit_rejects_variable_depth_and_non_circular_path():
+    angles = np.linspace(0.0, np.pi / 2.0, 12)
+    variable_z = [(10.0 + 5.0 * np.cos(a), 20.0 + 5.0 * np.sin(a), 0.5 + 0.03 * np.sin(a)) for a in angles]
+    assert E._fit_centerline_arc(variable_z, 0) is None
+    non_circle = [(float(x), float(np.sin(x / 2.0) * 2.0), 0.5) for x in np.linspace(0.0, 8.0, 12)]
+    assert E._fit_centerline_arc(non_circle, 0) is None
+
+
+def test_gcode_emitter_outputs_grbl_g3_arc_and_updates_position():
+    emitter = E.Emitter(rapid=5000.0, start=(5.0, 0.0, -0.5))
+    emitter.arc(False, 0.0, 5.0, -0.5, -5.0, 0.0, 1200.0)
+    assert emitter.lines == ["G3 X0.000 Y5.000 Z-0.500 I-5.000 J0.000 F1200"]
+    assert np.allclose(emitter.pos, [0.0, 5.0, -0.5])
+    assert emitter.cut_distance > 7.8
