@@ -941,7 +941,18 @@ def restore_stock_playback_state(result: StockResult, frame_index: int,
     """Restore a saved stock checkpoint for timeline scrubbing or rewind."""
     index=max(0,min(len(result.frames)-1,int(frame_index)))
     move_index=int(result.frame_move_indices[index])
-    sample_index=_move_sample_count(result.moves[move_index],result.step) if move_index>=0 else -1
+    sample_index=-1
+    if move_index >= 0:
+        move=result.moves[move_index]
+        count=_move_sample_count(move,result.step)
+        if move.cutting:
+            timeline=move_timeline_seconds(result.moves)
+            duration=max(0.0,timeline[move_index+1]-timeline[move_index])
+            progress=(1.0 if duration<=1e-12 else
+                      min(1.0,max(0.0,(float(elapsed)-timeline[move_index])/duration)))
+            sample_index=min(count,max(-1,int(math.floor(progress*count+1e-9))))
+        else:
+            sample_index=count
     offsets=_tool_offsets(result.step,result.tool_type,result.tool_diameter,
                           result.tool_angle,result.tool_tip_diameter,result.tool_cut_length)
     surface=np.asarray(result.frames[index],dtype=np.float32).copy()
@@ -1170,7 +1181,10 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
             last_applied = boundary
             frames.append(surface.astype(np.float16))
             frame_move_indices.append(move_index)
-            frame_elapsed_times.append(move_start_time + fraction*move_duration)
+            # Timestamp the checkpoint at the exact discrete cutter sample
+            # represented by its surface, so restoring it cannot skip/redo a sample.
+            sample_fraction = boundary / float(samples)
+            frame_elapsed_times.append(move_start_time + sample_fraction*move_duration)
         if last_applied < samples:
             _apply_move_sample_range(surface,playback_result,move,playback_offsets,last_applied+1,samples)
         path_sample_elapsed = move_sample_end
