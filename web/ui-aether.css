@@ -1254,3 +1254,90 @@ body:not([data-theme="aula"]) .nav-item:hover,body:not([data-theme="aula"]) .nav
 .stock-load-status[hidden]{display:none!important}
 .stock-load-status:not([hidden]){position:absolute;inset:12px 12px auto;z-index:20;display:flex!important;justify-content:center;flex-wrap:wrap;box-shadow:0 12px 34px rgba(0,0,0,.24);backdrop-filter:blur(8px)}
 .stock-load-status:not([hidden]) small{flex:1 0 100%;margin:0;text-align:center}
+
+
+/* NC Studio · legibility refinements for the light (Aula) theme. */
+body[data-theme="aula"],
+body[data-theme="aula"] * {
+  scrollbar-color:#b8c9d8 #edf2f7;
+}
+body[data-theme="aula"] *::-webkit-scrollbar {
+  width:11px;
+  height:11px;
+  background:#edf2f7;
+}
+body[data-theme="aula"] *::-webkit-scrollbar-track {
+  background:#edf2f7;
+  border-radius:8px;
+}
+body[data-theme="aula"] *::-webkit-scrollbar-thumb {
+  background:#b8c9d8;
+  border:3px solid #edf2f7;
+  border-radius:8px;
+}
+body[data-theme="aula"] *::-webkit-scrollbar-thumb:hover {
+  background:#879fb4;
+}
+#mode-nc #ncUndo,
+#mode-nc #ncRedo,
+#mode-nc #ncFind {
+  display:inline-flex!important;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-width:36px;
+  font-weight:700;
+}
+#mode-nc #ncUndo svg,
+#mode-nc #ncRedo svg,
+#mode-nc #ncFind svg {
+  display:block!important;
+  width:16px;
+  height:16px;
+  flex:0 0 16px;
+  stroke:currentColor;
+  fill:none;
+  stroke-width:1.9;
+  stroke-linecap:round;
+  stroke-linejoin:round;
+}
+body[data-theme="aula"] #mode-nc #ncUndo,
+body[data-theme="aula"] #mode-nc #ncRedo,
+body[data-theme="aula"] #mode-nc #ncFind {
+  background:#edf3f8!important;
+  border:1px solid #bdcddb!important;
+  color:#25445d!important;
+}
+body[data-theme="aula"] #mode-nc #ncUndo:hover,
+body[data-theme="aula"] #mode-nc #ncRedo:hover,
+body[data-theme="aula"] #mode-nc #ncFind:hover {
+  background:#dfeaf3!important;
+  border-color:#8fa8bd!important;
+}
+/* Selected/active controls use a distinct teal surface and dark foreground. */
+body[data-theme="aula"] .aether-layout-choice.active,
+body[data-theme="aula"] .aether-focus-toggle.active,
+body[data-theme="aula"] .aether-cam-step.active,
+body[data-theme="aula"] .aether-view-preset.active,
+body[data-theme="aula"] .trajectory-view-btn.active,
+body[data-theme="aula"] .trajectory-zoom-btn.active,
+body[data-theme="aula"] .sim-tab.active,
+body[data-theme="aula"] .nc-tool-list button.active,
+body[data-theme="aula"] .nc-library-list button.active,
+body[data-theme="aula"] .inspector-tab.active,
+body[data-theme="aula"] .aether-bottom-item.active,
+body[data-theme="aula"] .nc-exercise-option[aria-pressed="true"],
+body[data-theme="aula"] .aether-command-group button[aria-pressed="true"],
+body[data-theme="aula"] .mode-view button[aria-pressed="true"] {
+  background:#d7efed!important;
+  border-color:#168b87!important;
+  color:#064e52!important;
+  box-shadow:inset 0 0 0 1px rgba(8,127,133,.12);
+}
+body[data-theme="aula"] input[type="checkbox"],
+body[data-theme="aula"] input[type="radio"] {
+  accent-color:#087f85!important;
+}
+body[data-theme="aula"] .aether-switch-input:checked {
+  accent-color:#087f85!important;
+}

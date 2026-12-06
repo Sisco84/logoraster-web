@@ -902,9 +902,9 @@
     document.querySelectorAll('.nav-item[data-mode="zdepth"] .nav-icon').forEach(el => el.innerHTML = icons.zdepth);
     document.querySelectorAll('.nav-item[data-mode="nc"] .nav-icon').forEach(el => el.innerHTML = icons.nc);
     document.querySelectorAll('.nav-aula .nav-icon').forEach(el => el.innerHTML = icons.aula);
-    setIcon($('ncUndo'),icons.undo,'Deshacer');
-    setIcon($('ncRedo'),icons.redo,'Rehacer');
-    setIcon($('ncFind'),icons.search,'Buscar en el programa');
+    setIcon($('ncUndo'),icons.undo+'<span>Deshacer</span>','Deshacer');
+    setIcon($('ncRedo'),icons.redo+'<span>Rehacer</span>','Rehacer');
+    setIcon($('ncFind'),icons.search+'<span>Buscar</span>','Buscar en el programa');
     if ($('playBtn') && !$('playBtn').dataset.playing) {
       $('playBtn').innerHTML = icons.play;
       $('playBtn').setAttribute('aria-label','Reproducir simulación');
