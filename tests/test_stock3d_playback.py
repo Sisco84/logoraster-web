@@ -143,3 +143,11 @@ def test_restoring_mid_move_checkpoint_replays_only_the_remaining_cut_samples():
     advance_stock_playback(result, state, move_timeline_seconds([move])[-1])
 
     assert np.allclose(state.surface, result.surface)
+
+
+def test_stock_playback_reuses_interpolation_buffer_between_animation_frames():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    assert "playbackInterpolatedValues=null" in renderer
+    assert "playbackInterpolatedValues=new Float32Array(frameSize)" in renderer
+    assert "values=playbackInterpolatedValues" in renderer
+    assert "values=new Float32Array(frameSize)" not in renderer
