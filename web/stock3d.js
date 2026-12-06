@@ -166,7 +166,7 @@
         for(let q=0;q<4;q++){gridN.push(0,1,0);gridC.push(.16,.27,.34);}
       }
       const grid=makeMesh(gridP,gridN,gridC,null,gl.LINES);
-      return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,toolPosition:data.tool_position,depthSign:frame.depth_sign||-1};
+      return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights};
     }
     function matPerspective(fovy,aspect,near,far){const f=1/Math.tan(fovy/2),out=new Float32Array(16);out[0]=f/aspect;out[5]=f;out[10]=(far+near)/(near-far);out[11]=-1;out[14]=(2*far*near)/(near-far);return out;}
     function matLookAt(eye,center,up){
@@ -420,6 +420,31 @@
     }
     function requestDraw(){if(!raf)raf=requestAnimationFrame(render);}
     function updateTool(position){if(!meshes||!position)return;const f=meshes.frame,d=meshes.maxDim,depth=Math.max(0,(meshes.depthSign||-1)*Number(position[2]||0));toolOffset=[(Number(position[0])-meshes.cx)/d,-depth/d*meshes.verticalScale,(Number(position[1])-meshes.cy)/d];requestDraw();}
+    let playbackSurfaceFrames=null,playbackSurfaceTimes=null,lastPlaybackFrame=-1;
+    function halfToFloat(h){const sign=(h&0x8000)?-1:1,exp=(h>>10)&31,mant=h&1023;if(exp===0)return sign*Math.pow(2,-14)*(mant/1024);if(exp===31)return mant?NaN:sign*Infinity;return sign*Math.pow(2,exp-15)*(1+mant/1024);}
+    async function loadPlaybackFrames(data){
+      playbackSurfaceFrames=null;playbackSurfaceTimes=null;lastPlaybackFrame=-1;
+      if(!data||!data.playback_frames||!data.playback_times||typeof DecompressionStream==='undefined')return false;
+      try{const binary=atob(data.playback_frames),compressed=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)compressed[i]=binary.charCodeAt(i);
+        const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
+        const bytes=new Uint8Array(await new Response(stream).arrayBuffer()),[ny,nx]=data.heightfield_shape,count=Number(data.playback_frame_count)||data.playback_times.length,frameSize=nx*ny;
+        if(bytes.byteLength!==count*frameSize*2)throw new Error('Tamaño de checkpoints de material incoherente.');
+        playbackSurfaceFrames=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);playbackSurfaceTimes=data.playback_times.map(Number);lastPlaybackFrame=-1;updatePlayback(0);return true;
+      }catch(error){playbackSurfaceFrames=null;playbackSurfaceTimes=null;console.warn('No se pudieron cargar los checkpoints de material:',error);return false;}
+    }
+    function updatePlayback(elapsed){
+      if(!meshes||!playbackSurfaceFrames||!playbackSurfaceTimes||renderer!=='webgl')return false;
+      const t=Math.max(0,Number(elapsed)||0);let lo=0,hi=playbackSurfaceTimes.length;while(lo<hi){const mid=(lo+hi)>>1;if(playbackSurfaceTimes[mid]<=t+1e-8)lo=mid+1;else hi=mid;}
+      const index=Math.max(0,Math.min(playbackSurfaceTimes.length-1,lo-1));if(index===lastPlaybackFrame)return true;
+      const [ny,nx]=meshes.surfaceShape,offset=index*nx*ny,values=new Float32Array(nx*ny);for(let k=0;k<values.length;k++)values[k]=halfToFloat(playbackSurfaceFrames[offset+k]);
+      const {surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights,maxDim,verticalScale,frame,stats}=meshes;
+      for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i,q=k*3;heights[k]=values[k]/maxDim*verticalScale;pos[q+1]=heights[k];
+        const depth=Math.max(0,-values[k]),ratio=clamp(depth/Math.max(.05,-stats.minimum_z),0,1);if(depth<.003){col[q]=.16;col[q+1]=.55;col[q+2]=.65;}else{col[q]=.91-.13*ratio;col[q+1]=.59-.20*ratio;col[q+2]=.22+.025*ratio;}
+        const left=heights[j*nx+Math.max(0,i-1)],right=heights[j*nx+Math.min(nx-1,i+1)],down=heights[Math.max(0,j-1)*nx+i],up=heights[Math.min(ny-1,j+1)*nx+i];
+        const dx=(right-left)/(Math.max(1,Math.min(nx-1,i+1)-Math.max(0,i-1))*frame.step/maxDim),dz=(up-down)/(Math.max(1,Math.min(ny-1,j+1)-Math.max(0,j-1))*frame.step/maxDim);let ax=-dx,ay=1,az=-dz,n=Math.hypot(ax,ay,az)||1;norm[q]=ax/n;norm[q+1]=ay/n;norm[q+2]=az/n;
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[0]);gl.bufferSubData(gl.ARRAY_BUFFER,0,pos);gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[1]);gl.bufferSubData(gl.ARRAY_BUFFER,0,norm);gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[2]);gl.bufferSubData(gl.ARRAY_BUFFER,0,col);lastPlaybackFrame=index;requestDraw();return true;
+    }
     function activateSoftwareCanvas(){
       if(!canvas)canvas=document.getElementById('stock3dCanvas');
       if(!canvas)return false;
@@ -570,7 +595,7 @@
     }
     function resize(){requestDraw();}
     function setShowTool(value){showTool=!!value;requestDraw();}
-    return {init,load,resize,resetCamera,setViewPreset,setShowTool,updateTool,supported,zoomBy,setZoomPercent,getZoomPercent,rendererName,diagnostics};
+    return {init,load,resize,resetCamera,setViewPreset,setShowTool,updateTool,loadPlaybackFrames,updatePlayback,supported,zoomBy,setZoomPercent,getZoomPercent,rendererName,diagnostics};
   })();
   window.Stock3D=Stock3D;
 })();
