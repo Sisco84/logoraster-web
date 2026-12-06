@@ -444,12 +444,37 @@
       const [ny,nx]=meshes.surfaceShape,frameSize=nx*ny,offset0=lower*frameSize,offset1=upper*frameSize,values=playbackInterpolatedValues;
       for(let k=0;k<values.length;k++){const a=halfToFloat(playbackSurfaceFrames[offset0+k]),b=halfToFloat(playbackSurfaceFrames[offset1+k]);values[k]=a+(b-a)*blend;}
       const {surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights,maxDim,verticalScale,frame,stats}=meshes;
-      for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const k=j*nx+i,q=k*3;heights[k]=values[k]/maxDim*verticalScale;pos[q+1]=heights[k];
-        const depth=Math.max(0,-values[k]),ratio=clamp(depth/Math.max(.05,-stats.minimum_z),0,1);if(depth<.003){col[q]=.16;col[q+1]=.55;col[q+2]=.65;}else{col[q]=.91-.13*ratio;col[q+1]=.59-.20*ratio;col[q+2]=.22+.025*ratio;}
+      let minI=nx,minJ=ny,maxI=-1,maxJ=-1;
+      for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+        const k=j*nx+i,q=k*3,nextHeight=values[k]/maxDim*verticalScale;
+        if(Math.abs(nextHeight-heights[k])<1e-9)continue;
+        heights[k]=nextHeight;pos[q+1]=nextHeight;
+        const depth=Math.max(0,-values[k]),ratio=clamp(depth/Math.max(.05,-stats.minimum_z),0,1);
+        if(depth<.003){col[q]=.16;col[q+1]=.55;col[q+2]=.65;}else{col[q]=.91-.13*ratio;col[q+1]=.59-.20*ratio;col[q+2]=.22+.025*ratio;}
+        minI=Math.min(minI,i);maxI=Math.max(maxI,i);minJ=Math.min(minJ,j);maxJ=Math.max(maxJ,j);
+      }
+      if(maxI<0){lastPlaybackFrame=frameKey;return true;}
+      // Surface normals depend on adjacent height samples, so refresh a one-cell
+      // border around the changed region while leaving the rest of the mesh intact.
+      const normalMinI=Math.max(0,minI-1),normalMaxI=Math.min(nx-1,maxI+1);
+      const normalMinJ=Math.max(0,minJ-1),normalMaxJ=Math.min(ny-1,maxJ+1);
+      for(let j=normalMinJ;j<=normalMaxJ;j++)for(let i=normalMinI;i<=normalMaxI;i++){
+        const k=j*nx+i,q=k*3;
         const left=heights[j*nx+Math.max(0,i-1)],right=heights[j*nx+Math.min(nx-1,i+1)],down=heights[Math.max(0,j-1)*nx+i],up=heights[Math.min(ny-1,j+1)*nx+i];
         const dx=(right-left)/(Math.max(1,Math.min(nx-1,i+1)-Math.max(0,i-1))*frame.step/maxDim),dz=(up-down)/(Math.max(1,Math.min(ny-1,j+1)-Math.max(0,j-1))*frame.step/maxDim);let ax=-dx,ay=1,az=-dz,n=Math.hypot(ax,ay,az)||1;norm[q]=ax/n;norm[q+1]=ay/n;norm[q+2]=az/n;
       }
-      gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[0]);gl.bufferSubData(gl.ARRAY_BUFFER,0,pos);gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[1]);gl.bufferSubData(gl.ARRAY_BUFFER,0,norm);gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[2]);gl.bufferSubData(gl.ARRAY_BUFFER,0,col);lastPlaybackFrame=frameKey;requestDraw();return true;
+      // Upload only dirty row spans instead of the full position/normal/color
+      // buffers. Typed-array subviews avoid copying the underlying mesh data.
+      for(let j=minJ;j<=maxJ;j++){
+        const start=(j*nx+minI)*3,end=(j*nx+maxI+1)*3;
+        gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[0]);gl.bufferSubData(gl.ARRAY_BUFFER,start*4,pos.subarray(start,end));
+        gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[2]);gl.bufferSubData(gl.ARRAY_BUFFER,start*4,col.subarray(start,end));
+      }
+      for(let j=normalMinJ;j<=normalMaxJ;j++){
+        const start=(j*nx+normalMinI)*3,end=(j*nx+normalMaxI+1)*3;
+        gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[1]);gl.bufferSubData(gl.ARRAY_BUFFER,start*4,norm.subarray(start,end));
+      }
+      lastPlaybackFrame=frameKey;requestDraw();return true;
     }
     function activateSoftwareCanvas(){
       if(!canvas)canvas=document.getElementById('stock3dCanvas');

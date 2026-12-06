@@ -15,7 +15,12 @@ def test_live_stock_snapshots_are_connected_to_webgl_playback():
     assert "frame_elapsed_times=result.frame_elapsed_times" in backend
     assert "zlib.compress(playback_array.tobytes(order=\"C\"), level=3)" in backend
     assert "new DecompressionStream('deflate')" in renderer
-    assert "gl.bufferSubData(gl.ARRAY_BUFFER,0,pos)" in renderer
+    assert "if(Math.abs(nextHeight-heights[k])<1e-9)continue;" in renderer
+    assert "normalMinI=Math.max(0,minI-1)" in renderer
+    assert "pos.subarray(start,end)" in renderer
+    assert "norm.subarray(start,end)" in renderer
+    assert "col.subarray(start,end)" in renderer
+    assert "gl.bufferSubData(gl.ARRAY_BUFFER,0,pos)" not in renderer
     assert "function updatePlayback(elapsed)" in renderer
     assert "window.Stock3D.updatePlayback(getStockPlaybackElapsed())" in app
     assert "loadPlaybackFrames(result)" in app
