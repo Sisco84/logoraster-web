@@ -114,3 +114,31 @@ def test_stock_checkpoints_are_evenly_spaced_by_cutter_path_progress():
     assert np.allclose(targets, expected)
     intervals = np.diff(np.concatenate(([0.0], targets, [float(total)])))
     assert np.allclose(intervals, intervals[0])
+
+
+
+def test_restoring_mid_move_checkpoint_replays_only_the_remaining_cut_samples():
+    from gcode_simulator import (
+        advance_stock_playback,
+        move_timeline_seconds,
+        restore_stock_playback_state,
+        simulate_stock_removal,
+    )
+
+    move = Move(0, 1, 1, (2.0, 0.0, -1.0), (22.0, 0.0, -1.0), 600.0, True)
+    result = simulate_stock_removal(
+        [move], tool_type="flat", diameter=2.0, tool_cut_length=5.0,
+        grid_step=1.0, frame_count=8, stock_size=(26.0, 10.0),
+        stock_center=(12.0, 0.0), stock_thickness=6.0,
+    )
+    checkpoint = next(
+        i for i, index in enumerate(result.frame_move_indices)
+        if index == 0 and 0.0 < result.frame_elapsed_times[i] < move_timeline_seconds([move])[-1]
+    )
+
+    state = restore_stock_playback_state(
+        result, checkpoint, result.frame_elapsed_times[checkpoint]
+    )
+    advance_stock_playback(result, state, move_timeline_seconds([move])[-1])
+
+    assert np.allclose(state.surface, result.surface)
