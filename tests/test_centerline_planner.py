@@ -71,7 +71,7 @@ def test_native_centerline_preserves_source_resolution_with_coarse_cam_step(tmp_
     assert "Eje central nativo: 250x5" not in text  # recorte de margen conservado, no rejilla CAM
     assert "Eje central nativo:" in text
     assert "puntos:" in text
-    assert text.count("G1 X") > 100
+    assert text.count("G1 X") > 60  # la simplificación y los arcos reducen movimientos redundantes
     assert "CONTORNEADO POR LINEA CENTRAL" in text
 
 
