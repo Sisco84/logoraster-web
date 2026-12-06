@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0a0f1b" />
   <title>LogoRaster Web 3.1 · Aether</title>
   <link rel="stylesheet" href="/assets/style.css?v=fix-cam-3d-theme-1" />
-  <link rel="stylesheet" href="/assets/ui-aether.css?v=fix-aula-full-palette-2" />
+  <link rel="stylesheet" href="/assets/ui-aether.css?v=cam-mobile-light-3" />
   <link rel="stylesheet" href="/assets/cam-mobile-fixes.css" />
 </head>
 <body>
@@ -44,6 +44,12 @@
                   <button class="trajectory-view-btn active" id="vPreviewImageBtn" type="button">Imagen</button>
                   <button class="trajectory-view-btn" id="vPreviewDepthBtn" type="button">Profundidad Z</button>
                 </div>
+                <label class="field threshold-field">
+                  <span class="threshold-heading"><span>Histograma · umbral</span><output id="vThresholdValue" for="vThreshold">128</output></span>
+                  <canvas id="vHistogram" class="threshold-histogram" width="256" height="48" role="img" aria-label="Histograma de tonos con indicador del umbral"></canvas>
+                  <input class="threshold-range" type="range" id="vThreshold" value="128" min="0" max="255" step="1" aria-label="Umbral para ajustar la profundidad Z">
+                  <span class="threshold-scale"><span>0 · Oscuro</span><span>255 · Claro</span></span>
+                </label>
                 <span id="vDepthStatus" role="status">Carga una imagen para calcular el mapa geométrico.</span>
                 <div class="v-zoom-controls" id="vZoomControls" hidden>
                   <button class="trajectory-zoom-btn" id="vZoomOut" type="button" aria-label="Alejar visor V-Carve">−</button>
@@ -90,12 +96,6 @@
               </div>
               <div class="origin-wrap"><div class="field-label-row"><span>Origen XY</span><small id="vOriginLabel">Centro</small></div><div class="origin-grid" id="vOriginGrid" aria-label="Selector de origen XY"></div></div>
               <div class="form-grid two">
-                <label class="field threshold-field">
-                  <span class="threshold-heading"><span>Umbral</span><output id="vThresholdValue" for="vThreshold">128</output></span>
-                  <canvas id="vHistogram" class="threshold-histogram" width="256" height="48" role="img" aria-label="Histograma de tonos con indicador del umbral"></canvas>
-                  <input class="threshold-range" type="range" id="vThreshold" value="128" min="0" max="255" step="1" aria-label="Umbral de imagen">
-                  <span class="threshold-scale"><span>0 · Oscuro</span><span>255 · Claro</span></span>
-                </label>
                 <label class="field"><span>Paso raster</span><div class="input-unit"><input type="number" id="vStep" value="0.6" min="0.05" max="5" step="0.05"><em>mm</em></div></label>
               </div>
               <div class="toggle-line wrap"><label><input type="checkbox" id="vInvert"> Invertir blanco/negro</label></div>
@@ -364,7 +364,7 @@
   <script src="/assets/playback-core.js"></script>
   <script src="/assets/nc-library.js"></script>
   <script src="/assets/nc-tutorials.js"></script>
-  <script src="/assets/app.js?v=fix-cam-3d-theme-1"></script>
-  <script src="/assets/ui-aether.js?v=fix-cam-3d-theme-1"></script>
+  <script src="/assets/app.js?v=cam-mobile-light-3"></script>
+  <script src="/assets/ui-aether.js?v=cam-mobile-light-3"></script>
 </body>
 </html>

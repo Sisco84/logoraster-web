@@ -222,12 +222,10 @@
       else if (mode.id === 'mode-nc' && $('playBtn')) $('playBtn').click();
     });
     action.id = 'aetherMobilePrimary';
-    const settings = button('aether-mobile-secondary', 'Ajustes', () => {
-      const mode = document.querySelector('.mode-view.active');
-      if (mode && mode.id === 'mode-vcarve') setCamStep('v','settings');
-      else if (mode && mode.id === 'mode-zdepth') setCamStep('z','settings');
-      else if (mode && mode.id === 'mode-nc') setNcLayout('code');
-    });
+    // The active action is assigned centrally in updateActionbar().
+    // Do not add a second click listener here: it used to toggle the CAM
+    // sheet open and then immediately closed it in the onclick handler.
+    const settings = button('aether-mobile-secondary', 'Ajustes');
     settings.id = 'aetherMobileSecondary';
     const speedWrap = node('label','aether-speed-wrap');
     speedWrap.appendChild(node('span','','Velocidad'));

@@ -509,7 +509,13 @@
     const thresholdX=(threshold/255)*w;
     ctx.strokeStyle='#35e2dc';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(thresholdX+.5,0);ctx.lineTo(thresholdX+.5,h);ctx.stroke();
   }
-  $('vThreshold').addEventListener('input',()=>{$('vThresholdValue').textContent=$('vThreshold').value;drawVHistogram();scheduleVDepthPreview();});
+  $('vThreshold').addEventListener('input',()=>{
+    $('vThresholdValue').textContent=$('vThreshold').value;
+    drawVHistogram();
+    // Update the actual V-bit depth map shortly after the slider settles,
+    // while the histogram marker responds immediately during dragging.
+    scheduleVDepthPreview(180);
+  });
   $('vInvert').addEventListener('change',()=>scheduleVDepthPreview());
   $('vKeepRatio').addEventListener('change',()=>scheduleVDepthPreview(180));
   $('vCrop').addEventListener('change',()=>scheduleVDepthPreview(180));
