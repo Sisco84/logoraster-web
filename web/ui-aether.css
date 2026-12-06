@@ -1278,15 +1278,14 @@ body[data-theme="aula"] *::-webkit-scrollbar-thumb {
 body[data-theme="aula"] *::-webkit-scrollbar-thumb:hover {
   background:#879fb4;
 }
-body[data-theme="aula"] #ncUndo,
-body[data-theme="aula"] #ncRedo,
-body[data-theme="aula"] #ncFind {
+#mode-nc #ncUndo,
+#mode-nc #ncRedo,
+#mode-nc #ncFind {
   display:inline-flex!important;
   align-items:center;
   justify-content:center;
   gap:6px;
   min-width:36px;
-  color:#29445b!important;
   font-weight:700;
 }
 #mode-nc #ncUndo svg,
@@ -1316,28 +1315,29 @@ body[data-theme="aula"] #mode-nc #ncFind:hover {
   border-color:#8fa8bd!important;
 }
 /* Selected/active controls use a distinct teal surface and dark foreground. */
-body[data-theme="aula"] #mode-nc .aether-layout-choice.active,
-body[data-theme="aula"] #mode-nc .aether-focus-toggle.active,
-body[data-theme="aula"] #mode-nc .aether-view-preset.active,
-body[data-theme="aula"] #mode-nc .trajectory-view-btn.active,
-body[data-theme="aula"] #mode-nc .trajectory-zoom-btn.active,
-body[data-theme="aula"] #mode-nc .sim-tab.active,
-body[data-theme="aula"] #mode-nc .nc-tool-list button.active,
-body[data-theme="aula"] #mode-nc .nc-library-list button.active,
-body[data-theme="aula"] #mode-nc .inspector-tab.active,
-body[data-theme="aula"] #mode-nc .aether-bottom-item.active,
-body[data-theme="aula"] #mode-nc .nc-exercise-option[aria-pressed="true"],
-body[data-theme="aula"] #mode-nc .aether-command-group button[aria-pressed="true"],
-body[data-theme="aula"] #mode-nc button[aria-pressed="true"] {
+body[data-theme="aula"] .aether-layout-choice.active,
+body[data-theme="aula"] .aether-focus-toggle.active,
+body[data-theme="aula"] .aether-cam-step.active,
+body[data-theme="aula"] .aether-view-preset.active,
+body[data-theme="aula"] .trajectory-view-btn.active,
+body[data-theme="aula"] .trajectory-zoom-btn.active,
+body[data-theme="aula"] .sim-tab.active,
+body[data-theme="aula"] .nc-tool-list button.active,
+body[data-theme="aula"] .nc-library-list button.active,
+body[data-theme="aula"] .inspector-tab.active,
+body[data-theme="aula"] .aether-bottom-item.active,
+body[data-theme="aula"] .nc-exercise-option[aria-pressed="true"],
+body[data-theme="aula"] .aether-command-group button[aria-pressed="true"],
+body[data-theme="aula"] .mode-view button[aria-pressed="true"] {
   background:#d7efed!important;
   border-color:#168b87!important;
   color:#064e52!important;
   box-shadow:inset 0 0 0 1px rgba(8,127,133,.12);
 }
-body[data-theme="aula"] #mode-nc input[type="checkbox"],
-body[data-theme="aula"] #mode-nc input[type="radio"] {
+body[data-theme="aula"] input[type="checkbox"],
+body[data-theme="aula"] input[type="radio"] {
   accent-color:#087f85!important;
 }
-body[data-theme="aula"] #mode-nc .aether-switch-input:checked {
+body[data-theme="aula"] .aether-switch-input:checked {
   accent-color:#087f85!important;
 }
