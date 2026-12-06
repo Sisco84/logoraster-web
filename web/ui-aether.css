@@ -1041,3 +1041,182 @@ body[data-theme="aula"] #mode-nc .editor-tools.nc-editor-actions button{
 body[data-theme="aula"] #mode-nc .aether-command-group .btn.primary{
   background:#0b9290;border-color:#0b9290;color:#fff
 }
+
+
+/* NC Studio readability and recovery pass (desktop-first). */
+@media(min-width:981px){
+  #mode-nc .nc-toolbar{
+    display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;
+    gap:8px;min-height:48px
+  }
+  #mode-nc .nc-toolbar>.mode-heading{flex:0 0 165px;min-width:145px}
+  #mode-nc .nc-toolbar .aether-command-groups{
+    flex:1 1 850px;display:flex;align-items:center;justify-content:flex-start;
+    flex-wrap:wrap;gap:6px;min-width:0
+  }
+  #mode-nc .nc-toolbar .aether-command-group{
+    display:flex;align-items:center;gap:5px;min-width:0;min-height:42px;
+    padding:4px 7px;border-radius:6px;white-space:nowrap
+  }
+  #mode-nc .nc-toolbar .aether-command-label{
+    padding:0 4px;font-size:9px;letter-spacing:.065em;white-space:nowrap
+  }
+  #mode-nc .nc-toolbar .aether-command-group .btn{
+    min-height:34px;padding:7px 10px;font-size:10px
+  }
+  #mode-nc .nc-toolbar .aether-command-group[data-group="vista"] .aether-layout-choice{
+    min-height:34px;padding:6px 9px;font-size:9px;gap:5px
+  }
+  #mode-nc .nc-toolbar .aether-command-group[data-group="vista"] .aether-layout-choice svg{
+    width:14px;height:14px
+  }
+  #mode-nc .nc-toolbar .aether-command-group[data-group="vista"] .aether-focus-toggle{
+    min-height:34px;margin:0;padding:6px 9px;font-size:9px
+  }
+  #mode-nc .nc-toolbar .aether-command-group[data-group="más"] .nc-toolbar-more-menu{
+    display:flex!important;align-items:center;gap:5px
+  }
+  #mode-nc .nc-toolbar .aether-command-group[data-group="más"] .nc-toolbar-more-menu>.btn{
+    min-height:34px;padding:7px 9px;font-size:9px
+  }
+  #mode-nc .nc-toolbar .toolbar-actions{
+    flex:0 0 auto;display:flex;align-items:center;justify-content:flex-end;min-width:0
+  }
+  #mode-nc .nc-toolbar .toolbar-actions .filename{
+    max-width:120px;font-size:9px
+  }
+
+  /* Editor actions are visible in the main Edición group, not squeezed into
+     the editor title row. Keep the saved/dirty state next to the line count. */
+  #mode-nc .nc-editor-tools-empty{display:none!important}
+  #mode-nc .editor-head-right{
+    display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0
+  }
+  #mode-nc .nc-editor-status-inline{
+    display:inline-flex;align-items:center;min-height:22px;padding:2px 6px;
+    border:1px solid #2d455b;border-radius:4px;font-size:8px;white-space:nowrap
+  }
+
+  /* Keep the simulation source tabs in their own row and the XY/XYZ choice
+     directly below them. The 3D option is never squeezed into the tab strip. */
+  #mode-nc .sim-tabs{
+    display:flex;align-items:center;gap:6px;flex-wrap:nowrap;
+    min-height:39px;padding:5px 8px
+  }
+  #mode-nc .sim-tabs>.sim-tab{
+    flex:0 0 auto;min-height:31px;padding:6px 11px;font-size:9px
+  }
+  #mode-nc .sim-tabs>.sim-program-meta{
+    display:flex;align-items:center;gap:9px;margin-left:auto;min-width:0;
+    color:#9bb2c4;font-size:9px;white-space:nowrap
+  }
+  #mode-nc .sim-tabs>.sim-program-meta>span:first-child{
+    max-width:210px;overflow:hidden;text-overflow:ellipsis
+  }
+  #mode-nc .trajectory-view-controls{
+    display:grid!important;
+    grid-template-columns:max-content minmax(250px,1fr) minmax(260px,.68fr);
+    grid-template-areas:"views tools timing";
+    align-items:center;gap:8px;width:100%;min-height:48px;margin:0;padding:6px 9px;
+    border:1px solid #293f55;border-radius:6px;background:#0d1928;color:#9bb2c4
+  }
+  #mode-nc .trajectory-view-tabs{
+    grid-area:views;display:flex!important;align-items:center;gap:5px
+  }
+  #mode-nc .trajectory-view-tabs[hidden]{display:none!important}
+  #mode-nc .trajectory-view-btn{
+    min-width:78px;min-height:34px;padding:7px 11px;font-size:10px
+  }
+  #mode-nc .trajectory-2d-tools,
+  #mode-nc .trajectory-3d-tools{
+    grid-area:tools;display:flex;align-items:center;justify-content:flex-start;
+    flex-wrap:nowrap;gap:6px;min-width:0
+  }
+  #mode-nc .trajectory-2d-tools[hidden],
+  #mode-nc .trajectory-3d-tools[hidden]{display:none!important}
+  #mode-nc .trajectory-2d-tools .trajectory-zoom-btn,
+  #mode-nc .trajectory-3d-tools .trajectory-zoom-btn{
+    flex:0 0 32px;width:32px;height:31px;min-width:32px
+  }
+  #mode-nc .trajectory-2d-tools .btn,
+  #mode-nc .trajectory-3d-tools .btn{
+    min-height:31px;padding:6px 9px;font-size:9px
+  }
+  #mode-nc .trajectory-gesture-help,
+  #mode-nc .trajectory-3d-tools>span:first-child{
+    min-width:0;flex:1 1 auto;color:#8da7ba;font-size:9px;white-space:normal
+  }
+  #mode-nc .trajectory-2d-tools>#trajectory2dZoomLabel,
+  #mode-nc .trajectory-3d-tools>#trajectory3dZoomLabel{
+    flex:0 0 auto;min-width:43px;text-align:center;font:10px var(--mono)
+  }
+  #mode-nc .trajectory-view-controls>.aether-time-estimate-panel{
+    grid-area:timing;display:flex;align-items:center;flex-wrap:nowrap;
+    min-width:0;min-height:38px;margin:0;padding:5px 8px;gap:9px;border-radius:5px
+  }
+  #mode-nc .trajectory-view-controls .aether-time-estimate-main{min-width:96px;gap:1px}
+  #mode-nc .trajectory-view-controls .aether-time-estimate-main>span{font-size:7px}
+  #mode-nc .trajectory-view-controls .aether-time-estimate-main>strong{font-size:13px}
+  #mode-nc .trajectory-view-controls .aether-time-estimate-detail{gap:7px;font-size:8px}
+  #mode-nc .trajectory-view-controls .aether-time-estimate-detail b{font-size:8px}
+  #mode-nc .trajectory-view-controls .aether-time-estimate-track{min-width:40px}
+
+  /* Stock dimensions and manual tool settings are one closed disclosure. */
+  #mode-nc .nc-config>.nc-stock-size-quick{
+    margin:10px 0 12px;padding:10px 11px;
+    grid-template-columns:minmax(155px,1fr) repeat(3,minmax(86px,112px)) auto;
+    border-radius:6px
+  }
+  #mode-nc .nc-config>.nc-stock-size-quick>strong{font-size:9px}
+  #mode-nc .nc-config>.nc-stock-size-quick .field>span{font-size:9px}
+  #mode-nc .nc-config>.nc-stock-size-quick>small{font-size:8px}
+}
+@media(max-width:980px){
+  #mode-nc .sim-tabs>.sim-program-meta{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0;font-size:9px}
+  #mode-nc .trajectory-view-controls{
+    display:flex!important;align-items:center;flex-wrap:wrap;gap:7px;
+    width:100%;padding:7px 8px
+  }
+  #mode-nc .trajectory-view-tabs{display:flex!important;flex:1 0 100%;gap:6px}
+  #mode-nc .trajectory-view-tabs[hidden]{display:none!important}
+  #mode-nc .trajectory-view-btn{flex:1 1 0;min-height:38px;font-size:10px}
+  #mode-nc .trajectory-2d-tools,#mode-nc .trajectory-3d-tools{
+    display:flex;align-items:center;flex-wrap:wrap;width:100%;gap:6px
+  }
+  #mode-nc .trajectory-2d-tools[hidden],#mode-nc .trajectory-3d-tools[hidden]{display:none!important}
+  #mode-nc .trajectory-view-controls>.aether-time-estimate-panel{flex:1 1 100%;width:100%;margin:0}
+}
+@media(max-width:620px){
+  #mode-nc .sim-tabs>.sim-program-meta>span:first-child{max-width:125px}
+}
+
+/* Make the stock configuration closed on first load but preserve the user's
+   ability to expand it; the quick X/Y/Z simulation inputs now live inside it. */
+#mode-nc .nc-config>.nc-stock-size-quick{box-shadow:none}
+
+/* Aula hover states: never inherit the dark-theme hover fill with light text. */
+body[data-theme="aula"] #mode-nc button:hover:not(.primary),
+body[data-theme="aula"] #mode-nc summary:hover,
+body[data-theme="aula"] #mode-nc .trajectory-view-btn:hover,
+body[data-theme="aula"] #mode-nc .inspector-toggle:hover{
+  background:#e2edf4!important;border-color:#76aaa9!important;color:#173b53!important
+}
+body[data-theme="aula"] #mode-nc button.primary:hover{
+  background:#087f82!important;border-color:#087f82!important;color:#fff!important
+}
+body[data-theme="aula"] #mode-nc button:focus-visible,
+body[data-theme="aula"] #mode-nc summary:focus-visible{
+  outline:2px solid #087f82!important;outline-offset:2px
+}
+body[data-theme="aula"] #mode-nc .aether-command-group .btn:hover{
+  background:#e2edf4!important;color:#173b53!important;border-color:#76aaa9!important
+}
+body[data-theme="aula"] #mode-nc .aether-command-group .btn.primary:hover{
+  background:#087f82!important;color:#fff!important;border-color:#087f82!important
+}
+body[data-theme="aula"] #mode-nc .trajectory-view-btn.active:hover{
+  background:#087f82!important;color:#fff!important;border-color:#087f82!important
+}
+body[data-theme="aula"] #mode-nc .editor-tools button:hover{
+  background:#e2edf4!important;color:#173b53!important;border-color:#76aaa9!important
+}

@@ -1372,7 +1372,12 @@
       $('stockWebglFallback').hidden=!!stockViewReady;
       if(!stockViewReady){
         if(result.image_png){$('stockImage').src=`data:image/png;base64,${result.image_png}`;$('stockImage').hidden=false;}
-        else toast('No se pudo crear el modelo 3D ni la vista de respaldo.',true);
+        const fallbackText=$('stockWebglFallback').querySelector('span');
+        const diagnostic=window.Stock3D&&window.Stock3D.diagnostics?window.Stock3D.diagnostics():'';
+        if(fallbackText)fallbackText.textContent=diagnostic
+          ? 'No se pudo iniciar la vista 3D interactiva: '+diagnostic+' Se muestra una imagen estática.'
+          : 'El motor 3D interactivo no está disponible. Se muestra una imagen estática.';
+        if(!result.image_png)toast('No se pudo crear el modelo 3D ni la vista de respaldo.',true);
       }else{
         $('stockImage').hidden=true;
         const renderer=window.Stock3D.rendererName?window.Stock3D.rendererName():'3D interactivo';

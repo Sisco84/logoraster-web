@@ -9,7 +9,7 @@
     let yaw = 0.78, pitch = 0.58, distance = 2.05, baseDistance = 2.05;
     let target = [0, -0.05, 0], verticalScale = 4.0, modelScale = 1;
     let toolOffset = [0, 0, 0], showTool = true, pointers = new Map(), pinch = null;
-    let uniforms = null;
+    let uniforms = null, lastInitError = '';
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
     function shader(type, source) {
@@ -432,14 +432,33 @@
       ctx=context;renderer=ctx?'canvas':'none';
       return !!ctx;
     }
+    function createWebGL2Context(){
+      if(gl)return true;
+      if(!canvas)return false;
+      // Do not request a forced high-performance adapter. Brave/ANGLE can
+      // expose WebGL 2 successfully while rejecting that particular context
+      // preference/attribute combination on some integrated AMD drivers.
+      const attempts=[
+        {alpha:false,antialias:false,depth:true,stencil:false},
+        {alpha:false,antialias:true},
+        {}
+      ];
+      for(const attributes of attempts){
+        try{
+          const context=canvas.getContext('webgl2',attributes);
+          if(context){gl=context;lastInitError='';return true;}
+        }catch(error){
+          lastInitError=error&&error.message?error.message:String(error);
+        }
+      }
+      if(!lastInitError)lastInitError='El navegador devolvió null al solicitar un contexto WebGL 2.';
+      return false;
+    }
     function supported(){
       if(renderer==='webgl'||renderer==='canvas')return true;
       if(!canvas)canvas=document.getElementById('stock3dCanvas');
       if(!canvas)return false;
-      if(!gl){
-        try{gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'});}catch(e){gl=null;}
-      }
-      if(gl)return true;
+      if(createWebGL2Context())return true;
       return activateSoftwareCanvas();
     }
     function bindCameraControls(){
@@ -495,7 +514,8 @@
           uniforms={vp:gl.getUniformLocation(program,'uViewProjection'),offset:gl.getUniformLocation(program,'uOffset'),alpha:gl.getUniformLocation(program,'uAlpha')};
           renderer='webgl';
         }catch(e){
-          console.error('Stock3D WebGL; se probará Canvas 2D:',e);
+          lastInitError='Error inicializando shaders WebGL 2: '+(e&&e.message?e.message:String(e));
+          console.error('Stock3D WebGL 2; se probará Canvas 2D interactivo:',e);
           gl=null;program=null;uniforms=null;
           activateSoftwareCanvas();
         }
@@ -521,7 +541,8 @@
       return getZoomPercent();
     }
     function getZoomPercent(){return Math.round(baseDistance/distance*100);}
-    function rendererName(){return renderer==='webgl'?'WebGL2':renderer==='canvas'?'Canvas 2D interactivo':'No disponible';}
+    function rendererName(){return renderer==='webgl'?'WebGL 2':renderer==='canvas'?'Canvas 2D interactivo':'No disponible';}
+    function diagnostics(){return lastInitError|| (renderer==='none'?'No se pudo crear un contexto gráfico 2D ni WebGL 2.':'');}
     function setViewPreset(preset){
       if(preset==='top'){yaw=0;pitch=1.46;}
       else if(preset==='front'){yaw=0;pitch=0.08;}
@@ -538,11 +559,14 @@
         target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];
         yaw=.78;pitch=.58;baseDistance=2.05;distance=baseDistance;
         const meta=data.tool_position||[0,0,0];updateTool(meta);requestDraw();return true;
-      }catch(e){console.error('Stock3D:',e);meshes=null;return false;}
+      }catch(e){
+        lastInitError='Error construyendo la malla 3D: '+(e&&e.message?e.message:String(e));
+        console.error('Stock3D:',e);meshes=null;return false;
+      }
     }
     function resize(){requestDraw();}
     function setShowTool(value){showTool=!!value;requestDraw();}
-    return {init,load,resize,resetCamera,setViewPreset,setShowTool,updateTool,supported,zoomBy,setZoomPercent,getZoomPercent,rendererName};
+    return {init,load,resize,resetCamera,setViewPreset,setShowTool,updateTool,supported,zoomBy,setZoomPercent,getZoomPercent,rendererName,diagnostics};
   })();
   window.Stock3D=Stock3D;
 })();
