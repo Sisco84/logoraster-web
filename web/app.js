@@ -1353,10 +1353,10 @@
     const btn=$('ncStock'),applyBtn=$('stockBlockApply'),loadStatus=$('stockLoadStatus');
     switchSimTab('stock');
     const setLoadPhase=(label)=>{if(loadStatus){loadStatus.hidden=false;const text=loadStatus.querySelector('[data-load-label]');if(text)text.textContent=label;}};
-    setLoadPhase('Preparando programa, herramienta y bloque bruto…');
+    setLoadPhase('Calculando el bloque y simulando la retirada de material…');
     btn.disabled=true;btn.textContent='Calculando…';
     if(applyBtn){applyBtn.disabled=true;applyBtn.textContent='Calculando…';}
-    const readOptional=(id)=>$(id).value.trim()===''?null:Number($(id).value);
+    // Give the browser two paint opportunities so the waiting state is visible before the synchronous server-side CAM calculation begins.\n    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));\n    const readOptional=(id)=>$(id).value.trim()===''?null:Number($(id).value);
     const selectedTool=$('ncToolType').value,toolType=selectedTool==='auto'?null:selectedTool;
     const requestBody={
       text:$('ncCode').value,
@@ -1371,10 +1371,10 @@
     };
     try{
       const result=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)});
-      setLoadPhase('Bloque calculado. Construyendo la superficie 3D…');
+      setLoadPhase('Cálculo terminado. Construyendo el modelo 3D final…');
       $('stockEmpty').hidden=true;
       const stockViewReady=!!(window.Stock3D&&window.Stock3D.load(result));
-      if(stockViewReady&&window.Stock3D.loadPlaybackFrames){setLoadPhase('Preparando los pasos de retirada para la reproducción…');await window.Stock3D.loadPlaybackFrames(result);}
+      if(stockViewReady&&window.Stock3D.loadPlaybackFrames){setLoadPhase('Preparando la simulación progresiva de la herramienta…');await window.Stock3D.loadPlaybackFrames(result);}
       if(!stockViewReady&&!result.image_png){
         const fallback=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...requestBody,include_preview:true})});
         result.image_png=fallback.image_png;
