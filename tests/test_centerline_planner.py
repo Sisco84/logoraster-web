@@ -126,7 +126,7 @@ def test_centerline_world_simplification_bounds_deviation_and_segment_length():
 def test_centerline_path_ordering_reverses_nearest_endpoint_without_joining():
     paths = [
         [(0.0, 0.0, 0.2), (1.0, 0.0, 0.2)],
-        [(20.0, 0.0, 0.2), (21.0, 0.0, 0.2)],
+        [(21.0, 0.0, 0.2), (20.0, 0.0, 0.2)],
         [(2.0, 0.0, 0.2), (3.0, 0.0, 0.2)],
     ]
     ordered = E._order_centerline_paths(paths)
