@@ -3,6 +3,9 @@
   const $ = (id) => document.getElementById(id);
   const PlaybackCore = window.LogoRasterPlayback;
   if (!PlaybackCore) throw new Error('No se ha cargado el núcleo de reproducción de LogoRaster.');
+  const warmStockRenderer = () => { if (window.Stock3D) window.Stock3D.supported(); };
+  if ('requestIdleCallback' in window) window.requestIdleCallback(warmStockRenderer,{timeout:2200});
+  else window.addEventListener('load',warmStockRenderer,{once:true});
   const state = {
     mode: 'vcarve', lastMode: 'nc', vImage: null, zImage: null, vAspect: 1, zAspect: 1,
     vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vFabricability: null, vCamera: {zoom:1,panX:0,panY:0,pointers:new Map(),pinch:null}, vHistogramBins: null, vToolpathMoves: [], ncText: '', ncName: '', moves: [],
@@ -1319,7 +1322,7 @@
     $('trajectory3dStage').hidden=tab!=='trajectory'||state.trajectoryView!=='3d';
     $('stockStage').hidden=tab!=='stock';
     if(tab==='trajectory'){if(state.trajectoryView==='3d')resizeTrajectory3D();else resizeTrajectory();}
-    else if(window.Stock3D)requestAnimationFrame(()=>window.Stock3D.resize());
+    else if(window.Stock3D)requestAnimationFrame(()=>{window.Stock3D.resize();renderPlaybackFrame();});
   }
   document.querySelectorAll('.sim-tab').forEach(b=>b.addEventListener('click',()=>switchSimTab(b.dataset.simtab)));
   function updateNCToolFields(){
@@ -1347,7 +1350,9 @@
   });
   async function calculateStock(){
     if(!$('ncCode').value.trim()){toast('No hay un programa NC cargado.',true);return;}
-    const btn=$('ncStock'),applyBtn=$('stockBlockApply');
+    const btn=$('ncStock'),applyBtn=$('stockBlockApply'),loadStatus=$('stockLoadStatus');
+    const setLoadPhase=(label)=>{if(loadStatus){loadStatus.hidden=false;const text=loadStatus.querySelector('[data-load-label]');if(text)text.textContent=label;}};
+    setLoadPhase('Preparando programa, herramienta y bloque bruto…');
     btn.disabled=true;btn.textContent='Calculando…';
     if(applyBtn){applyBtn.disabled=true;applyBtn.textContent='Calculando…';}
     const readOptional=(id)=>$(id).value.trim()===''?null:Number($(id).value);
@@ -1365,9 +1370,10 @@
     };
     try{
       const result=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)});
+      setLoadPhase('Bloque calculado. Construyendo la superficie 3D…');
       $('stockEmpty').hidden=true;
       const stockViewReady=!!(window.Stock3D&&window.Stock3D.load(result));
-      if(stockViewReady&&window.Stock3D.loadPlaybackFrames)await window.Stock3D.loadPlaybackFrames(result);
+      if(stockViewReady&&window.Stock3D.loadPlaybackFrames){setLoadPhase('Preparando los pasos de retirada para la reproducción…');await window.Stock3D.loadPlaybackFrames(result);}
       if(!stockViewReady&&!result.image_png){
         const fallback=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...requestBody,include_preview:true})});
         result.image_png=fallback.image_png;
@@ -1398,10 +1404,11 @@
         : 'Paso aplicado: '+fmt(effectiveStep,2)+' mm.';
       $('stockStats').textContent=`Retirada estimada: ${fmt(s.removed_volume_mm3,1)} mm³ · Z mínima: ${fmt(s.minimum_z,3)} mm · Malla: ${gridLabel} · Paso: ${fmt(effectiveStep,2)} mm`;
       $('ncGridResolutionNote').textContent=resolutionNote;
+      if(loadStatus)loadStatus.hidden=true;
       if(result.warnings?.length)toast(result.warnings[0]);
       else toast(stockViewReady?'Modelo 3D interactivo preparado.':'WebGL/Canvas 2D no disponibles; se muestra la vista estática.');
       switchSimTab('stock');
-    }catch(e){toast(e.message,true);}
+    }catch(e){if(loadStatus)loadStatus.hidden=true;toast(e.message,true);}
     finally{
       btn.disabled=false;btn.textContent='Calcular material 3D';
       if(applyBtn){applyBtn.disabled=false;applyBtn.textContent='Aplicar y recalcular 3D';}
