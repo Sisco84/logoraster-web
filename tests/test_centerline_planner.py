@@ -73,3 +73,23 @@ def test_native_centerline_preserves_source_resolution_with_coarse_cam_step(tmp_
     assert "puntos:" in text
     assert text.count("G1 X") > 100
     assert "CONTORNEADO POR LINEA CENTRAL" in text
+
+
+
+def test_centerline_spline_smooths_pixel_staircase_without_leaving_stroke():
+    from scipy import ndimage
+
+    mask = np.zeros((80, 120), dtype=bool)
+    path = []
+    for x in range(10, 106):
+        y = int(38 + 8 * np.sin(x / 12))
+        path.append((y, x))
+        mask[y-3:y+4, x] = True
+    clearance = ndimage.distance_transform_edt(mask)
+    smooth = E._smooth_centerline_path(path, mask, clearance)
+    assert len(smooth) >= len(path)
+    assert all(mask[int(round(row)), int(round(col))] for row, col, _ in smooth)
+    raw_turn = np.diff(np.asarray(path, dtype=float), n=2, axis=0)
+    smooth_xy = np.asarray([(row, col) for row, col, _ in smooth])
+    smooth_turn = np.diff(smooth_xy, n=2, axis=0)
+    assert np.mean(np.linalg.norm(smooth_turn, axis=1)) < np.mean(np.linalg.norm(raw_turn, axis=1))
