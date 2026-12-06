@@ -648,3 +648,7 @@
 @media(max-width:620px){
   .sim-toolbar .transport{flex:0 0 52px!important;width:52px!important;max-width:52px!important;height:44px!important;min-height:44px!important}
 }
+
+.nav-item:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+body[data-theme="aula"] .nav-item:hover,body[data-theme="aula"] .nav-item:focus-visible{background:#e5edf5!important;color:#17364e!important}
+body:not([data-theme="aula"]) .nav-item:hover,body:not([data-theme="aula"]) .nav-item:focus-visible{background:#1b344a!important;color:#f1f7fc!important}
