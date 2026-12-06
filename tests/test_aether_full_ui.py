@@ -8,8 +8,8 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=mobile-bottom-nav-only-1"' in html
-    assert '<script src="/assets/ui-aether.js?v=cam-mobile-preview-4"></script>' in html
+    assert 'href="/assets/ui-aether.css?v=desktop-compact-bars-2"' in html
+    assert '<script src="/assets/ui-aether.js?v=desktop-compact-bars-2"></script>' in html
     assert '<script src="/assets/stock3d.js?v=fix-cam-3d-theme-1"></script>' in html
     assert '<script src="/assets/app.js?v=cam-mobile-light-3"></script>' in html
     assert 'option value="centerline"' in html
@@ -67,3 +67,65 @@ def test_mobile_uses_only_the_fixed_bottom_mode_navigation():
     assert ".main-area{grid-column:1!important;grid-row:2!important}" in css
     assert ".aether-bottom-nav{position:fixed" in css
     assert "@media(max-width:820px)" in css
+
+
+def test_desktop_cam_uses_one_preview_toolbar_and_one_command_dock():
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+    html = Path("web/index.html").read_text(encoding="utf-8")
+
+    assert "function organizeDesktopCamBars()" in ui
+    assert "dockActions.insertBefore(el,downloadNode)" in ui
+    assert "switcher.append(toggles,dimensions)" in ui
+    assert "footer.append(toggles,dimensions)" in ui
+    assert "cam-command-dock" in css
+    assert ".cam-desktop-compact .preview-footer" in css
+    assert ".cam-desktop-compact .v-preview-options" in css
+    assert 'id="vHistogram"' in html
+    assert 'id="vGrid"' in html and 'id="vKeepRatio"' in html and 'id="vCrop"' in html
+    assert 'id="vGenerate"' in html and 'id="vDownload"' in html and 'id="vOpenNC"' in html
+
+
+def test_cam_stepper_is_not_generated_but_mobile_settings_state_remains():
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+    add_cam_steps = ui.split("function addCamSteps(", 1)[1].split("function addSheetBackdrop", 1)[0]
+
+    assert "node('div', 'aether-cam-steps')" not in ui
+    assert "aether-cam-step" not in add_cam_steps
+    assert "setCamStep(prefix, isMobile() ? 'image' : 'settings')" in add_cam_steps
+    assert "aether-step-settings" in ui
+
+
+def test_nc_studio_merges_view_modes_editor_actions_and_sim_view_controls_on_desktop():
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+
+    assert "const viewGroup = group('Vista', layoutButtons)" in ui
+    assert "groups.appendChild(viewGroup)" in ui
+    assert "moreGroup = group('Más', [more])" in ui
+    assert "editorHead.appendChild(editorTools)" in ui
+    assert "editorHead.insertAdjacentElement('afterend', editorTools)" in ui
+    assert "simTabs.appendChild(trajectoryControls)" in ui
+    assert "simTabs.insertAdjacentElement('afterend', trajectoryControls)" in ui
+    assert '#mode-nc .nc-toolbar .aether-command-groups' in css
+    assert '#mode-nc .editor-tools.nc-editor-actions' in css
+    assert '#mode-nc .sim-tabs>.trajectory-view-controls' in css
+
+
+def test_desktop_toolbar_compaction_does_not_change_mobile_breakpoint_layout():
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+
+    assert "window.matchMedia('(min-width: 981px)').matches" in ui
+    assert "window.addEventListener('resize',sync)" in ui
+    assert "window.addEventListener('resize', syncDesktopNcToolbar)" in ui
+    assert "@media(min-width:981px)" in css
+    assert "@media(max-width:820px)" in css
+    assert "document.body.classList.add('aether-desktop-workspace')" in ui
+
+
+def test_compact_toolbar_frontend_assets_are_cache_busted():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+
+    assert 'href="/assets/ui-aether.css?v=desktop-compact-bars-2"' in html
+    assert '<script src="/assets/ui-aether.js?v=desktop-compact-bars-2"></script>' in html

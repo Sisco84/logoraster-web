@@ -3,6 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const app = () => window.LogoRasterApp;
   const isMobile = () => window.matchMedia('(max-width: 820px)').matches;
+  const isDesktopWorkspace = () => window.matchMedia('(min-width: 981px)').matches;
   const svg = (body, viewBox='0 0 24 24') => '<svg viewBox="' + viewBox + '" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + body + '</g></svg>';
   const icons = {
     vcarve: svg('<path d="M4 5h16M4 19h16M5 5l7 14L19 5"/>'),
@@ -167,21 +168,9 @@
   }
   function addCamSteps(prefix, id) {
     const mode = $(id);
-    const toolbar = mode && mode.querySelector('.mode-toolbar');
-    if (!toolbar) return;
-    const steps = node('div', 'aether-cam-steps');
-    steps.setAttribute('role', 'group');
-    steps.setAttribute('aria-label', prefix === 'v' ? 'Pasos V-Carve' : 'Pasos Z-Depth');
-    [['image','01 Imagen'],['settings','02 Ajustes'],['result','03 Resultado']].forEach(([step,label]) => {
-      const b = button('aether-cam-step', label, () => setCamStep(prefix, step));
-      b.dataset.step = step;
-      steps.appendChild(b);
-    });
-    const close = button('aether-sheet-close', 'Cerrar ajustes ×', () => closeCamSheet());
-    close.hidden = true;
-    steps.appendChild(close);
-    toolbar.insertAdjacentElement('afterend', steps);
-
+    if (!mode) return;
+    // Keep the mobile image/settings/result state machine without rendering
+    // the redundant 01/02/03 stepper on desktop.
     const preview = mode.querySelector('.preview-panel');
     const stage = mode.querySelector('.image-stage');
     const switcher = mode.querySelector('#vPreviewSwitch');
@@ -379,10 +368,14 @@
     const groups = node('div','aether-command-groups');
     const group = (name, children) => {
       const g = node('div','aether-command-group');
+      g.dataset.group = String(name).toLowerCase();
       g.appendChild(node('span','aether-command-label',name));
       children.forEach(child => { if (child) g.appendChild(child); });
       return g;
     };
+    const layoutButtons = Array.from(controls.children);
+    const viewGroup = group('Vista', layoutButtons);
+    const moreGroup = group('Más', [more]);
     groups.append(
       group('Archivo',[file,save]),
       group('Análisis',[validate]),
@@ -405,9 +398,103 @@
       }
     }
 
+    const editorHead = layout.querySelector('.editor-head');
+    const editorTools = layout.querySelector('.editor-tools');
+    const simTabs = layout.querySelector('.sim-tabs');
+    const trajectoryControls = $('trajectoryViewControls');
+    const syncDesktopNcToolbar = () => {
+      if (isDesktopWorkspace()) {
+        if (viewGroup.parentElement !== groups) groups.appendChild(viewGroup);
+        if (more && more.parentElement !== moreGroup) moreGroup.appendChild(more);
+        if (moreGroup.parentElement !== groups) groups.appendChild(moreGroup);
+        if (controls.parentElement) controls.remove();
+        if (editorHead && editorTools && editorTools.parentElement !== editorHead) {
+          editorTools.classList.add('nc-editor-actions');
+          editorHead.appendChild(editorTools);
+        }
+        if (simTabs && trajectoryControls && trajectoryControls.parentElement !== simTabs) {
+          simTabs.appendChild(trajectoryControls);
+        }
+        document.body.classList.add('aether-desktop-workspace');
+      } else {
+        layoutButtons.forEach(b => controls.appendChild(b));
+        if (viewGroup.parentElement) viewGroup.remove();
+        if (more && more.parentElement !== actions) actions.appendChild(more);
+        if (moreGroup.parentElement) moreGroup.remove();
+        if (controls.parentElement !== toolbar) toolbar.insertAdjacentElement('afterend', controls);
+        if (editorHead && editorTools && editorTools.parentElement === editorHead) {
+          editorTools.classList.remove('nc-editor-actions');
+          editorHead.insertAdjacentElement('afterend', editorTools);
+        }
+        if (simTabs && trajectoryControls && trajectoryControls.parentElement === simTabs) {
+          simTabs.insertAdjacentElement('afterend', trajectoryControls);
+        }
+        document.body.classList.remove('aether-desktop-workspace');
+      }
+    };
+    syncDesktopNcToolbar();
+    window.addEventListener('resize', syncDesktopNcToolbar);
+
     let storedLayout = null;
     try { storedLayout = localStorage.getItem(isMobile() ? 'logoraster-nc-layout-mobile' : 'logoraster-nc-layout-desktop'); } catch (_) {}
     setNcLayout(storedLayout || (isMobile() ? 'simulation' : 'split'), false);
+  }
+
+  function organizeDesktopCamBars() {
+    const modes = [
+      { id:'mode-vcarve', filename:'vFilename', generate:'vGenerate', download:'vDownload' },
+      { id:'mode-zdepth', filename:'zFilename', generate:'zGenerate', download:'zDownload' }
+    ].map(cfg => {
+      const mode = $(cfg.id);
+      const toolbarActions = mode && mode.querySelector('.mode-toolbar .toolbar-actions');
+      const dock = mode && mode.querySelector('.bottom-dock');
+      const dockActions = dock && dock.querySelector('.dock-actions');
+      const preview = cfg.id === 'mode-vcarve' && mode.querySelector('.preview-panel');
+      const footer = preview && preview.querySelector('.preview-footer');
+      const switcher = cfg.id === 'mode-vcarve' && $('vPreviewSwitch');
+      return {
+        ...cfg, mode, toolbarActions, dock, dockActions,
+        file: toolbarActions && toolbarActions.querySelector('.file-btn'),
+        filenameNode: $(cfg.filename), generateNode: $(cfg.generate), downloadNode: $(cfg.download),
+        footer, switcher,
+        toggles: footer && footer.querySelector('.toggle-line'),
+        dimensions: $('vImageDimensions')
+      };
+    });
+    const sync = () => {
+      const desktop = isDesktopWorkspace();
+      modes.forEach(cfg => {
+        const {mode,toolbarActions,dock,dockActions,file,filenameNode,generateNode,downloadNode} = cfg;
+        if (!toolbarActions || !dockActions || !file || !filenameNode || !generateNode || !downloadNode) return;
+        if (desktop) {
+          dock.classList.add('cam-command-dock');
+          mode.classList.add('cam-desktop-compact');
+          [file,filenameNode,generateNode].forEach(el => dockActions.insertBefore(el,downloadNode));
+        } else {
+          toolbarActions.append(file,filenameNode,generateNode);
+          dock.classList.remove('cam-command-dock');
+          mode.classList.remove('cam-desktop-compact');
+        }
+        if (cfg.id === 'mode-vcarve') {
+          const {switcher,footer,toggles,dimensions} = cfg;
+          if (switcher && footer && toggles && dimensions) {
+            if (desktop) {
+              toggles.classList.add('v-preview-options');
+              dimensions.classList.add('v-preview-dimensions');
+              switcher.append(toggles,dimensions);
+              footer.classList.add('cam-preview-footer-relocated');
+            } else {
+              footer.append(toggles,dimensions);
+              toggles.classList.remove('v-preview-options');
+              dimensions.classList.remove('v-preview-dimensions');
+              footer.classList.remove('cam-preview-footer-relocated');
+            }
+          }
+        }
+      });
+    };
+    sync();
+    window.addEventListener('resize',sync);
   }
 
   function addPlaybackReadout() {
@@ -879,6 +966,7 @@
     addSheetBackdrop();
     addCamSteps('v','mode-vcarve');
     addCamSteps('z','mode-zdepth');
+    organizeDesktopCamBars();
     buildNcLayoutControls();
     buildBottomNavigation();
     createActionbar();
