@@ -377,31 +377,12 @@
     const editButtons = ['ncUndo','ncRedo','ncFind','ncExplain'].map(id => $(id)).filter(Boolean);
     const viewGroup = group('Vista', layoutButtons);
     const editGroup = group('Edición', editButtons);
-    const moreGroup = group('Más', [more]);
-    groups.append(
-      group('Archivo',[file,save]),
-      editGroup,
-      group('Análisis',[validate]),
-      group('Aprender',[library]),
-      group('Simulación',[stock])
-    );
-    if (actions && file && save && validate && stock) {
-      toolbar.insertBefore(groups, actions);
-      const filename = $('ncFilename');
-      if (filename) actions.insertBefore(filename, actions.firstChild);
-      if (more && !more.parentElement.isSameNode(actions)) actions.appendChild(more);
-      if (more) {
-        const menu = more.querySelector('.nc-toolbar-more-menu');
-        if (menu) {
-          const download = $('ncDownload');
-          const block = $('ncBlockToggle');
-          const tools = $('ncToolToggle');
-          [download,block,tools].forEach(el => { if (el) menu.appendChild(el); });
-        }
-      }
-    }
+    groups.append(group('Archivo',[file,save]),editGroup);
+    if (actions && file && save) toolbar.insertBefore(groups, actions);
 
     const editorTools = layout.querySelector('.editor-tools');
+    if(editorTools)[validate,library,$('ncDownload'),$('ncBlockToggle'),$('ncToolToggle')].forEach(el=>{if(el)editorTools.appendChild(el);});
+    if(more)more.remove();
     const editorStatus = $('ncDirty');
     const editorHeadRight = layout.querySelector('.editor-head-right');
     const syncDesktopNcToolbar = () => {
@@ -409,8 +390,7 @@
         if (viewGroup.parentElement !== groups) groups.appendChild(viewGroup);
         if (editGroup.parentElement !== groups) groups.appendChild(editGroup);
         editButtons.forEach(b => { if (b.parentElement !== editGroup) editGroup.appendChild(b); });
-        if (more && more.parentElement !== moreGroup) moreGroup.appendChild(more);
-        if (moreGroup.parentElement !== groups) groups.appendChild(moreGroup);
+        if (more) more.remove();
         if (controls.parentElement) controls.remove();
         if (editorStatus && editorHeadRight && editorStatus.parentElement !== editorHeadRight) {
           editorStatus.classList.add('nc-editor-status-inline');
@@ -422,8 +402,7 @@
         layoutButtons.forEach(b => controls.appendChild(b));
         if (viewGroup.parentElement) viewGroup.remove();
         if (editGroup.parentElement) editGroup.remove();
-        if (more && more.parentElement !== actions) actions.appendChild(more);
-        if (moreGroup.parentElement) moreGroup.remove();
+        if (more) more.remove();
         if (controls.parentElement !== toolbar) toolbar.insertAdjacentElement('afterend', controls);
         editButtons.forEach(b => { if (editorTools) editorTools.appendChild(b); });
         if (editorStatus && editorTools && editorStatus.parentElement !== editorTools) {
@@ -513,7 +492,12 @@
     timePanel.setAttribute('aria-label','Tiempo estimado de ejecución del programa NC');
     timePanel.setAttribute('aria-live','polite');
     timePanel.innerHTML = '<div class="aether-time-estimate-main"><span>TIEMPO TOTAL ESTIMADO</span><strong class="aether-time-estimate-total">—</strong></div><div class="aether-time-estimate-detail"><span>Transcurrido <b class="aether-time-estimate-elapsed">—</b></span><span>Restante <b class="aether-time-estimate-remaining">—</b></span></div><div class="aether-time-estimate-track"><i></i></div>';
-    controls.appendChild(timePanel);
+    const ncToolbar = document.querySelector('#mode-nc .nc-toolbar');
+    if(ncToolbar)ncToolbar.appendChild(timePanel);else controls.appendChild(timePanel);
+    const resetSimulation = $('resetBtn');
+    if(resetSimulation&&controls.parentElement!==toolbar)resetSimulation.insertAdjacentElement('afterend',controls);
+    const stockAction = $('ncStock');
+    if(stockAction&&stockAction.parentElement!==toolbar)toolbar.insertBefore(stockAction,$('playBtn'));
 
     const coordsLabel = readout.querySelector('.aether-sim-coords');
     const modalLabel = readout.querySelector('.aether-sim-modal');
