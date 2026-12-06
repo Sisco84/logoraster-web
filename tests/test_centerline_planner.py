@@ -44,3 +44,32 @@ def test_centerline_strategy_generates_real_nc_and_keeps_default_islands(tmp_pat
     assert "CONTORNEADO POR LINEA CENTRAL" in text
     assert "planificador centerline" in text
     assert "G1" in text
+
+
+
+def test_native_centerline_preserves_source_resolution_with_coarse_cam_step(tmp_path):
+    source = tmp_path / "fine_line_art.png"
+    output = tmp_path / "fine_line_art.nc"
+    image = np.full((220, 320), 255, dtype=np.uint8)
+    # A thin, antialiased-style curved stroke whose width is easily lost
+    # when the source is reduced to a 0.8 mm CAM raster.
+    for x in range(35, 285):
+        y = int(110 + 35 * np.sin(x / 34))
+        image[max(0, y-2):y+3, x-1:x+2] = 0
+    Image.fromarray(image, mode="L").save(source)
+
+    result = E.png_to_gcode(
+        str(source), str(output),
+        size_x_mm=96, size_y_mm=66, keep_ratio=False, crop=True,
+        threshold=128, depth_mm=0.8, step_mm=0.8,
+        tool_angle=90, tool_diameter=6.35, tool_tip_diameter=0.1,
+        tool_cut_length=6, feed_cut=600, feed_plunge=180, rapid=5000,
+        z_safe=10, z_travel=1, spindle=10000, planner="centerline",
+    )
+    text = output.read_text(encoding="utf-8")
+    assert result["planner"] == "centerline"
+    assert "Eje central nativo: 250x5" not in text  # recorte de margen conservado, no rejilla CAM
+    assert "Eje central nativo:" in text
+    assert "puntos:" in text
+    assert text.count("G1 X") > 100
+    assert "CONTORNEADO POR LINEA CENTRAL" in text
