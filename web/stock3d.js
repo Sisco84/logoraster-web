@@ -423,7 +423,7 @@
     let playbackSurfaceFrames=null,playbackSurfaceTimes=null,playbackInterpolatedValues=null,lastPlaybackFrame=-1;
     function halfToFloat(h){const sign=(h&0x8000)?-1:1,exp=(h>>10)&31,mant=h&1023;if(exp===0)return sign*Math.pow(2,-14)*(mant/1024);if(exp===31)return mant?NaN:sign*Infinity;return sign*Math.pow(2,exp-15)*(1+mant/1024);}
     async function loadPlaybackFrames(data){
-      playbackSurfaceFrames=null;playbackSurfaceTimes=null;lastPlaybackFrame=-1;
+      playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackInterpolatedValues=null;lastPlaybackFrame=-1;
       if(!data||!data.playback_frames||!data.playback_times||typeof DecompressionStream==='undefined')return false;
       try{const binary=atob(data.playback_frames),compressed=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)compressed[i]=binary.charCodeAt(i);
         const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
