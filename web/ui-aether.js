@@ -374,10 +374,13 @@
       return g;
     };
     const layoutButtons = Array.from(controls.children);
+    const editButtons = ['ncUndo','ncRedo','ncFind','ncExplain'].map(id => $(id)).filter(Boolean);
     const viewGroup = group('Vista', layoutButtons);
+    const editGroup = group('Edición', editButtons);
     const moreGroup = group('Más', [more]);
     groups.append(
       group('Archivo',[file,save]),
+      editGroup,
       group('Análisis',[validate]),
       group('Aprender',[library]),
       group('Simulación',[stock])
@@ -398,23 +401,20 @@
       }
     }
 
-    const editorHead = layout.querySelector('.editor-head');
     const editorTools = layout.querySelector('.editor-tools');
-    const simTabs = layout.querySelector('.sim-tabs');
-    const trajectoryControls = $('trajectoryViewControls');
+    const editorStatus = $('ncDirty');
+    const editorHeadRight = layout.querySelector('.editor-head-right');
     const syncDesktopNcToolbar = () => {
       if (isDesktopWorkspace()) {
         if (viewGroup.parentElement !== groups) groups.appendChild(viewGroup);
         if (more && more.parentElement !== moreGroup) moreGroup.appendChild(more);
         if (moreGroup.parentElement !== groups) groups.appendChild(moreGroup);
         if (controls.parentElement) controls.remove();
-        if (editorHead && editorTools && editorTools.parentElement !== editorHead) {
-          editorTools.classList.add('nc-editor-actions');
-          editorHead.appendChild(editorTools);
+        if (editorStatus && editorHeadRight && editorStatus.parentElement !== editorHeadRight) {
+          editorStatus.classList.add('nc-editor-status-inline');
+          editorHeadRight.appendChild(editorStatus);
         }
-        if (simTabs && trajectoryControls && trajectoryControls.parentElement !== simTabs) {
-          simTabs.appendChild(trajectoryControls);
-        }
+        if (editorTools) editorTools.classList.add('nc-editor-tools-empty');
         document.body.classList.add('aether-desktop-workspace');
       } else {
         layoutButtons.forEach(b => controls.appendChild(b));
@@ -422,13 +422,12 @@
         if (more && more.parentElement !== actions) actions.appendChild(more);
         if (moreGroup.parentElement) moreGroup.remove();
         if (controls.parentElement !== toolbar) toolbar.insertAdjacentElement('afterend', controls);
-        if (editorHead && editorTools && editorTools.parentElement === editorHead) {
-          editorTools.classList.remove('nc-editor-actions');
-          editorHead.insertAdjacentElement('afterend', editorTools);
+        editButtons.forEach(b => { if (editorTools) editorTools.appendChild(b); });
+        if (editorStatus && editorTools && editorStatus.parentElement !== editorTools) {
+          editorStatus.classList.remove('nc-editor-status-inline');
+          editorTools.appendChild(editorStatus);
         }
-        if (simTabs && trajectoryControls && trajectoryControls.parentElement === simTabs) {
-          simTabs.insertAdjacentElement('afterend', trajectoryControls);
-        }
+        if (editorTools) editorTools.classList.remove('nc-editor-tools-empty');
         document.body.classList.remove('aether-desktop-workspace');
       }
     };
@@ -681,6 +680,16 @@
       renderCamBreakdown(prefix);
     });
   }
+  function collapseInspectorByDefault() {
+    const body = $('inspectorBody');
+    const toggle = $('inspectorToggle');
+    if (body) body.hidden = true;
+    if (toggle) {
+      toggle.setAttribute('aria-expanded','false');
+      toggle.textContent = '＋ Inspector CNC · bajo demanda';
+    }
+  }
+
   function addInspectorExtensions() {
     const body = $('inspectorBody');
     const tabs = body && body.querySelector('.inspector-tabs');
@@ -972,6 +981,7 @@
     createActionbar();
     addCamBreakdowns();
     addInspectorExtensions();
+    collapseInspectorByDefault();
     addPlaybackReadout();
     addToolProfileDiagram();
     addTutorialDiagrams();
