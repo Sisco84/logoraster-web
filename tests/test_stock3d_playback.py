@@ -1,5 +1,9 @@
 from pathlib import Path
 
+import numpy as np
+
+from gcode_simulator import Move, _move_sample_count, _playback_checkpoint_targets
+
 
 def test_live_stock_snapshots_are_connected_to_webgl_playback():
     backend = Path("app.py").read_text(encoding="utf-8")
@@ -72,7 +76,8 @@ def test_calculate_stock_action_is_not_moved_next_to_playback_controls():
 def test_stock_playback_captures_intermediate_material_removal_during_cut_moves():
     engine = Path("engine/gcode_simulator.py").read_text(encoding="utf-8")
     backend = Path("app.py").read_text(encoding="utf-8")
-    assert "target_cut_times = (np.linspace(0.0, total_cut_seconds" in engine
+    assert "target_sample_positions = _playback_checkpoint_targets(moves, step, frame_count)" in engine
+    assert "move_sample_end = path_sample_elapsed + samples" in engine
     assert "_apply_move_sample_range(surface,playback_result,move,playback_offsets,last_applied+1,boundary)" in engine
     assert "frame_elapsed_times.append(move_start_time + fraction*move_duration)" in engine
     assert "frame_move_indices.append(move_index)" in engine
@@ -91,3 +96,21 @@ def test_light_theme_scrollbars_active_controls_and_editor_action_icons_are_visi
     assert "icons.search+'<span>Buscar</span>'" in ui
     assert "ui-aether.css?v=nc-light-contrast-2" in html
     assert "ui-aether.js?v=nc-editor-icons-2" in html
+
+
+
+def test_stock_checkpoints_are_evenly_spaced_by_cutter_path_progress():
+    moves = [
+        Move(0, 1, 1, (0.0, 0.0, -1.0), (1.0, 0.0, -1.0), 300.0, True),
+        Move(1, 2, 1, (1.0, 0.0, -1.0), (11.0, 0.0, -1.0), 3000.0, True),
+    ]
+    counts = [_move_sample_count(move, 1.0) for move in moves]
+    assert counts[1] > counts[0] * 5
+
+    targets = _playback_checkpoint_targets(moves, 1.0, 6)
+    total = sum(counts)
+    expected = np.linspace(0.0, float(total), 5, dtype=np.float64)[1:-1]
+
+    assert np.allclose(targets, expected)
+    intervals = np.diff(np.concatenate(([0.0], targets, [float(total)])))
+    assert np.allclose(intervals, intervals[0])
