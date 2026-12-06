@@ -17,6 +17,8 @@ def test_stock_3d_quality_presets_and_effective_resolution_feedback():
     assert 'id="ncGridResolutionNote"' in html
     assert "límite de 150.000 celdas aumentó el paso solicitado" in app
     assert '"grid_step": result.step' in backend
-    assert "grid_step=float(payload.grid_step), max_cells=150_000" in backend
+    assert "grid_step=float(payload.grid_step), max_cells=150_000, frame_count=36" in backend
+    assert '"playback_frames": playback_b64' in backend
+    assert '"playback_encoding": "zlib-float16-le"' in backend
     assert "math.sqrt(width_nominal*height_nominal/int(max_cells))" in engine
     assert "'ncGridPreset','ncGridStep','ncToolType'" in app
