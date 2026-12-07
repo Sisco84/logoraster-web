@@ -194,20 +194,28 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
     if length_sq <= 1e-18 or radius <= 0:
         return 0.0, 0.0
 
-    col0 = max(0, int(math.ceil((min(x0, x1) - radius - x_left) / sx - 0.5)))
-    col1 = min(cols - 1, int(math.floor((max(x0, x1) + radius - x_left) / sx - 0.5)))
-    row0 = max(0, int(math.ceil((y_top - max(y0, y1) - radius) / sy - 0.5)))
-    row1 = min(rows - 1, int(math.floor((y_top - min(y0, y1) + radius) / sy - 0.5)))
+    col0 = int(math.ceil((min(x0, x1) - radius - x_left) / sx - 0.5))
+    col1 = int(math.floor((max(x0, x1) + radius - x_left) / sx - 0.5))
+    row0 = int(math.ceil((y_top - max(y0, y1) - radius) / sy - 0.5))
+    row1 = int(math.floor((y_top - min(y0, y1) + radius) / sy - 0.5))
     if row0 > row1 or col0 > col1:
         return 0.0, 0.0
 
-    patch = target_surface[row0:row1 + 1, col0:col1 + 1]
-    if float(np.max(patch)) <= min(z0, z1) + 1e-7:
+    rr, cc = np.indices((row1 - row0 + 1, col1 - col0 + 1))
+    sample_rows, sample_cols = rr + row0, cc + col0
+    target_grid = np.zeros(sample_rows.shape, dtype=np.float32)
+    inside_map = (
+        (sample_rows >= 0) & (sample_rows < rows)
+        & (sample_cols >= 0) & (sample_cols < cols)
+    )
+    target_grid[inside_map] = target_surface[
+        sample_rows[inside_map], sample_cols[inside_map]
+    ]
+    if float(np.max(target_grid)) <= min(z0, z1) + 1e-7:
         return 0.0, 0.0
-    rr, cc = np.indices(patch.shape)
-    qx = x_left + (cc.ravel().astype(np.float64) + col0 + 0.5) * sx
-    qy = y_top - (rr.ravel().astype(np.float64) + row0 + 0.5) * sy
-    target = patch.ravel().astype(np.float64)
+    qx = x_left + (sample_cols.ravel().astype(np.float64) + 0.5) * sx
+    qy = y_top - (sample_rows.ravel().astype(np.float64) + 0.5) * sy
+    target = target_grid.ravel().astype(np.float64)
     keep = target > min(z0, z1) + 1e-7
     if not np.any(keep):
         return 0.0, 0.0
@@ -267,7 +275,7 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
         a = right - golden * (right - left)
         b = left + golden * (right - left)
         fa, fb = surface_at(a), surface_at(b)
-        for _ in range(28):
+        for _ in range(20):
             choose_left = fa <= fb
             old_left, old_right = left, right
             old_a, old_b = a, b
