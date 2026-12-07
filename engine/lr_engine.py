@@ -1273,6 +1273,10 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
     clearance = ndimage.distance_transform_edt(mask, sampling=(sy, sx))
     tan_half = math.tan(math.radians(float(tool_angle) / 2.0))
     tip_radius = max(0.0, float(tool_tip_diameter)) * 0.5
+    # The EDT measures centre-to-centre distance. Subtract the half diagonal
+    # of a source pixel so the complete truncated V-bit cross-section stays
+    # inside the pixel-cell union, including diagonal boundaries.
+    clearance_margin = 0.5 * math.hypot(sx, sy)
     output = []
     for path in paths:
         world = []
@@ -1281,7 +1285,8 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
         # una curva que salga del trazo fuente.
         smooth_path = _smooth_centerline_path(path, mask, clearance)
         for row, col, radius in smooth_path:
-            depth = min(float(max_depth), max(0.0, (radius - tip_radius) / max(tan_half, 1e-9)))
+            safe_radius = max(0.0, float(radius) - clearance_margin)
+            depth = min(float(max_depth), max(0.0, (safe_radius - tip_radius) / max(tan_half, 1e-9)))
             if depth < 0.03:
                 continue
             x = frame.xmin + (float(col) + 0.5) * sx
