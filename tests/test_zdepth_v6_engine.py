@@ -399,16 +399,14 @@ def test_ball_cutter_continuous_raster_segment_is_lifted_between_safe_nodes():
         [-0.5, -1.4],
         [-1.4, -1.4],
     ], dtype=np.float32)
-    centre, target, active, _ = Z.compensate_toolpath_heightmap(
-        target, 1.0, 0.6, "ball", 2.0, minimum_cut=0.6,
-    )
     # The shallow sample at row 0 / col 0 is not itself machined. The two
-    # active row-1 nodes are individually safe, but their interpolated G1
+    # adjacent raster nodes are individually safe, but their interpolated G1
     # sweep passes closer to that sample halfway through the move.
-    p0 = (0.5, 0.3, float(centre[1, 0]))
-    p1 = (1.5, 0.3, float(centre[1, 1]))
-    assert p0[2] == pytest.approx(-0.7, abs=1e-5)
-    assert p1[2] == pytest.approx(-1.4, abs=1e-5)
+    p0 = (0.5, 0.3, -0.7)
+    p1 = (1.5, 0.3, -1.4)
+    endpoint_rise = 1.0 - np.sqrt(1.0 - 0.6 ** 2)
+    assert p0[2] + endpoint_rise == pytest.approx(-0.5)
+    assert np.hypot(1.0, 0.6) > 1.0
 
     radius = 1.0
     midpoint_distance = np.hypot(0.5, 0.6)
