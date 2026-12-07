@@ -38,6 +38,19 @@ def test_tool_kernel_builds_distinct_flat_ball_and_vbit_profiles():
     assert any(point[2] > 0 for point in vbit)
 
 
+
+def test_tool_kernel_reuses_immutable_profile_samples():
+    Z._tool_kernel.cache_clear()
+
+    first = Z._tool_kernel(0.2, 0.2, "ball", 2.0)
+    second = Z._tool_kernel(0.2, 0.2, "ball", 2.0)
+
+    assert first[0] is second[0]
+    assert isinstance(first[0], tuple)
+    assert first[1] == pytest.approx(1.0)
+    with pytest.raises(TypeError):
+        first[0][0] = (0, 0, 999.0)
+
 def test_compensation_and_sweep_reject_non_finite_or_non_2d_maps():
     with pytest.raises(ValueError, match="matriz 2D"):
         Z.compensate_toolpath_heightmap(np.array([0.0, -1.0]), 0.2, 0.2)
