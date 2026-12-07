@@ -140,6 +140,23 @@ def _tool_kernel(step_x, step_y, tool_type, tool_diameter, tool_angle=90.0,
     return kernel, rmax
 
 
+def _tool_contact_radius_at_depth(tool_type, tool_diameter, tool_angle,
+                                  tool_tip_diameter, depth, maximum_radius=None):
+    """Maximum horizontal cutter reach at the deepest surface-link engagement."""
+    kind = str(tool_type).lower()
+    diameter = float(tool_diameter)
+    depth = max(0.0, float(depth))
+    radius = diameter * 0.5
+    if kind in ("flat", "plana", "endmill"):
+        return radius
+    if kind in ("ball", "ballnose", "esférica", "esferica"):
+        engaged = min(depth, radius)
+        return math.sqrt(max(0.0, 2.0 * radius * engaged - engaged * engaged))
+    tip_radius = max(0.0, float(tool_tip_diameter) * 0.5)
+    cone_radius = tip_radius + depth * math.tan(math.radians(float(tool_angle) * 0.5))
+    return min(radius if maximum_radius is None else float(maximum_radius), cone_radius)
+
+
 def compensate_toolpath_heightmap(z_map, step_x, step_y, tool_type="flat",
                                   tool_diameter=3.175, tool_angle=90.0,
                                   tool_tip_diameter=0.0, cut_length=20.0,
@@ -311,7 +328,7 @@ def _nearest_order(runs, start_xy, bidirectional=True, link_context=None):
         link = _safe_link_points(
             (float(current[0]), float(current[1]), current_z), start[:3],
             cfg["active"], cfg["zmap"], cfg["size_x_mm"], cfg["size_y_mm"],
-            cfg["x_left"], cfg["y_top"], cfg.get("tool_radius_mm", 0.0))
+            cfg["x_left"], cfg["y_top"], cfg.get("link_tool_radius_mm", 0.0))
         if link is not None:
             previous = (float(current[0]), float(current[1]), current_z)
             distance = 0.0
@@ -625,8 +642,13 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
     overcut = simulated < target_surface - 0.08
 
     runs = _extract_runs(active, toolpath_z, size_x_mm, size_y_mm, x_left, y_top)
+    max_engagement_depth = max(0.0, -float(np.min(toolpath_z[active]))) if active.any() else 0.0
+    link_tool_radius = _tool_contact_radius_at_depth(
+        tool_type, tool_diameter, tool_angle, tool_tip_diameter,
+        max_engagement_depth, maximum_radius=tool_radius,
+    )
     link_context = {
-        "active": active, "zmap": toolpath_z, "tool_radius_mm": tool_radius,
+        "active": active, "zmap": toolpath_z, "link_tool_radius_mm": link_tool_radius,
         "size_x_mm": size_x_mm, "size_y_mm": size_y_mm,
         "x_left": x_left, "y_top": y_top,
         "z_safe": z_safe, "z_travel": z_travel,
