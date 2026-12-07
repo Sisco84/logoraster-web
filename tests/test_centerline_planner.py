@@ -223,7 +223,7 @@ def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator(monke
             emitter, [path], feed_cut=600.0, feed_plunge=180.0, z_travel=1.0,
         )
         arc_line = emitter.lines[-1]
-        nc = "\\n".join((
+        nc = "\n".join((
             "G21", "G90", "G17", "G94",
             f"G0 X{path[0][0]:.3f} Y{path[0][1]:.3f} Z1.000",
             "G1 Z-0.600 F180", arc_line,
