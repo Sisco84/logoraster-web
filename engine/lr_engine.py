@@ -1273,6 +1273,11 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
     clearance = ndimage.distance_transform_edt(mask, sampling=(sy, sx))
     tan_half = math.tan(math.radians(float(tool_angle) / 2.0))
     tip_radius = max(0.0, float(tool_tip_diameter)) * 0.5
+    # The EDT measures centre-to-centre distance. For a smoothed point,
+    # use the nearest source-pixel centre as a conservative reference, subtract
+    # the point offset and the half diagonal of an outside pixel cell. This
+    # avoids bilinear EDT interpolation overestimating the cutter clearance.
+    half_pixel_diagonal = 0.5 * math.hypot(sx, sy)
     output = []
     for path in paths:
         world = []
@@ -1281,7 +1286,19 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
         # una curva que salga del trazo fuente.
         smooth_path = _smooth_centerline_path(path, mask, clearance)
         for row, col, radius in smooth_path:
-            depth = min(float(max_depth), max(0.0, (radius - tip_radius) / max(tan_half, 1e-9)))
+            nearest_row = int(np.clip(np.rint(row), 0, h - 1))
+            nearest_col = int(np.clip(np.rint(col), 0, w - 1))
+            point_offset = math.hypot(
+                (float(row) - nearest_row) * sy,
+                (float(col) - nearest_col) * sx,
+            )
+            clearance_lower_bound = max(
+                0.0,
+                float(clearance[nearest_row, nearest_col])
+                - point_offset - half_pixel_diagonal,
+            )
+            safe_radius = min(max(0.0, float(radius)), clearance_lower_bound)
+            depth = min(float(max_depth), max(0.0, (safe_radius - tip_radius) / max(tan_half, 1e-9)))
             if depth < 0.03:
                 continue
             x = frame.xmin + (float(col) + 0.5) * sx
