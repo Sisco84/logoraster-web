@@ -50,7 +50,7 @@ test('precomputes exact dirty bounds for each material checkpoint', () => {
     0, 0, 0,
     0, 5, 0,
     0, 0, 7,
-    0, 0, 7,
+    0, 5, 0,
     9, 0, 7,
   ]);
   const bounds = buildFrameDirtyBounds(frames, 6, 3, 3);
