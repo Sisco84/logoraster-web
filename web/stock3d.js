@@ -486,7 +486,7 @@
         playbackSurfaceFrames=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);playbackSurfaceTimes=data.playback_times.map(Number);playbackInterpolatedValues=new Float32Array(frameSize);
         const playbackCore=window.LogoRasterPlayback;
         playbackSurfaceDirtyBounds=playbackCore&&playbackCore.buildFrameDirtyBounds
-          ?playbackCore.buildFrameDirtyBounds(playbackSurfaceFrames,frameSize,nx,count):null;
+          ?await playbackCore.buildFrameDirtyBounds(playbackSurfaceFrames,frameSize,nx,count):null;
         lastPlaybackFrame=-1;return true;
       }catch(error){playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackInterpolatedValues=null;playbackSurfaceDirtyBounds=null;console.warn('No se pudieron cargar los checkpoints de material:',error);return false;}
     }
