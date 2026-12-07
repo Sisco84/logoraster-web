@@ -524,6 +524,54 @@ def _link_swept_footprint_is_active(x0, y0, x1, y1, active, touched_cells,
                     return False
     return True
 
+def _link_swept_height_is_safe(x0, y0, z0, x1, y1, z1, zmap, touched_cells,
+                                 x_left, y_top, step_x, step_y, tool_radius_mm):
+    """Check that the interpolated link never goes below nearby compensated samples.
+
+    The compensated Z map is an upper bound on the centre height required at
+    each sample. Requiring the segment's lowest endpoint Z to stay above every
+    sample reached by the cutter is conservative for the whole linear move.
+    """
+    radius = float(tool_radius_mm)
+    if radius <= 0 or not touched_cells:
+        return True
+    rows, cols = zmap.shape
+    half_diagonal = 0.5 * math.hypot(step_x, step_y)
+    reach = radius + half_diagonal
+    candidate_reach = reach + half_diagonal
+    max_dc = int(math.ceil(candidate_reach / step_x))
+    max_dr = int(math.ceil(candidate_reach / step_y))
+    segment_min_z = min(float(z0), float(z1))
+    vx, vy = x1 - x0, y1 - y0
+    length_sq = vx * vx + vy * vy
+    limit_sq = reach * reach
+    checked = set()
+
+    for touched_row, touched_col in touched_cells:
+        row0 = max(0, touched_row - max_dr)
+        row1 = min(rows, touched_row + max_dr + 1)
+        col0 = max(0, touched_col - max_dc)
+        col1 = min(cols, touched_col + max_dc + 1)
+        for row in range(row0, row1):
+            cy = y_top - (row + 0.5) * step_y
+            for col in range(col0, col1):
+                cell = (row, col)
+                if cell in checked:
+                    continue
+                checked.add(cell)
+                if float(zmap[row, col]) <= segment_min_z + 1e-6:
+                    continue
+                cx = x_left + (col + 0.5) * step_x
+                if length_sq > 1e-18:
+                    t = max(0.0, min(1.0, ((cx - x0) * vx + (cy - y0) * vy) / length_sq))
+                    qx, qy = x0 + t * vx, y0 + t * vy
+                else:
+                    qx, qy = x0, y0
+                if (cx - qx) ** 2 + (cy - qy) ** 2 <= limit_sq + 1e-12:
+                    return False
+    return True
+
+
 def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None, tool_radius_mm=0.0, link_clearance=None, has_inactive=None):
     """Return intermediate surface-following points only if the whole link is active."""
     dx, dy = start[0] - current[0], start[1] - current[1]
@@ -568,6 +616,20 @@ def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left
         if not (0 <= row < rows and 0 <= col < cols and active[row, col]):
             return None
         links.append((x, y, _sample_z_bilinear(zmap, x, y, size_x_mm, size_y_mm, x_left, y_top)))
+    # Validate each actual linear G-code segment, including the complete cutter
+    # footprint. Bilinear centre-height interpolation alone can dip below a
+    # nearby sample's compensated height between two generated link points.
+    if float(tool_radius_mm) > 0:
+        points = [current, *links, start]
+        for a, b in zip(points, points[1:]):
+            segment_cells = _supercover_grid_cells(
+                a[0], a[1], b[0], b[1], xl, yt, sx, sy, rows, cols,
+            )
+            if not _link_swept_height_is_safe(
+                a[0], a[1], a[2], b[0], b[1], b[2], zmap, segment_cells,
+                xl, yt, sx, sy, tool_radius_mm,
+            ):
+                return None
     # The final endpoint is supplied by the next run.
     return links
 
