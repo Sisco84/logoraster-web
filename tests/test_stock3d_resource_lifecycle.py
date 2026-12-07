@@ -16,6 +16,15 @@ def test_stock3d_disposes_previous_webgl_meshes_when_loading_new_stock():
     assert "gl.deleteVertexArray(mesh.vao)" in renderer
     assert "gl.deleteBuffer(mesh.ib)" in renderer
     assert "for(const buffer of mesh.buffers)" in renderer
+    assert "function makeMesh(positions,normals,colors,indices,mode=0)" in renderer
+    make_mesh = renderer.split("function makeMesh(", 1)[1].split(
+        "// Release GPU allocations", 1
+    )[0]
+    assert "catch(error){" in make_mesh
+    assert "gl.deleteVertexArray(vao)" in make_mesh
+    assert "gl.deleteBuffer(ib)" in make_mesh
+    assert "for(const buffer of buffers)" in make_mesh
+    assert make_mesh.index("buffers.push(b)") < make_mesh.index("gl.bufferData(gl.ARRAY_BUFFER")
     assert "if(!collection||renderer!=='webgl')return;" in renderer
 
     load = renderer.split("function load(data){", 1)[1].split(
