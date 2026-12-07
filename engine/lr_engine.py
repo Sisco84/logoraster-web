@@ -320,14 +320,19 @@ def _cropped(im, threshold, invert, crop):
     return im
 
 
+def effective_vcarve_image(input_file, threshold=128, invert=False, crop=True, gray=None):
+    """Return the exact source image region used by V-Carve after threshold/invert cropping."""
+    threshold = _check_threshold(threshold)
+    im = gray if gray is not None else load_gray(input_file)
+    return _cropped(im, threshold, bool(invert), bool(crop))
+
+
 def image_aspect(input_file, threshold=128, invert=False, crop=True, gray=None):
     """(ancho, alto) en píxeles de la imagen efectiva tras EXIF y recorte.
 
     ``gray`` admite la imagen ya cargada con load_gray (para recalcular al mover el umbral).
     """
-    threshold = _check_threshold(threshold)
-    im = gray if gray is not None else load_gray(input_file)
-    return _cropped(im, threshold, bool(invert), bool(crop)).size
+    return effective_vcarve_image(input_file, threshold, invert, crop, gray).size
 
 
 def heightmap_aspect(gray, invert=False, crop_black=False, black_threshold=0):
