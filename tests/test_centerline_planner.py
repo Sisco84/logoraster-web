@@ -466,3 +466,26 @@ def test_centerline_simplification_never_exceeds_original_depth_envelope():
             fraction = (x[index] - start[0]) / (end[0] - start[0])
             interpolated_depth = start[2] + fraction * (end[2] - start[2])
             assert interpolated_depth <= depth[index] + 1e-8
+
+
+def test_build_raster_program_passes_vbit_angle_to_centerline_arc_clearance(monkeypatch):
+    captured = []
+    original = E._emit_centerline_world
+
+    def spy(*args, **kwargs):
+        captured.append(float(args[-1]))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(E, "_emit_centerline_world", spy)
+    E.build_raster_program(
+        np.ones((4, 4), dtype=bool),
+        np.full((4, 4), 0.6, dtype=np.float32),
+        frame=E.WorkFrame(4.0, 4.0, 4, 4),
+        planner="centerline",
+        centerline_paths=[[(0.0, 0.0, 0.6), (1.0, 0.0, 0.6)]],
+        feed_cut=600.0, feed_plunge=180.0, rapid=5000.0,
+        z_safe=10.0, z_travel=1.0, spindle=10000,
+        tool_angle=120.0,
+    )
+
+    assert captured == [120.0]
