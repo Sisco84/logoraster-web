@@ -388,6 +388,77 @@ def _sample_z_bilinear(zmap, x, y, size_x_mm, size_y_mm, x_left=None, y_top=None
     return float(a * (1 - ty) + b * ty)
 
 
+def _supercover_grid_cells(x0, y0, x1, y1, x_left, y_top, step_x, step_y, rows, cols):
+    """Return every grid cell touched by a segment, including corner contacts."""
+    gx0, gy0 = (x0 - x_left) / step_x, (y_top - y0) / step_y
+    gx1, gy1 = (x1 - x_left) / step_x, (y_top - y1) / step_y
+    dx, dy = gx1 - gx0, gy1 - gy0
+    col, row = int(math.floor(gx0)), int(math.floor(gy0))
+    end_col, end_row = int(math.floor(gx1)), int(math.floor(gy1))
+    step_col = 1 if dx > 0 else (-1 if dx < 0 else 0)
+    step_row = 1 if dy > 0 else (-1 if dy < 0 else 0)
+    t_delta_col = abs(1.0 / dx) if step_col else float("inf")
+    t_delta_row = abs(1.0 / dy) if step_row else float("inf")
+    next_col_boundary = col + 1 if step_col > 0 else col
+    next_row_boundary = row + 1 if step_row > 0 else row
+    t_max_col = ((next_col_boundary - gx0) / dx) if step_col else float("inf")
+    t_max_row = ((next_row_boundary - gy0) / dy) if step_row else float("inf")
+    cells, seen = [], set()
+    along_vertical_boundary = (
+        abs(dx) < 1e-12 and abs(gx0 - round(gx0)) < 1e-9
+    )
+    along_horizontal_boundary = (
+        abs(dy) < 1e-12 and abs(gy0 - round(gy0)) < 1e-9
+    )
+
+    def add_cell(r, c):
+        row_candidates = (r, r - 1) if along_horizontal_boundary else (r,)
+        col_candidates = (c, c - 1) if along_vertical_boundary else (c,)
+        for rr in row_candidates:
+            for cc in col_candidates:
+                if 0 <= rr < rows and 0 <= cc < cols and (rr, cc) not in seen:
+                    seen.add((rr, cc))
+                    cells.append((rr, cc))
+
+    def add_boundary_neighbours(gx, gy):
+        base_col, base_row = int(math.floor(gx)), int(math.floor(gy))
+        col_candidates = [base_col]
+        row_candidates = [base_row]
+        if abs(gx - round(gx)) < 1e-9:
+            col_candidates.append(int(round(gx)) - 1)
+        if abs(gy - round(gy)) < 1e-9:
+            row_candidates.append(int(round(gy)) - 1)
+        for r in row_candidates:
+            for c in col_candidates:
+                add_cell(r, c)
+
+    add_boundary_neighbours(gx0, gy0)
+    limit = rows + cols + abs(end_row - row) + abs(end_col - col) + 4
+    for _ in range(limit):
+        if (row, col) == (end_row, end_col):
+            break
+        if t_max_col < t_max_row - 1e-12:
+            col += step_col
+            t_max_col += t_delta_col
+            add_cell(row, col)
+        elif t_max_row < t_max_col - 1e-12:
+            row += step_row
+            t_max_row += t_delta_row
+            add_cell(row, col)
+        else:
+            # At a grid corner the centreline touches both side cells as well
+            # as the diagonal destination cell.
+            add_cell(row, col + step_col)
+            add_cell(row + step_row, col)
+            col += step_col
+            row += step_row
+            t_max_col += t_delta_col
+            t_max_row += t_delta_row
+            add_cell(row, col)
+    add_boundary_neighbours(gx1, gy1)
+    return cells
+
+
 def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None):
     """Return intermediate surface-following points only if the whole link is active."""
     dx, dy = start[0] - current[0], start[1] - current[1]
@@ -398,6 +469,12 @@ def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left
     xl = -size_x_mm / 2.0 if x_left is None else x_left
     yt = size_y_mm / 2.0 if y_top is None else y_top
     sx, sy = size_x_mm / cols, size_y_mm / rows
+    touched_cells = _supercover_grid_cells(
+        current[0], current[1], start[0], start[1],
+        xl, yt, sx, sy, rows, cols,
+    )
+    if any(not active[row, col] for row, col in touched_cells):
+        return None
     count = max(2, int(math.ceil(dist / max(min(sx, sy) * 0.45, 1e-6))))
     links = []
     for j in range(1, count):

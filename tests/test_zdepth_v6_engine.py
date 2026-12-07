@@ -191,3 +191,30 @@ def test_nearest_order_expands_when_nearest_endpoints_belong_to_consumed_runs():
 
     assert len(ordered) == len(runs)
     assert {run["row"] for run in ordered} == set(range(9))
+
+
+
+def test_safe_surface_link_rejects_inactive_cell_touched_only_at_diagonal_corner():
+    active = np.ones((4, 4), dtype=bool)
+    active[0, 1] = False
+    zmap = np.full((4, 4), -0.5, dtype=np.float32)
+
+    link = Z._safe_link_points(
+        (0.5, 3.5, -0.5), (2.5, 1.5, -0.5),
+        active, zmap, 4.0, 4.0, x_left=0.0, y_top=4.0,
+    )
+
+    assert link is None
+
+
+def test_safe_surface_link_checks_both_sides_of_grid_aligned_boundary():
+    active = np.ones((4, 4), dtype=bool)
+    active[1, 0] = False
+    zmap = np.full((4, 4), -0.5, dtype=np.float32)
+
+    link = Z._safe_link_points(
+        (1.0, 3.5, -0.5), (1.0, 0.5, -0.5),
+        active, zmap, 4.0, 4.0, x_left=0.0, y_top=4.0,
+    )
+
+    assert link is None
