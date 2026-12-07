@@ -1375,11 +1375,10 @@ def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
                 # Small violations can be corrected without retaining every
                 # shallow sample: lift both endpoints by the maximum overshoot.
                 # If either endpoint is already at the surface, keep the point.
-                # Keep a small numerical guard above the computed
-                # envelope: subsequent G-code rounding to 0.001 mm must
-                # not turn a mathematically safe interpolation into a
-                # microscopic overcut.
-                safe_lift = worst_depth_overshoot + 1e-5
+                # Keep enough clearance for the emitter's 0.001 mm Z
+                # formatting: nearest-value rounding can otherwise deepen
+                # a mathematically safe move by almost 0.0005 mm.
+                safe_lift = worst_depth_overshoot + 0.00051
                 if (start > 0 and end < len(points) - 1
                         and points[start, 2] >= safe_lift
                         and points[end, 2] >= safe_lift):
