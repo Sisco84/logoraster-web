@@ -276,7 +276,7 @@ def test_native_centerline_vbit_sweep_stays_inside_original_stroke(tmp_path):
             if z >= 0:
                 continue
             row, col = frame.cell_of(x, y)
-            assert 0 <= row < frame.ny and 0 <= col < frame.nx and active[row, col]
+            assert 0 <= row < frame.ny and 0 <= col < frame.nx and target[row, col]
             radius = tip_radius + (-z) * tan_half
             assert (x - radius >= frame.xmin and x + radius <= frame.xmax and
                     y - radius >= frame.ymin and y + radius <= frame.ymax)
