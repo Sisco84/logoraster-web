@@ -363,7 +363,9 @@ def test_centerline_arc_uses_shallowest_safe_depth_across_its_points():
     arc_lines = [line for line in emitter.lines if line.startswith(("G2 ", "G3 "))]
 
     assert len(arc_lines) == 1
-    assert "Z-0.600" in arc_lines[0]
+    # The arc bows away from the validated G1 chords; its sagitta is converted
+    # into a shallower V-bit depth before G2/G3 emission.
+    assert "Z-0.587" in arc_lines[0]
 
 
 def test_centerline_simplification_never_interpolates_deeper_than_local_safe_depth():
@@ -415,3 +417,21 @@ def test_centerline_simplification_keeps_curved_points_when_chord_uses_cutter_cl
     # clearance of this V-bit pass, despite being within the visual RDP
     # tolerance. Preserve the source point rather than overcut the stroke.
     assert (0.5, 0.02, 0.5) in simplified
+
+
+
+def test_centerline_arc_falls_back_to_g1_when_clearance_cannot_cover_arc_sagitta():
+    angles = np.linspace(0.0, np.pi / 2.0, 12)
+    path = [
+        (10.0 + 5.0 * np.cos(a), 20.0 + 5.0 * np.sin(a), 0.04)
+        for a in angles
+    ]
+    assert E._fit_centerline_arc(path, 0) is not None
+
+    emitter = E.Emitter(rapid=5000.0, start=(0.0, 0.0, 10.0))
+    E._emit_centerline_world(
+        emitter, [path], feed_cut=600.0, feed_plunge=180.0, z_travel=1.0,
+    )
+
+    assert not any(line.startswith(("G2 ", "G3 ")) for line in emitter.lines)
+    assert any(line.startswith("G1 X") for line in emitter.lines)
