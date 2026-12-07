@@ -374,7 +374,7 @@ def test_centerline_simplification_never_interpolates_deeper_than_local_safe_dep
     ]
 
     simplified = E._simplify_centerline_world(
-        path, tolerance_mm=0.025, max_segment_mm=1.5,
+        path, tolerance_mm=0.025, max_segment_mm=3.0,
     )
 
     assert (1.0, 0.0, 0.58) in simplified
