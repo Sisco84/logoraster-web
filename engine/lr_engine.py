@@ -1177,14 +1177,13 @@ def _smooth_centerline_segment(path, mask, clearance, smoothing_px=0.65):
 
 
 def _centerline_corner_indices(path, lookahead=3, min_turn_degrees=42.0):
-    """Detecta vértices persistentes usando tangentes a ambos lados del punto."""
+    """Detecta vértices persistentes y centra la detección en el giro máximo."""
     points = np.asarray(path, dtype=float)
     if len(points) < 2 * int(lookahead) + 1:
         return []
     window = max(2, int(lookahead))
     threshold = math.cos(math.radians(float(min_turn_degrees)))
-    corners = []
-    last_corner = -window
+    candidates = []
     for index in range(window, len(points) - window):
         incoming = points[index] - points[index - window]
         outgoing = points[index + window] - points[index]
@@ -1193,11 +1192,26 @@ def _centerline_corner_indices(path, lookahead=3, min_turn_degrees=42.0):
         if norm_in < window * 0.65 or norm_out < window * 0.65:
             continue
         cosine = float(np.dot(incoming, outgoing) / (norm_in * norm_out))
-        if cosine < threshold and index - last_corner >= window * 2:
-            corners.append(index)
-            last_corner = index
-    return corners
+        if cosine < threshold:
+            candidates.append((index, cosine))
 
+    # Un mismo vértice puede activar el umbral en varios píxeles vecinos.
+    # Agrupamos esos candidatos y conservamos el punto con el giro más fuerte,
+    # evitando fijar el inicio de la curva de aproximación en vez de la esquina.
+    clusters = []
+    cluster_gap = max(1, window // 2)
+    for candidate in candidates:
+        if clusters and candidate[0] - clusters[-1][-1][0] <= cluster_gap:
+            clusters[-1].append(candidate)
+        else:
+            clusters.append([candidate])
+
+    corners = []
+    for cluster in clusters:
+        index, _ = min(cluster, key=lambda item: item[1])
+        if not corners or index - corners[-1] >= window * 2:
+            corners.append(index)
+    return corners
 
 def _smooth_centerline_path(path, mask, clearance, smoothing_px=0.65,
                             preserve_corners=True, corner_lookahead=3,
