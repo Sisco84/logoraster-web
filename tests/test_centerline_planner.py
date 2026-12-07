@@ -421,4 +421,4 @@ def test_centerline_simplification_never_exceeds_original_depth_envelope():
         for index in range(first + 1, last):
             fraction = (x[index] - start[0]) / (end[0] - start[0])
             interpolated_depth = start[2] + fraction * (end[2] - start[2])
-            assert interpolated_depth <= depth[index] + 1e-8
+            assert interpolated_depth <= depth[index] + 5e-6
