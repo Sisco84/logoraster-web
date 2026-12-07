@@ -192,3 +192,28 @@ def test_closed_cavity_rejects_empty_masks():
             empty, empty.astype(np.float32), step_mm=0.2,
             tool_angle=90, tip_diameter=0.1, tool_diameter=1.0,
         )
+
+
+def test_vbit_depth_map_keeps_the_swept_cone_inside_the_raster_target_boundary():
+    mask = np.zeros((60, 60), dtype=bool)
+    mask[10:50, 10:50] = True
+    step = 0.2
+    angle = 120.0
+    tip_diameter = 0.2
+    depth = E.build_vbit_depth_map(
+        mask, step, angle, depth_max=2.0,
+        tip_diameter=tip_diameter, tool_diameter=8.0, tool_cut_length=10.0,
+    )
+    clearance = E.build_distance_field(mask, step)
+    half_cell_diagonal = 0.5 * np.hypot(step, step)
+    swept_radius = tip_diameter * 0.5 + depth * np.tan(np.radians(angle / 2.0))
+    machined = depth > 0
+
+    assert machined.any()
+    assert depth[10, 30] == 0.0
+    assert np.all(
+        swept_radius[machined]
+        <= clearance[machined] - half_cell_diagonal + 1e-6
+    )
+    assert np.all(depth[~mask] == 0.0)
+
