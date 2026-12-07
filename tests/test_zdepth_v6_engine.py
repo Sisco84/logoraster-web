@@ -534,6 +534,7 @@ def test_continuous_sweep_clearance_matches_dense_reference_for_all_cutter_profi
                     tip_diameter, cut_length,
                 )[1]
                 effective_radius = cutter
+            assert effective_radius == pytest.approx(radius)
 
             min_surface = np.full(len(points_x), np.inf, dtype=float)
             for fraction in fractions:
