@@ -398,3 +398,20 @@ def test_centerline_simplification_lifts_interior_endpoints_for_tiny_depth_overs
     assert any(np.allclose(point, (3.0, -1.0, 0.595)) for point in simplified)
     assert np.isclose(path[0][2], 0.60)
     assert np.isclose(path[-1][2], 0.58)
+
+
+def test_centerline_simplification_keeps_curved_points_when_chord_uses_cutter_clearance():
+    path = [
+        (0.0, 0.0, 0.5),
+        (0.5, 0.02, 0.5),
+        (1.0, 0.0, 0.5),
+    ]
+
+    simplified = E._simplify_centerline_world(
+        path, tolerance_mm=0.025, max_segment_mm=3.0, tool_angle=90.0,
+    )
+
+    # The 0.02 mm lateral shortcut would consume the entire available
+    # clearance of this V-bit pass, despite being within the visual RDP
+    # tolerance. Preserve the source point rather than overcut the stroke.
+    assert (0.5, 0.02, 0.5) in simplified
