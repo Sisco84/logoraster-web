@@ -157,6 +157,144 @@ def _tool_contact_radius_at_depth(tool_type, tool_diameter, tool_angle,
     return min(radius if maximum_radius is None else float(maximum_radius), cone_radius)
 
 
+def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
+                                   x_left, y_top, tool_type, tool_diameter,
+                                   tool_angle=90.0, tool_tip_diameter=0.0):
+    """Return endpoint Z lifts needed to keep one linear G1 sweep above the target.
+
+    For every heightmap sample touched by the cutter, minimize the cutter's
+    swept surface along the complete segment. The cutter profile plus linear
+    Z interpolation is convex along a segment, so a vectorized golden-section
+    search finds its minimum without relying on fixed-distance sampling.
+    """
+    x0, y0, z0 = map(float, p0[:3])
+    x1, y1, z1 = map(float, p1[:3])
+    sx, sy = float(step_x), float(step_y)
+    kind = str(tool_type).lower()
+    diameter = float(tool_diameter)
+    radius = diameter * 0.5
+    tip_radius = max(0.0, float(tool_tip_diameter) * 0.5)
+    tangent = math.tan(math.radians(float(tool_angle) * 0.5))
+    if kind in ("flat", "plana", "endmill"):
+        profile_kind = "flat"
+    elif kind in ("ball", "ballnose", "esférica", "esferica"):
+        profile_kind = "ball"
+    else:
+        profile_kind = "vbit"
+        from vbit_tool_model import vbit_profile
+        profile = vbit_profile({"tool_type": "V-bit", "diameter": diameter,
+            "angle": tool_angle, "tip_diameter": tool_tip_diameter})
+        radius = float(profile["cone_top_radius"])
+        tip_radius = float(profile["tip_radius"])
+        tangent = float(profile["tan_half"])
+
+    rows, cols = target_surface.shape
+    vx, vy = x1 - x0, y1 - y0
+    length_sq = vx * vx + vy * vy
+    if length_sq <= 1e-18 or radius <= 0:
+        return 0.0, 0.0
+
+    col0 = max(0, int(math.ceil((min(x0, x1) - radius - x_left) / sx - 0.5)))
+    col1 = min(cols - 1, int(math.floor((max(x0, x1) + radius - x_left) / sx - 0.5)))
+    row0 = max(0, int(math.ceil((y_top - max(y0, y1) - radius) / sy - 0.5)))
+    row1 = min(rows - 1, int(math.floor((y_top - min(y0, y1) + radius) / sy - 0.5)))
+    if row0 > row1 or col0 > col1:
+        return 0.0, 0.0
+
+    patch = target_surface[row0:row1 + 1, col0:col1 + 1]
+    rr, cc = np.indices(patch.shape)
+    qx = x_left + (cc.ravel().astype(np.float64) + col0 + 0.5) * sx
+    qy = y_top - (rr.ravel().astype(np.float64) + row0 + 0.5) * sy
+    target = patch.ravel().astype(np.float64)
+    keep = target > min(z0, z1) + 1e-7
+    if not np.any(keep):
+        return 0.0, 0.0
+    qx, qy, target = qx[keep], qy[keep], target[keep]
+
+    px, py = qx - x0, qy - y0
+    projection = (px * vx + py * vy) / length_sq
+    perpendicular_sq = np.maximum(0.0, px * px + py * py - projection * projection * length_sq)
+    inside = perpendicular_sq <= radius * radius + 1e-10
+    if not np.any(inside):
+        return 0.0, 0.0
+    qx, qy, target = qx[inside], qy[inside], target[inside]
+    projection, perpendicular_sq = projection[inside], perpendicular_sq[inside]
+    half_span = np.sqrt(np.maximum(0.0, radius * radius - perpendicular_sq) / length_sq)
+    lower = np.maximum(0.0, projection - half_span)
+    upper = np.minimum(1.0, projection + half_span)
+    intersects = lower <= upper
+    if not np.any(intersects):
+        return 0.0, 0.0
+    qx, qy, target = qx[intersects], qy[intersects], target[intersects]
+    lower, upper = lower[intersects], upper[intersects]
+
+    def surface_at(t):
+        px_t = x0 + t * vx
+        py_t = y0 + t * vy
+        distance = np.hypot(qx - px_t, qy - py_t)
+        z = z0 + t * (z1 - z0)
+        if profile_kind == "flat":
+            rise = np.zeros_like(distance)
+        elif profile_kind == "ball":
+            rise = radius - np.sqrt(np.maximum(0.0, radius * radius - distance * distance))
+        else:
+            rise = np.maximum(0.0, distance - tip_radius) / tangent
+        return z + rise
+
+    if profile_kind == "flat":
+        t_star = np.where(z1 < z0, upper, lower)
+    else:
+        left, right = lower.copy(), upper.copy()
+        golden = (math.sqrt(5.0) - 1.0) * 0.5
+        a = right - golden * (right - left)
+        b = left + golden * (right - left)
+        fa, fb = surface_at(a), surface_at(b)
+        for _ in range(28):
+            choose_left = fa <= fb
+            right = np.where(choose_left, b, right)
+            left = np.where(choose_left, left, a)
+            b = np.where(choose_left, a, left + golden * (right - left))
+            a = np.where(choose_left, right - golden * (right - left), b)
+            fa = surface_at(a)
+            fb = surface_at(b)
+        t_star = 0.5 * (left + right)
+
+    minimum_surface = surface_at(t_star)
+    deficit = np.maximum(0.0, target - minimum_surface)
+    if not np.any(deficit > 1e-6):
+        return 0.0, 0.0
+    denom = np.maximum(1e-12, (1.0 - t_star) ** 2 + t_star ** 2)
+    lift0 = np.max(deficit * (1.0 - t_star) / denom)
+    lift1 = np.max(deficit * t_star / denom)
+    return float(lift0), float(lift1)
+
+
+def _enforce_continuous_run_clearance(runs, target_surface, toolpath_z,
+                                      step_x, step_y, x_left, y_top,
+                                      tool_type, tool_diameter, tool_angle,
+                                      tool_tip_diameter):
+    """Lift raster nodes only where the continuous cutter sweep needs clearance."""
+    changed = 0
+    for run in runs:
+        pts = run["pts"]
+        for index in range(len(pts) - 1):
+            p0, p1 = pts[index], pts[index + 1]
+            lift0, lift1 = _segment_sweep_clearance_lift(
+                p0, p1, target_surface, step_x, step_y, x_left, y_top,
+                tool_type, tool_diameter, tool_angle, tool_tip_diameter,
+            )
+            if lift0 <= 1e-6 and lift1 <= 1e-6:
+                continue
+            z0 = min(0.0, float(p0[2]) + lift0)
+            z1 = min(0.0, float(p1[2]) + lift1)
+            pts[index] = (*p0[:2], z0, *p0[3:])
+            pts[index + 1] = (*p1[:2], z1, *p1[3:])
+            toolpath_z[p0[3], p0[4]] = z0
+            toolpath_z[p1[3], p1[4]] = z1
+            changed += 1
+    return changed
+
+
 def compensate_toolpath_heightmap(z_map, step_x, step_y, tool_type="flat",
                                   tool_diameter=3.175, tool_angle=90.0,
                                   tool_tip_diameter=0.0, cut_length=20.0,
@@ -636,6 +774,12 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         active = toolpath_z < -float(min_depth_useful)
         target_surface = np.minimum(raw_z, 0.0).astype(np.float32)
         tool_radius = float(tool_diameter) / 2.0
+    runs = _extract_runs(active, toolpath_z, size_x_mm, size_y_mm, x_left, y_top)
+    if compensate_tool and runs:
+        _enforce_continuous_run_clearance(
+            runs, target_surface, toolpath_z, step_x, step_y, x_left, y_top,
+            tool_type, tool_diameter, tool_angle, tool_tip_diameter,
+        )
     # Only samples that become actual toolpath points may remove material.
     # Pixels discarded by the minimum-depth threshold remain untouched stock.
     sweep_path_z=np.where(active,toolpath_z,0.0).astype(np.float32)
@@ -644,7 +788,6 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
     residual = simulated > target_surface + 0.08
     overcut = simulated < target_surface - 0.08
 
-    runs = _extract_runs(active, toolpath_z, size_x_mm, size_y_mm, x_left, y_top)
     max_engagement_depth = max(0.0, -float(np.min(toolpath_z[active]))) if active.any() else 0.0
     link_tool_radius = _tool_contact_radius_at_depth(
         tool_type, tool_diameter, tool_angle, tool_tip_diameter,
