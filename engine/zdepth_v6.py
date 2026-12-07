@@ -404,11 +404,21 @@ def _supercover_grid_cells(x0, y0, x1, y1, x_left, y_top, step_x, step_y, rows, 
     t_max_col = ((next_col_boundary - gx0) / dx) if step_col else float("inf")
     t_max_row = ((next_row_boundary - gy0) / dy) if step_row else float("inf")
     cells, seen = [], set()
+    along_vertical_boundary = (
+        abs(dx) < 1e-12 and abs(gx0 - round(gx0)) < 1e-9
+    )
+    along_horizontal_boundary = (
+        abs(dy) < 1e-12 and abs(gy0 - round(gy0)) < 1e-9
+    )
 
     def add_cell(r, c):
-        if 0 <= r < rows and 0 <= c < cols and (r, c) not in seen:
-            seen.add((r, c))
-            cells.append((r, c))
+        row_candidates = (r, r - 1) if along_horizontal_boundary else (r,)
+        col_candidates = (c, c - 1) if along_vertical_boundary else (c,)
+        for rr in row_candidates:
+            for cc in col_candidates:
+                if 0 <= rr < rows and 0 <= cc < cols and (rr, cc) not in seen:
+                    seen.add((rr, cc))
+                    cells.append((rr, cc))
 
     def add_boundary_neighbours(gx, gy):
         base_col, base_row = int(math.floor(gx)), int(math.floor(gy))
