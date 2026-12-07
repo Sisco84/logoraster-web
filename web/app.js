@@ -15,6 +15,7 @@
     cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [], stockTimelineMoves:null, stockTimeline:null,
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
     undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '',
+    vGeometryToken: 0, vGeometryTimer: null,
   };
   const originNames = [
     'Esquina superior izquierda','Centro superior','Esquina superior derecha',
@@ -305,12 +306,52 @@
     $('vZoomFit').addEventListener('click',resetVView);
     if(window.ResizeObserver)new ResizeObserver(()=>renderVWorkpiece()).observe(stage);
   })();
+  async function refreshVGeometry(){
+    if(!state.vImage)return;
+    const sourceFile=state.vImage,token=++state.vGeometryToken,fd=new FormData();
+    fd.append('file',sourceFile);
+    fd.append('threshold',String(num('vThreshold')));
+    fd.append('invert',String($('vInvert').checked));
+    fd.append('crop',String($('vCrop').checked));
+    try{
+      const result=await api('/api/vcarve/geometry',{method:'POST',body:fd});
+      if(token!==state.vGeometryToken||state.vImage!==sourceFile)return;
+      const aspect=Number(result.aspect);
+      if(!Number.isFinite(aspect)||aspect<=0)throw new Error('La proporción efectiva de la imagen no es válida.');
+      state.vAspect=aspect;updateVAspect();
+      if($('vKeepRatio').checked)$('vHeight').value=(num('vWidth')/aspect).toFixed(2);
+      $('vImageDimensions').textContent=`${fmt(result.width_px,0)} × ${fmt(result.height_px,0)} px efectivos`;
+      const binary=atob(result.preview_png),bytes=new Uint8Array(binary.length);
+      for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      const previewUrl=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
+      const preview=new Image();
+      preview.onload=()=>{
+        if(token!==state.vGeometryToken||state.vImage!==sourceFile){URL.revokeObjectURL(previewUrl);return;}
+        const img=$('vPreviewImage'),previous=img.dataset.effectiveUrl;
+        img.dataset.effectiveUrl=previewUrl;
+        img.dataset.sourceUrl=previewUrl;
+        if(!img.dataset.alignedUrl)img.src=previewUrl;
+        if(previous&&previous!==previewUrl)URL.revokeObjectURL(previous);
+        updateFrameReadout('v');renderVWorkpiece();
+      };
+      preview.onerror=()=>{URL.revokeObjectURL(previewUrl);if(token===state.vGeometryToken)toast('No se pudo mostrar el recorte efectivo de V-Carve.',true);};
+      preview.src=previewUrl;
+    }catch(err){
+      if(token===state.vGeometryToken)toast(`No se pudo actualizar la geometría: ${err.message}`,true);
+    }
+  }
+  function scheduleVGeometryRefresh(delay=180){
+    if(state.vGeometryTimer)clearTimeout(state.vGeometryTimer);
+    state.vGeometryToken++;
+    state.vGeometryTimer=setTimeout(()=>{state.vGeometryTimer=null;refreshVGeometry();},delay);
+  }
   function loadImage(prefix,file) {
     if(!file)return Promise.resolve(false);
     return new Promise(resolve=>{
       const url=URL.createObjectURL(file), img=$(prefix==='v'?'vPreviewImage':'zPreviewImage');
       const previousUrl=img.dataset.objectUrl;
       const previousAlignedUrl=img.dataset.alignedUrl;
+      const previousEffectiveUrl=img.dataset.effectiveUrl;
       img.onload=()=>{
         if(prefix==='v') {
           state.vImage=file;state.vToolpathMoves=[];
@@ -333,9 +374,11 @@
           $('zFilename').textContent=file.name;$('zImageDimensions').textContent=`${img.naturalWidth} × ${img.naturalHeight} px`;
           $('zEmpty').hidden=true;updateFrameReadout('z');updateWorkflowSteps();
         }
-        img.hidden=false; img.dataset.objectUrl=url;img.dataset.sourceUrl=url;img.dataset.alignedUrl=''; img.onload=null;
+        img.hidden=false; img.dataset.objectUrl=url;img.dataset.sourceUrl=url;img.dataset.alignedUrl='';img.dataset.effectiveUrl='';img.onload=null;
         if(previousUrl)URL.revokeObjectURL(previousUrl);
         if(previousAlignedUrl)URL.revokeObjectURL(previousAlignedUrl);
+        if(previousEffectiveUrl)URL.revokeObjectURL(previousEffectiveUrl);
+        if(prefix==='v')scheduleVGeometryRefresh(0);
         resolve(true);
       };
       img.onerror=()=>{URL.revokeObjectURL(url);img.onload=null;img.onerror=null;toast('No se pudo abrir la imagen.',true);resolve(false);};
@@ -515,13 +558,11 @@
   $('vThreshold').addEventListener('input',()=>{
     $('vThresholdValue').textContent=$('vThreshold').value;
     drawVHistogram();
-    // Update the actual V-bit depth map shortly after the slider settles,
-    // while the histogram marker responds immediately during dragging.
-    scheduleVDepthPreview(180);
+    scheduleVDepthPreview(180);scheduleVGeometryRefresh(180);
   });
-  $('vInvert').addEventListener('change',()=>scheduleVDepthPreview());
+  $('vInvert').addEventListener('change',()=>{scheduleVDepthPreview();scheduleVGeometryRefresh();});
   $('vKeepRatio').addEventListener('change',()=>scheduleVDepthPreview(180));
-  $('vCrop').addEventListener('change',()=>scheduleVDepthPreview(180));
+  $('vCrop').addEventListener('change',()=>{scheduleVDepthPreview(180);scheduleVGeometryRefresh(180);});
   ['vWidth','vHeight','vDepth','vStep','vAngle','vDiameter','vTip','vCutLength'].forEach(id=>{
     $(id).addEventListener('input',()=>scheduleVDepthPreview());
     $(id).addEventListener('change',()=>scheduleVDepthPreview(150));
