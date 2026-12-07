@@ -35,6 +35,57 @@
     return Math.max(minDuration, length / safeFeed * 60);
   }
 
+  function buildFrameDirtyBounds(frames, frameSize, width, frameCount) {
+    const size = Math.max(0, Math.floor(Number(frameSize) || 0));
+    const columns = Math.max(1, Math.floor(Number(width) || 1));
+    const count = Math.max(0, Math.floor(Number(frameCount) || 0));
+    if (!size || !count || size % columns !== 0 || !frames || frames.length < size * count) {
+      throw new RangeError('Invalid playback frame dimensions.');
+    }
+    const rows = size / columns;
+    const bounds = new Int32Array(count * 4);
+    bounds.fill(-1);
+    for (let frame = 1; frame < count; frame++) {
+      const previousOffset = (frame - 1) * size;
+      const currentOffset = frame * size;
+      let minI = columns, minJ = rows, maxI = -1, maxJ = -1;
+      for (let k = 0; k < size; k++) {
+        if (frames[previousOffset + k] === frames[currentOffset + k]) continue;
+        const i = k % columns, j = Math.floor(k / columns);
+        if (i < minI) minI = i;
+        if (i > maxI) maxI = i;
+        if (j < minJ) minJ = j;
+        if (j > maxJ) maxJ = j;
+      }
+      const offset = frame * 4;
+      if (maxI >= 0) {
+        bounds[offset] = minI;
+        bounds[offset + 1] = minJ;
+        bounds[offset + 2] = maxI;
+        bounds[offset + 3] = maxJ;
+      }
+    }
+    return bounds;
+  }
+
+  function unionFrameDirtyBounds(bounds, firstFrame, lastFrame, width, height) {
+    const columns = Math.max(1, Math.floor(Number(width) || 1));
+    const rows = Math.max(1, Math.floor(Number(height) || 1));
+    if (!bounds || bounds.length % 4 !== 0) return null;
+    const last = Math.min(bounds.length / 4 - 1, Math.floor(Number(lastFrame) || 0));
+    const first = Math.max(1, Math.floor(Number(firstFrame) || 1));
+    let minI = columns, minJ = rows, maxI = -1, maxJ = -1;
+    for (let frame = first; frame <= last; frame++) {
+      const offset = frame * 4;
+      const a = bounds[offset], b = bounds[offset + 1];
+      const c = bounds[offset + 2], d = bounds[offset + 3];
+      if (c < a || d < b) continue;
+      minI = Math.min(minI, a); minJ = Math.min(minJ, b);
+      maxI = Math.max(maxI, c); maxJ = Math.max(maxJ, d);
+    }
+    return maxI < 0 ? null : [minI, minJ, maxI, maxJ];
+  }
+
   function positionAt(move, elapsedSeconds) {
     const start = Array.isArray(move && move.start) ? move.start : [0, 0, 0];
     const end = Array.isArray(move && move.end) ? move.end : start;
@@ -49,5 +100,5 @@
     return { progress, position, duration };
   }
 
-  return Object.freeze({ moveDuration, positionAt });
+  return Object.freeze({ moveDuration, positionAt, buildFrameDirtyBounds, unionFrameDirtyBounds });
 });
