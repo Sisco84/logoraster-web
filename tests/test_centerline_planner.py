@@ -364,3 +364,17 @@ def test_centerline_arc_uses_shallowest_safe_depth_across_its_points():
 
     assert len(arc_lines) == 1
     assert "Z-0.600" in arc_lines[0]
+
+
+def test_centerline_simplification_never_interpolates_deeper_than_local_safe_depth():
+    path = [
+        (0.0, 0.0, 0.60),
+        (1.0, 0.0, 0.58),
+        (2.0, 0.0, 0.60),
+    ]
+
+    simplified = E._simplify_centerline_world(
+        path, tolerance_mm=0.025, max_segment_mm=1.5,
+    )
+
+    assert (1.0, 0.0, 0.58) in simplified
