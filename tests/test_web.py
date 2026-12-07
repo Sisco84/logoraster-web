@@ -29,6 +29,43 @@ def test_health():
     assert r.status_code==200 and r.json()['engine']=='LogoRaster V8.7.0' and r.json()['version']=='3.1.0'
 
 
+def test_vcarve_geometry_matches_effective_crop_and_inversion():
+    im = Image.new("L", (200, 120), 255)
+    ImageDraw.Draw(im).rectangle((40, 20, 159, 79), fill=0)
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    files = {"file": ("geometry.png", buf.getvalue(), "image/png")}
+
+    cropped = client.post(
+        "/api/vcarve/geometry",
+        data={"threshold": "128", "invert": "false", "crop": "true"},
+        files=files, headers=csrf_headers(),
+    )
+    assert cropped.status_code == 200, cropped.text[:1000]
+    result = cropped.json()
+    assert (result["source_width_px"], result["source_height_px"]) == (200, 120)
+    assert (result["width_px"], result["height_px"]) == (120, 60)
+    assert result["aspect"] == 2.0
+    preview = Image.open(io.BytesIO(base64.b64decode(result["preview_png"])))
+    assert preview.size == (120, 60)
+
+    inverted = client.post(
+        "/api/vcarve/geometry",
+        data={"threshold": "128", "invert": "true", "crop": "true"},
+        files=files, headers=csrf_headers(),
+    )
+    assert inverted.status_code == 200, inverted.text[:1000]
+    assert (inverted.json()["width_px"], inverted.json()["height_px"]) == (200, 120)
+
+    uncropped = client.post(
+        "/api/vcarve/geometry",
+        data={"threshold": "128", "invert": "false", "crop": "false"},
+        files=files, headers=csrf_headers(),
+    )
+    assert uncropped.status_code == 200, uncropped.text[:1000]
+    assert (uncropped.json()["width_px"], uncropped.json()["height_px"]) == (200, 120)
+
+
 def test_vcarve():
     fields={
         'size_x_mm':'80','size_y_mm':'50','keep_ratio':'true','threshold':'128','invert':'false','crop':'true',
