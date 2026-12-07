@@ -1285,7 +1285,7 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
         def flush_segment():
             nonlocal world
             if len(world) >= 2:
-                output.append(_simplify_centerline_world(world))
+                output.append(_simplify_centerline_world(world, tool_angle=tool_angle))
             world = []
 
         # La spline elimina el aspecto dentado del esqueleto por píxeles.
@@ -1324,7 +1324,7 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
 
 
 
-def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
+def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5, tool_angle=90.0):
     """Reduce G1 point count while bounding 3D deviation and segment length."""
     points = np.array(path, dtype=float, copy=True)
     if len(points) <= 2:
@@ -1354,18 +1354,33 @@ def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
                 depth_projection = np.clip(
                     (xy_rel @ xy_segment) / xy_length_sq, 0.0, 1.0
                 )
+                closest_xy = points[start, :2] + depth_projection[:, None] * xy_segment
+                xy_errors = np.linalg.norm(interior[:, :2] - closest_xy, axis=1)
             elif length > 1e-12:
                 rel = interior - points[start]
                 depth_projection = np.clip(
                     (rel @ segment) / (length * length), 0.0, 1.0
                 )
+                xy_errors = np.linalg.norm(
+                    interior[:, :2] - points[start, :2], axis=1
+                )
             else:
                 depth_projection = np.zeros(len(interior), dtype=float)
+                xy_errors = np.linalg.norm(
+                    interior[:, :2] - points[start, :2], axis=1
+                )
             interpolated_depth = (
                 points[start, 2]
                 + depth_projection * (points[end, 2] - points[start, 2])
             )
-            depth_overshoot = interpolated_depth - interior[:, 2]
+            # A simplified chord can move laterally away from the validated
+            # centreline. Convert its maximum deviation into a shallower depth
+            # so the V-bit footprint remains inside the source clearance tube.
+            tan_half = math.tan(math.radians(float(tool_angle) * 0.5))
+            lateral_depth_margin = float(np.max(xy_errors)) / max(tan_half, 1e-9)
+            depth_overshoot = (
+                interpolated_depth + lateral_depth_margin - interior[:, 2]
+            )
             worst_depth_overshoot = float(np.max(depth_overshoot))
             depth_split_threshold = max(0.002, tolerance * 0.5)
             if worst_depth_overshoot > depth_split_threshold:
@@ -1375,11 +1390,15 @@ def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
                 # Small violations can be corrected without retaining every
                 # shallow sample: lift both endpoints by the maximum overshoot.
                 # If either endpoint is already at the surface, keep the point.
+                # Keep enough clearance for the emitter's 0.001 mm Z
+                # formatting: nearest-value rounding can otherwise deepen
+                # a mathematically safe move by almost 0.0005 mm.
+                safe_lift = worst_depth_overshoot + 0.00051
                 if (start > 0 and end < len(points) - 1
-                        and points[start, 2] >= worst_depth_overshoot
-                        and points[end, 2] >= worst_depth_overshoot):
-                    points[start, 2] -= worst_depth_overshoot
-                    points[end, 2] -= worst_depth_overshoot
+                        and points[start, 2] >= safe_lift
+                        and points[end, 2] >= safe_lift):
+                    points[start, 2] -= safe_lift
+                    points[end, 2] -= safe_lift
                     segment = points[end] - points[start]
                     length = float(np.linalg.norm(segment))
                 else:
@@ -1490,7 +1509,7 @@ def _fit_centerline_arc(path, start_index, max_points=12, tolerance_mm=0.04, z_t
         return start_index + count - 1, clockwise, float(center[0]), float(center[1])
     return None
 
-def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel):
+def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel, tool_angle=90.0):
     """Mecaniza polilíneas del eje central con profundidad limitada por el ancho real."""
     first_approach = True
     chains = 0
@@ -1515,15 +1534,36 @@ def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel):
             if arc is not None:
                 end_index, clockwise, center_x, center_y = arc
                 end_x, end_y, end_depth = path[end_index]
-                # Cada punto almacena una profundidad máxima segura. Usa la
-                # menor profundidad del arco completo: la media podría exceder
-                # el límite local en los puntos menos profundos.
-                arc_depth = min(float(point[2]) for point in path[index - 1:end_index + 1])
-                g.arc(clockwise, end_x, end_y, -arc_depth,
-                      center_x - g.pos[0], center_y - g.pos[1], feed_cut)
-                previous_depth = arc_depth
-                index = end_index + 1
-                continue
+                arc_points = np.asarray(path[index - 1:end_index + 1], dtype=float)
+                angles = np.unwrap(np.arctan2(
+                    arc_points[:, 1] - center_y, arc_points[:, 0] - center_x
+                ))
+                radius = math.hypot(
+                    arc_points[0, 0] - center_x, arc_points[0, 1] - center_y
+                )
+                # The fitted arc replaces the G1 chords between source points.
+                # Their exact sagitta bounds the lateral shortcut; reduce depth
+                # by sagitta/tan(angle/2) to keep the V-bit inside the validated
+                # clearance tube, then account for 0.001 mm G-code rounding.
+                sagitta = float(np.max(
+                    radius * (1.0 - np.cos(np.abs(np.diff(angles)) * 0.5))
+                ))
+                tan_half = max(math.tan(math.radians(float(tool_angle) * 0.5)), 1e-9)
+                arc_depth = (
+                    min(float(point[2]) for point in path[index - 1:end_index + 1])
+                    - sagitta / tan_half - 0.00051
+                )
+                if arc_depth >= 0.03:
+                    # Lift at the arc start before moving laterally; a helical
+                    # G2/G3 from the deeper source node would begin outside the
+                    # newly reduced arc-clearance envelope.
+                    if arc_depth < previous_depth - 1e-9:
+                        g.g1(feed_plunge, z=-arc_depth)
+                    g.arc(clockwise, end_x, end_y, -arc_depth,
+                          center_x - g.pos[0], center_y - g.pos[1], feed_cut)
+                    previous_depth = arc_depth
+                    index = end_index + 1
+                    continue
             x, y, depth = path[index]
             transition = min(previous_depth, depth)
             g.g1(feed_cut, x=x, y=y, z=-transition)
@@ -1575,7 +1615,7 @@ def _emit_centerline(g, paths, frame, depths, feed_cut, feed_plunge, z_travel):
 
 def build_raster_program(mask, safe_depth, *, size_mm=None, step=None, depth_mm=None, adaptive=True,
                          feed_cut, feed_plunge, rapid, z_safe, z_travel, spindle,
-                         frame=None, planner="islands", centerline_paths=None):
+                         frame=None, planner="islands", centerline_paths=None, tool_angle=90.0):
     """Genera NC V-Carve raster, islas, filas o contorneado central (V8.7)."""
     ny, nx = mask.shape
     if frame is None:
@@ -1600,7 +1640,7 @@ def build_raster_program(mask, safe_depth, *, size_mm=None, step=None, depth_mm=
         chains = em.chains
     elif planner == "centerline":
         if centerline_paths is not None:
-            chains = _emit_centerline_world(g, centerline_paths, feed_cut, feed_plunge, z_travel)
+            chains = _emit_centerline_world(g, centerline_paths, feed_cut, feed_plunge, z_travel, tool_angle)
         else:
             # Compatibilidad con llamadas antiguas del motor: el generador
             # principal usa la extracción nativa de la imagen original.
@@ -1728,7 +1768,7 @@ def png_to_gcode(
         mask, safe_adaptive_depth, depth_mm=depth_mm, frame=frame, planner=planner,
         adaptive=adaptive_vcarve, feed_cut=feed_cut, feed_plunge=feed_plunge,
         rapid=rapid, z_safe=z_safe, z_travel=z_travel, spindle=spindle,
-        centerline_paths=native_centerline_paths,
+        centerline_paths=native_centerline_paths, tool_angle=tool_angle,
     )
 
 

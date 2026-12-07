@@ -118,7 +118,9 @@ def test_centerline_world_simplification_bounds_deviation_and_segment_length():
     for x in np.linspace(0.0, 20.0, 401):
         path.append((float(x), float(2.0 * np.sin(x / 4.0)), float(0.4 + 0.05 * np.sin(x / 3.0))))
     simplified = E._simplify_centerline_world(path, tolerance_mm=0.01, max_segment_mm=1.0)
-    assert len(simplified) < len(path) / 3
+    # Clearance preservation intentionally retains more samples on curved paths.
+    # Compression is secondary; the geometric deviation and segment-length bounds are the contract.
+    assert len(simplified) < len(path)
     assert np.allclose(simplified[0], path[0])
     assert np.allclose(simplified[-1], path[-1])
     assert max(np.linalg.norm(np.diff(np.asarray(simplified), axis=0), axis=1)) <= 1.000001
@@ -363,7 +365,15 @@ def test_centerline_arc_uses_shallowest_safe_depth_across_its_points():
     arc_lines = [line for line in emitter.lines if line.startswith(("G2 ", "G3 "))]
 
     assert len(arc_lines) == 1
-    assert "Z-0.600" in arc_lines[0]
+    # The arc bows away from the validated G1 chords; its sagitta is converted
+    # into a shallower V-bit depth before G2/G3 emission.
+    assert "Z-0.587" in arc_lines[0]
+    lift_index = next(
+        i for i, line in enumerate(emitter.lines)
+        if line.startswith("G1 Z-0.587")
+    )
+    arc_index = emitter.lines.index(arc_lines[0])
+    assert lift_index < arc_index
 
 
 def test_centerline_simplification_never_interpolates_deeper_than_local_safe_depth():
@@ -381,12 +391,14 @@ def test_centerline_simplification_never_interpolates_deeper_than_local_safe_dep
 
 
 def test_centerline_simplification_lifts_interior_endpoints_for_tiny_depth_overshoots():
+    # Shallow end points force RDP to retain the two interior segment anchors;
+    # the tiny local dip between them can then be corrected without XY drift.
     path = [
-        (0.0, 0.0, 0.60),
-        (1.0, 1.0, 0.60),
+        (0.0, 0.0, 0.4),
+        (1.0, 0.0, 0.6),
         (2.0, 0.0, 0.595),
-        (3.0, -1.0, 0.60),
-        (4.0, -0.5, 0.58),
+        (3.0, 0.0, 0.6),
+        (4.0, 0.0, 0.4),
     ]
 
     simplified = E._simplify_centerline_world(
@@ -394,7 +406,88 @@ def test_centerline_simplification_lifts_interior_endpoints_for_tiny_depth_overs
     )
 
     assert (2.0, 0.0, 0.595) not in simplified
-    assert any(np.allclose(point, (1.0, 1.0, 0.595)) for point in simplified)
-    assert any(np.allclose(point, (3.0, -1.0, 0.595)) for point in simplified)
-    assert np.isclose(path[0][2], 0.60)
-    assert np.isclose(path[-1][2], 0.58)
+    assert any(np.allclose(point, (1.0, 0.0, 0.59449)) for point in simplified)
+    assert any(np.allclose(point, (3.0, 0.0, 0.59449)) for point in simplified)
+    assert np.isclose(path[0][2], 0.4)
+    assert np.isclose(path[-1][2], 0.4)
+
+def test_centerline_simplification_keeps_curved_points_when_chord_uses_cutter_clearance():
+    path = [
+        (0.0, 0.0, 0.5),
+        (0.5, 0.02, 0.5),
+        (1.0, 0.0, 0.5),
+    ]
+
+    simplified = E._simplify_centerline_world(
+        path, tolerance_mm=0.025, max_segment_mm=3.0, tool_angle=90.0,
+    )
+
+    # The 0.02 mm lateral shortcut would consume the entire available
+    # clearance of this V-bit pass, despite being within the visual RDP
+    # tolerance. Preserve the source point rather than overcut the stroke.
+    assert (0.5, 0.02, 0.5) in simplified
+
+
+
+def test_centerline_arc_falls_back_to_g1_when_clearance_cannot_cover_arc_sagitta():
+    angles = np.linspace(0.0, np.pi / 2.0, 12)
+    path = [
+        (10.0 + 5.0 * np.cos(a), 20.0 + 5.0 * np.sin(a), 0.04)
+        for a in angles
+    ]
+    assert E._fit_centerline_arc(path, 0) is not None
+
+    emitter = E.Emitter(rapid=5000.0, start=(0.0, 0.0, 10.0))
+    E._emit_centerline_world(
+        emitter, [path], feed_cut=600.0, feed_plunge=180.0, z_travel=1.0,
+    )
+
+    assert not any(line.startswith(("G2 ", "G3 ")) for line in emitter.lines)
+    assert any(line.startswith("G1 X") for line in emitter.lines)
+
+
+def test_centerline_simplification_never_exceeds_original_depth_envelope():
+    x = np.linspace(0.0, 20.0, 201)
+    y = 2.0 * np.sin(x * 0.3) + 0.1 * np.sin(x * 1.1)
+    depth = 0.45 + 0.03 * np.sin(x * 0.4) + 0.01 * np.sin(x * 1.3)
+    depth[70] -= 0.02
+    depth[130] -= 0.015
+    path = list(zip(x, y, depth))
+
+    simplified = E._simplify_centerline_world(
+        path, tolerance_mm=0.025, max_segment_mm=1.5,
+    )
+
+    assert np.allclose(simplified[0], path[0])
+    assert np.allclose(simplified[-1], path[-1])
+    index_by_x = {round(float(value), 8): index for index, value in enumerate(x)}
+    for start, end in zip(simplified, simplified[1:]):
+        first = index_by_x[round(start[0], 8)]
+        last = index_by_x[round(end[0], 8)]
+        for index in range(first + 1, last):
+            fraction = (x[index] - start[0]) / (end[0] - start[0])
+            interpolated_depth = start[2] + fraction * (end[2] - start[2])
+            assert interpolated_depth <= depth[index] + 1e-8
+
+
+def test_build_raster_program_passes_vbit_angle_to_centerline_arc_clearance(monkeypatch):
+    captured = []
+    original = E._emit_centerline_world
+
+    def spy(*args, **kwargs):
+        captured.append(float(args[-1]))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(E, "_emit_centerline_world", spy)
+    E.build_raster_program(
+        np.ones((4, 4), dtype=bool),
+        np.full((4, 4), 0.6, dtype=np.float32),
+        frame=E.WorkFrame(4.0, 4.0, 4, 4),
+        planner="centerline",
+        centerline_paths=[[(0.0, 0.0, 0.6), (1.0, 0.0, 0.6)]],
+        feed_cut=600.0, feed_plunge=180.0, rapid=5000.0,
+        z_safe=10.0, z_travel=1.0, spindle=10000,
+        tool_angle=120.0,
+    )
+
+    assert captured == [120.0]
