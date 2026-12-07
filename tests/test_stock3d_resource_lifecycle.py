@@ -48,5 +48,8 @@ def test_stock3d_clear_releases_scene_and_invalidates_async_playback():
     assert "playbackSurfaceDirtyBounds=null" in clear
     assert "disposeMeshes(meshes)" in clear
     assert "meshes=null" in clear
+    assert "gl.clearColor(0,0,0,0)" in clear
+    assert "gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)" in clear
+    assert "ctx.clearRect(0,0,canvas.width,canvas.height)" in clear
     assert "window.Stock3D?.clear?.();" in app
 
