@@ -361,3 +361,34 @@ def test_supercover_includes_all_cells_touched_at_exact_endpoint_corner_in_both_
 
     assert forward is None
     assert reverse is None
+
+
+def test_zdepth_generator_passes_tool_radius_to_emitted_surface_links(tmp_path, monkeypatch):
+    pixels = np.full((8, 8), 255, dtype=np.uint8)
+    pixels[2, 1:7] = 0
+    pixels[5, 1:7] = 0
+    source = tmp_path / "two-runs.png"
+    output = tmp_path / "two-runs.nc"
+    Image.fromarray(pixels, mode="L").save(source)
+
+    original = Z._safe_link_points
+    radii = []
+
+    def spy(*args, **kwargs):
+        radius = args[8] if len(args) > 8 else kwargs.get("tool_radius_mm", 0.0)
+        radii.append(float(radius))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(Z, "_safe_link_points", spy)
+    result = Z.generate_zdepth_gcode(
+        source, output, size_x_mm=8.0, size_y_mm=8.0,
+        resolution=8, max_depth=0.6, white_offset=0.0,
+        step_mm=1.0, feed_cut=600.0, feed_plunge=200.0,
+        rapid=1200.0, z_safe=5.0, z_travel=1.0,
+        tool_type="flat", tool_diameter=1.0, tool_cut_length=1.5,
+        compensate_tool=True, optimize_paths=True,
+    )
+
+    assert result["segments"] >= 2
+    assert len(radii) >= 2
+    assert radii[-1] == pytest.approx(0.5)
