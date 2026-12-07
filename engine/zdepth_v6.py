@@ -311,7 +311,7 @@ def _nearest_order(runs, start_xy, bidirectional=True, link_context=None):
         link = _safe_link_points(
             (float(current[0]), float(current[1]), current_z), start[:3],
             cfg["active"], cfg["zmap"], cfg["size_x_mm"], cfg["size_y_mm"],
-            cfg["x_left"], cfg["y_top"])
+            cfg["x_left"], cfg["y_top"], cfg.get("tool_radius_mm", 0.0))
         if link is not None:
             previous = (float(current[0]), float(current[1]), current_z)
             distance = 0.0
@@ -459,7 +459,47 @@ def _supercover_grid_cells(x0, y0, x1, y1, x_left, y_top, step_x, step_y, rows, 
     return cells
 
 
-def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None):
+def _link_swept_footprint_is_active(x0, y0, x1, y1, active, x_left, y_top,
+                                      step_x, step_y, tool_radius_mm):
+    """Conservatively reject a surface link whose cutter footprint reaches inactive cells.
+
+    Cell centres are tested against the segment expanded by the cutter radius and
+    half a cell diagonal. The half-diagonal makes the test conservative for the
+    complete square cell, not merely its centre sample.
+    """
+    radius = float(tool_radius_mm)
+    if not math.isfinite(radius) or radius < 0:
+        raise ValueError("El radio de herramienta del enlace debe ser finito y no negativo.")
+    if radius <= 0:
+        return True
+
+    rows, cols = active.shape
+    reach = radius + 0.5 * math.hypot(step_x, step_y)
+    col_min = max(0, int(math.ceil((min(x0, x1) - reach - x_left) / step_x - 0.5)))
+    col_max = min(cols - 1, int(math.floor((max(x0, x1) + reach - x_left) / step_x - 0.5)))
+    row_min = max(0, int(math.ceil((y_top - max(y0, y1) - reach) / step_y - 0.5)))
+    row_max = min(rows - 1, int(math.floor((y_top - min(y0, y1) + reach) / step_y - 0.5)))
+
+    vx, vy = x1 - x0, y1 - y0
+    length_sq = vx * vx + vy * vy
+    limit_sq = reach * reach
+    for row in range(row_min, row_max + 1):
+        cy = y_top - (row + 0.5) * step_y
+        for col in range(col_min, col_max + 1):
+            if active[row, col]:
+                continue
+            cx = x_left + (col + 0.5) * step_x
+            if length_sq > 1e-18:
+                t = max(0.0, min(1.0, ((cx - x0) * vx + (cy - y0) * vy) / length_sq))
+                qx, qy = x0 + t * vx, y0 + t * vy
+            else:
+                qx, qy = x0, y0
+            if (cx - qx) ** 2 + (cy - qy) ** 2 <= limit_sq + 1e-12:
+                return False
+    return True
+
+
+def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None, tool_radius_mm=0.0):
     """Return intermediate surface-following points only if the whole link is active."""
     dx, dy = start[0] - current[0], start[1] - current[1]
     dist = math.hypot(dx, dy)
@@ -474,6 +514,11 @@ def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left
         xl, yt, sx, sy, rows, cols,
     )
     if any(not active[row, col] for row, col in touched_cells):
+        return None
+    if not _link_swept_footprint_is_active(
+        current[0], current[1], start[0], start[1], active,
+        xl, yt, sx, sy, tool_radius_mm,
+    ):
         return None
     count = max(2, int(math.ceil(dist / max(min(sx, sy) * 0.45, 1e-6))))
     links = []
@@ -574,7 +619,7 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
 
     runs = _extract_runs(active, toolpath_z, size_x_mm, size_y_mm, x_left, y_top)
     link_context = {
-        "active": active, "zmap": toolpath_z,
+        "active": active, "zmap": toolpath_z, "tool_radius_mm": tool_radius,
         "size_x_mm": size_x_mm, "size_y_mm": size_y_mm,
         "x_left": x_left, "y_top": y_top,
         "z_safe": z_safe, "z_travel": z_travel,
