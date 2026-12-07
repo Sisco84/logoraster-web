@@ -233,3 +233,66 @@ def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator():
         assert any(line.startswith("G2 ") or line.startswith("G3 ") for line in emitter.lines)
         assert any(move.source_motion == expected_motion for move in parsed.moves)
         assert not any("no se han simulado" in warning for warning in parsed.warnings)
+
+
+
+def test_native_centerline_vbit_sweep_stays_inside_original_stroke(tmp_path):
+    source = tmp_path / "centerline_sweep.png"
+    output = tmp_path / "centerline_sweep.nc"
+    image = np.full((120, 120), 255, dtype=np.uint8)
+    for x in range(10, 110):
+        y = int(60 + 10 * np.sin(x / 12.0))
+        image[y - 4:y + 5, x] = 0
+    Image.fromarray(image, mode="L").save(source)
+
+    result = E.png_to_gcode(
+        str(source), str(output),
+        size_x_mm=60, size_y_mm=60, keep_ratio=False, crop=False,
+        threshold=128, depth_mm=0.8, step_mm=0.5,
+        tool_angle=120, tool_diameter=3.175, tool_tip_diameter=0.2,
+        tool_cut_length=12, feed_cut=600, feed_plunge=180, rapid=5000,
+        z_safe=10, z_travel=1, spindle=10000, planner="centerline",
+    )
+    frame = result["frame"]
+    _preview, target = E.prepare_mask(str(source), frame.nx, frame.ny, 128, False, False, False)
+    safe = E.constrain_path_depth_to_target(
+        target, target, frame.step, 0.8, 120, 0.2, 3.175, 12,
+    )
+    active = target & (safe >= 0.05)
+    parsed = GS.parse_gcode_text(output.read_text(encoding="utf-8"))
+    tan_half = np.tan(np.radians(60.0))
+    tip_radius = 0.1
+    checked = 0
+
+    for move in parsed.moves:
+        if move.code != 1 or max(move.start[2], move.end[2]) >= 0:
+            continue
+        length = max(abs(move.end[i] - move.start[i]) for i in range(3))
+        samples = np.linspace(0.0, 1.0, max(2, int(length / (frame.step / 4.0)) + 2))
+        for fraction in samples:
+            x = move.start[0] + (move.end[0] - move.start[0]) * fraction
+            y = move.start[1] + (move.end[1] - move.start[1]) * fraction
+            z = move.start[2] + (move.end[2] - move.start[2]) * fraction
+            if z >= 0:
+                continue
+            row, col = frame.cell_of(x, y)
+            assert 0 <= row < frame.ny and 0 <= col < frame.nx and active[row, col]
+            radius = tip_radius + (-z) * tan_half
+            assert (x - radius >= frame.xmin and x + radius <= frame.xmax and
+                    y - radius >= frame.ymin and y + radius <= frame.ymax)
+            extent = radius + 0.5 * np.hypot(frame.step_x, frame.step_y)
+            pad = int(np.ceil(extent / min(frame.step_x, frame.step_y))) + 1
+            for rr in range(max(0, row - pad), min(frame.ny, row + pad + 1)):
+                py = frame.row_y(rr)
+                for cc in range(max(0, col - pad), min(frame.nx, col + pad + 1)):
+                    px = frame.col_x(cc)
+                    dx = max(0.0, abs(px - x) - frame.step_x * 0.5)
+                    dy = max(0.0, abs(py - y) - frame.step_y * 0.5)
+                    if dx * dx + dy * dy <= radius * radius + 1e-9:
+                        assert target[rr, cc], (
+                            f"la envolvente de la V-bit sale del trazo en {rr},{cc} "
+                            f"desde {x:.2f},{y:.2f}, r={radius:.3f}"
+                        )
+            checked += 1
+
+    assert checked > 100
