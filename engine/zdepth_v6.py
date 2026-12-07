@@ -717,7 +717,8 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         pts = run["pts"]
         start = pts[0][:3]
         link = None if first or previous_end is None else _safe_link_points(
-            previous_end, start, active, toolpath_z, size_x_mm, size_y_mm, x_left, y_top)
+            previous_end, start, active, toolpath_z, size_x_mm, size_y_mm,
+            x_left, y_top, link_tool_radius)
         if first:
             # Preserve the intentionally slow first XY approach and Z1 clearance.
             dxy = math.hypot(start[0] - current_x, start[1] - current_y)
