@@ -393,5 +393,5 @@ def test_centerline_simplification_lifts_endpoints_for_tiny_depth_overshoots():
 
     assert len(simplified) == 2
     assert all(point[2] <= 0.595 + 1e-9 for point in simplified)
-    assert path[0][2] == pytest.approx(0.60)
-    assert path[-1][2] == pytest.approx(0.60)
+    assert np.isclose(path[0][2], 0.60)
+    assert np.isclose(path[-1][2], 0.60)
