@@ -771,7 +771,13 @@
       playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;lastPlaybackFrame=-1;
       disposeMeshes(meshes);
       meshes=null;
-      requestDraw();
+      if(renderer==='webgl'&&gl){
+        gl.bindVertexArray(null);
+        gl.clearColor(0,0,0,0);
+        gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      }else if(renderer==='canvas'&&ctx&&canvas){
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+      }
     }
     function resize(){requestDraw();}
     function setShowTool(value){showTool=!!value;requestDraw();}
