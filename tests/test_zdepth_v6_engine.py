@@ -414,16 +414,20 @@ def test_ball_cutter_continuous_raster_segment_is_lifted_between_safe_nodes():
     midpoint_surface = 0.5 * (p0[2] + p1[2]) + midpoint_rise
     assert midpoint_surface < float(target[0, 0]) - 0.1
 
-    lift0, lift1 = Z._segment_sweep_clearance_lift(
-        p0, p1, target, 1.0, 0.6, 0.0, 1.2, "ball", 2.0,
+    toolpath = np.zeros((2, 2), dtype=np.float32)
+    toolpath[1, 0], toolpath[1, 1] = p0[2], p1[2]
+    run = {"pts": [(*p0, 1, 0), (*p1, 1, 1)]}
+    changed = Z._enforce_continuous_run_clearance(
+        [run], target, toolpath, 1.0, 0.6, 0.0, 1.2,
+        "ball", 2.0, 90.0, 0.0, 20.0,
     )
-    assert lift0 > 0
-    assert lift1 > 0
+    assert changed == 1
 
-    safe_p0 = (p0[0], p0[1], min(0.0, p0[2] + lift0))
-    safe_p1 = (p1[0], p1[1], min(0.0, p1[2] + lift1))
+    safe_p0, safe_p1 = run["pts"]
     remaining0, remaining1 = Z._segment_sweep_clearance_lift(
         safe_p0, safe_p1, target, 1.0, 0.6, 0.0, 1.2, "ball", 2.0,
     )
     assert remaining0 <= 1e-5
     assert remaining1 <= 1e-5
+    assert safe_p0[2] >= p0[2]
+    assert safe_p1[2] >= p1[2]
