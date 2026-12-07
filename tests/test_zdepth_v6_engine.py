@@ -270,3 +270,19 @@ def test_safe_surface_link_can_pass_when_inactive_stock_is_outside_cutter_sweep(
     )
 
     assert link is not None
+
+
+
+def test_surface_link_contact_radius_uses_actual_tool_profile_and_engagement():
+    assert Z._tool_contact_radius_at_depth(
+        "flat", 3.0, 90.0, 0.2, 0.5,
+    ) == pytest.approx(1.5)
+    assert Z._tool_contact_radius_at_depth(
+        "ball", 4.0, 90.0, 0.2, 0.5,
+    ) == pytest.approx(np.sqrt(1.75))
+    assert Z._tool_contact_radius_at_depth(
+        "V-bit", 3.0, 90.0, 0.2, 1.0, maximum_radius=1.5,
+    ) == pytest.approx(1.1)
+    assert Z._tool_contact_radius_at_depth(
+        "V-bit", 3.0, 90.0, 0.2, 5.0, maximum_radius=1.5,
+    ) == pytest.approx(1.5)
