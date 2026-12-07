@@ -1509,7 +1509,7 @@ def _fit_centerline_arc(path, start_index, max_points=12, tolerance_mm=0.04, z_t
         return start_index + count - 1, clockwise, float(center[0]), float(center[1])
     return None
 
-def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel):
+def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel, tool_angle=90.0):
     """Mecaniza polilíneas del eje central con profundidad limitada por el ancho real."""
     first_approach = True
     chains = 0
@@ -1534,15 +1534,31 @@ def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel):
             if arc is not None:
                 end_index, clockwise, center_x, center_y = arc
                 end_x, end_y, end_depth = path[end_index]
-                # Cada punto almacena una profundidad máxima segura. Usa la
-                # menor profundidad del arco completo: la media podría exceder
-                # el límite local en los puntos menos profundos.
-                arc_depth = min(float(point[2]) for point in path[index - 1:end_index + 1])
-                g.arc(clockwise, end_x, end_y, -arc_depth,
-                      center_x - g.pos[0], center_y - g.pos[1], feed_cut)
-                previous_depth = arc_depth
-                index = end_index + 1
-                continue
+                arc_points = np.asarray(path[index - 1:end_index + 1], dtype=float)
+                angles = np.unwrap(np.arctan2(
+                    arc_points[:, 1] - center_y, arc_points[:, 0] - center_x
+                ))
+                radius = math.hypot(
+                    arc_points[0, 0] - center_x, arc_points[0, 1] - center_y
+                )
+                # The fitted arc replaces the G1 chords between source points.
+                # Their exact sagitta bounds the lateral shortcut; reduce depth
+                # by sagitta/tan(angle/2) to keep the V-bit inside the validated
+                # clearance tube, then account for 0.001 mm G-code rounding.
+                sagitta = float(np.max(
+                    radius * (1.0 - np.cos(np.abs(np.diff(angles)) * 0.5))
+                ))
+                tan_half = max(math.tan(math.radians(float(tool_angle) * 0.5)), 1e-9)
+                arc_depth = (
+                    min(float(point[2]) for point in path[index - 1:end_index + 1])
+                    - sagitta / tan_half - 0.00051
+                )
+                if arc_depth >= 0.03:
+                    g.arc(clockwise, end_x, end_y, -arc_depth,
+                          center_x - g.pos[0], center_y - g.pos[1], feed_cut)
+                    previous_depth = arc_depth
+                    index = end_index + 1
+                    continue
             x, y, depth = path[index]
             transition = min(previous_depth, depth)
             g.g1(feed_cut, x=x, y=y, z=-transition)
@@ -1594,7 +1610,7 @@ def _emit_centerline(g, paths, frame, depths, feed_cut, feed_plunge, z_travel):
 
 def build_raster_program(mask, safe_depth, *, size_mm=None, step=None, depth_mm=None, adaptive=True,
                          feed_cut, feed_plunge, rapid, z_safe, z_travel, spindle,
-                         frame=None, planner="islands", centerline_paths=None):
+                         frame=None, planner="islands", centerline_paths=None, tool_angle=90.0):
     """Genera NC V-Carve raster, islas, filas o contorneado central (V8.7)."""
     ny, nx = mask.shape
     if frame is None:
@@ -1619,7 +1635,7 @@ def build_raster_program(mask, safe_depth, *, size_mm=None, step=None, depth_mm=
         chains = em.chains
     elif planner == "centerline":
         if centerline_paths is not None:
-            chains = _emit_centerline_world(g, centerline_paths, feed_cut, feed_plunge, z_travel)
+            chains = _emit_centerline_world(g, centerline_paths, feed_cut, feed_plunge, z_travel, tool_angle)
         else:
             # Compatibilidad con llamadas antiguas del motor: el generador
             # principal usa la extracción nativa de la imagen original.
@@ -1747,7 +1763,7 @@ def png_to_gcode(
         mask, safe_adaptive_depth, depth_mm=depth_mm, frame=frame, planner=planner,
         adaptive=adaptive_vcarve, feed_cut=feed_cut, feed_plunge=feed_plunge,
         rapid=rapid, z_safe=z_safe, z_travel=z_travel, spindle=spindle,
-        centerline_paths=native_centerline_paths,
+        centerline_paths=native_centerline_paths, tool_angle=tool_angle,
     )
 
 
