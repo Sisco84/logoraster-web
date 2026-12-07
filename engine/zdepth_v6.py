@@ -307,6 +307,15 @@ def _enforce_continuous_run_clearance(runs, target_surface, toolpath_z,
                 toolpath_z[p0[3], p0[4]] = z0
                 toolpath_z[p1[3], p1[4]] = z1
                 segment_changed = True
+            else:
+                # If numerical convergence is unusually slow, leave this tiny
+                # segment at the stock plane rather than emit an uncertain cut.
+                p0, p1 = pts[index], pts[index + 1]
+                pts[index] = (*p0[:2], 0.0, *p0[3:])
+                pts[index + 1] = (*p1[:2], 0.0, *p1[3:])
+                toolpath_z[p0[3], p0[4]] = 0.0
+                toolpath_z[p1[3], p1[4]] = 0.0
+                segment_changed = True
             if segment_changed:
                 changed += 1
     return changed
