@@ -84,7 +84,9 @@ def _check(nc, frame, mask, safe):
                     py = frame.row_y(rr)
                     for cc in range(max(0, c - pad), min(frame.nx, c + pad + 1)):
                         px = frame.col_x(cc)
-                        if np.hypot(px - x, py - y) <= extent + 1e-9:
+                        dx = max(0.0, abs(px - x) - frame.step_x * 0.5)
+                        dy = max(0.0, abs(py - y) - frame.step_y * 0.5)
+                        if dx * dx + dy * dy <= cutter_radius * cutter_radius + 1e-9:
                             assert mask[rr, cc], (
                                 f"envolvente V-bit invade fuera de la máscara en celda {rr},{cc} "
                                 f"desde {x:.2f},{y:.2f}, r={cutter_radius:.3f}"
