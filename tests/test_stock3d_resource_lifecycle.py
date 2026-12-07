@@ -5,6 +5,8 @@ def test_stock3d_disposes_previous_webgl_meshes_when_loading_new_stock():
     renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
 
     assert "function disposeMesh(mesh)" in renderer
+    assert "if(!gl||!mesh)return;" in renderer
+    assert "if(mesh&&mesh.vao)disposeMesh(mesh);" in renderer
     assert "gl.deleteVertexArray(mesh.vao)" in renderer
     assert "gl.deleteBuffer(mesh.ib)" in renderer
     assert "for(const buffer of mesh.buffers)" in renderer
