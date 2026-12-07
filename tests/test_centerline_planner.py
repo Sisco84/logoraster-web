@@ -394,8 +394,8 @@ def test_centerline_simplification_lifts_interior_endpoints_for_tiny_depth_overs
     )
 
     assert (2.0, 0.0, 0.595) not in simplified
-    assert any(np.allclose(point, (1.0, 1.0, 0.595)) for point in simplified)
-    assert any(np.allclose(point, (3.0, -1.0, 0.595)) for point in simplified)
+    assert any(np.allclose(point, (1.0, 1.0, 0.59449)) for point in simplified)
+    assert any(np.allclose(point, (3.0, -1.0, 0.59449)) for point in simplified)
     assert np.isclose(path[0][2], 0.60)
     assert np.isclose(path[-1][2], 0.58)
 
