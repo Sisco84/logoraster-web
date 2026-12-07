@@ -227,25 +227,29 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
     if row0 > row1 or col0 > col1:
         return 0.0, 0.0
 
-    rr, cc = np.indices((row1 - row0 + 1, col1 - col0 + 1))
-    sample_rows, sample_cols = rr + row0, cc + col0
-    target_grid = np.zeros(sample_rows.shape, dtype=np.float32)
-    inside_map = (
-        (sample_rows >= 0) & (sample_rows < rows)
-        & (sample_cols >= 0) & (sample_cols < cols)
-    )
-    target_grid[inside_map] = target_surface[
-        sample_rows[inside_map], sample_cols[inside_map]
-    ]
-    if float(np.max(target_grid)) <= min(z0, z1) + 1e-7:
+    row_values = np.arange(row0, row1 + 1, dtype=np.intp)
+    col_values = np.arange(col0, col1 + 1, dtype=np.intp)
+    target_grid = np.zeros((row_values.size, col_values.size), dtype=np.float32)
+    valid_rows = np.flatnonzero((row_values >= 0) & (row_values < rows))
+    valid_cols = np.flatnonzero((col_values >= 0) & (col_values < cols))
+    if valid_rows.size and valid_cols.size:
+        target_grid[np.ix_(valid_rows, valid_cols)] = target_surface[
+            np.ix_(row_values[valid_rows], col_values[valid_cols])
+        ]
+    target_flat = target_grid.ravel()
+    minimum_z = min(z0, z1) + 1e-7
+    if float(np.max(target_flat)) <= minimum_z:
         return 0.0, 0.0
-    qx = x_left + (sample_cols.ravel().astype(np.float64) + 0.5) * sx
-    qy = y_top - (sample_rows.ravel().astype(np.float64) + 0.5) * sy
-    target = target_grid.ravel().astype(np.float64)
-    keep = target > min(z0, z1) + 1e-7
-    if not np.any(keep):
+    # Keep only relevant map samples before constructing their XY coordinates.
+    # This avoids four full-size integer index grids and two full-size float
+    # coordinate arrays for every segment in a long raster run.
+    sample_indices = np.flatnonzero(target_flat > minimum_z)
+    if not sample_indices.size:
         return 0.0, 0.0
-    qx, qy, target = qx[keep], qy[keep], target[keep]
+    sample_rows, sample_cols = np.divmod(sample_indices, col_values.size)
+    qx = x_left + (col_values[sample_cols].astype(np.float64) + 0.5) * sx
+    qy = y_top - (row_values[sample_rows].astype(np.float64) + 0.5) * sy
+    target = target_flat[sample_indices].astype(np.float64)
 
     px, py = qx - x0, qy - y0
     projection = (px * vx + py * vy) / length_sq
