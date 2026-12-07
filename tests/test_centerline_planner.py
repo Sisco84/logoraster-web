@@ -225,5 +225,9 @@ def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator():
         nc = "\\n".join(("G21", "G90", "G17", "G94", *emitter.lines))
         parsed = GS.parse_gcode_text(nc)
 
-        assert any(move.source_motion == expected_motion for move in parsed.moves)
+        assert any(line.startswith("G2 ") or line.startswith("G3 ") for line in emitter.lines), emitter.lines
+        assert any(move.source_motion == expected_motion for move in parsed.moves), (
+            emitter.lines, [(move.code, move.source_motion, move.start, move.end) for move in parsed.moves],
+            parsed.warnings,
+        )
         assert not any("no se han simulado" in warning for warning in parsed.warnings)
