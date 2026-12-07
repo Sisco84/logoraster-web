@@ -176,3 +176,18 @@ def test_link_aware_ordering_prefers_a_long_safe_link_over_a_short_retract():
     )
 
     assert [run["row"] for run in ordered] == [0, 2, 1]
+
+
+
+def test_nearest_order_expands_when_nearest_endpoints_belong_to_consumed_runs():
+    runs = [
+        {"row": i, "pts": [(0.1 + i * 0.01, 0.0, -0.2),
+                            (0.2 + i * 0.01, 0.0, -0.2)]}
+        for i in range(8)
+    ]
+    runs.append({"row": 8, "pts": [(100.0, 0.0, -0.2), (100.1, 0.0, -0.2)]})
+
+    ordered = Z._nearest_order(runs, (0.0, 0.0), bidirectional=True)
+
+    assert len(ordered) == len(runs)
+    assert {run["row"] for run in ordered} == set(range(9))
