@@ -218,3 +218,35 @@ def test_safe_surface_link_checks_both_sides_of_grid_aligned_boundary():
     )
 
     assert link is None
+
+
+def test_safe_surface_link_rejects_cutter_footprint_reaching_inactive_stock():
+    # The centreline remains in active row 1, but a 0.62 mm flat cutter
+    # reaches the inactive high-stock sample in row 0 while passing beside it.
+    active = np.ones((3, 4), dtype=bool)
+    active[0, 1] = False
+    zmap = np.full((3, 4), -1.0, dtype=np.float32)
+    zmap[0, 1] = 0.0
+
+    link = Z._safe_link_points(
+        (0.375, 1.9, -1.0), (2.625, 1.9, -1.0),
+        active, zmap, 4.0, 3.0, x_left=0.0, y_top=3.0,
+        tool_radius_mm=0.62,
+    )
+
+    assert link is None
+
+
+def test_safe_surface_link_can_pass_when_inactive_stock_is_outside_cutter_sweep():
+    active = np.ones((3, 4), dtype=bool)
+    active[0, 1] = False
+    zmap = np.full((3, 4), -1.0, dtype=np.float32)
+    zmap[0, 1] = 0.0
+
+    link = Z._safe_link_points(
+        (0.375, 1.9, -1.0), (2.625, 1.9, -1.0),
+        active, zmap, 4.0, 3.0, x_left=0.0, y_top=3.0,
+        tool_radius_mm=0.1,
+    )
+
+    assert link is not None
