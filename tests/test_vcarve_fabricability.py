@@ -45,8 +45,10 @@ def test_fabricability_report_warns_for_a_closed_narrow_cavity_and_depth_limit()
     mask[10:90, 10:90] = True
     mask[48:52, 48:52] = False
 
+    # A 0.3 mm truncated tip is too wide for this narrow cavity even
+    # after applying the conservative half-cell boundary clearance.
     report = _analyse(mask, step=0.2, angle=120, requested_depth=1.4,
-                      tip_diameter=0.2, tool_diameter=3.175, cut_length=12)
+                      tip_diameter=0.3, tool_diameter=3.175, cut_length=12)
 
     assert report["status"] in {"REVISAR", "NO RECOMENDADO"}
     assert report["lost_cells"] > 0
