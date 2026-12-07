@@ -437,6 +437,25 @@ def test_zdepth_generator_passes_tool_radius_to_emitted_surface_links(tmp_path, 
     assert radii[-1] == pytest.approx(0.5)
 
 
+def test_continuous_sweep_does_not_allocate_dense_numpy_index_grids(monkeypatch):
+    target = np.full((8, 8), -1.0, dtype=np.float32)
+    target[3, 3] = -0.1
+
+    def reject_dense_indices(*args, **kwargs):
+        pytest.fail("continuous sweep should use sparse coordinate vectors")
+
+    monkeypatch.setattr(Z.np, "indices", reject_dense_indices)
+    lift0, lift1 = Z._segment_sweep_clearance_lift(
+        (2.5, 4.5, -0.6), (3.5, 4.5, -0.9),
+        target, 1.0, 1.0, 0.0, 8.0, "ball", 2.0,
+    )
+
+    assert np.isfinite(lift0)
+    assert np.isfinite(lift1)
+    assert lift0 >= 0.0
+    assert lift1 >= 0.0
+
+
 def test_ball_cutter_continuous_raster_segment_is_lifted_between_safe_nodes():
     target = np.full((6, 6), -1.4, dtype=np.float32)
     target[2, 2] = -0.5
