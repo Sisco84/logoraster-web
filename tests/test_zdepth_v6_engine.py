@@ -410,7 +410,7 @@ def test_ball_cutter_continuous_raster_segment_is_lifted_between_safe_nodes():
     midpoint_distance = np.hypot(0.5, 0.6)
     midpoint_rise = radius - np.sqrt(radius ** 2 - midpoint_distance ** 2)
     midpoint_surface = 0.5 * (p0[2] + p1[2]) + midpoint_rise
-    assert midpoint_surface < float(target[0, 0]) - 0.1
+    assert midpoint_surface < float(target[2, 2]) - 0.1
 
     toolpath = np.full((6, 6), -1.4, dtype=np.float32)
     toolpath[3, 2], toolpath[3, 3] = p0[2], p1[2]
