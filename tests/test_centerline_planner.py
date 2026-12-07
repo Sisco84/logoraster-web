@@ -389,12 +389,14 @@ def test_centerline_simplification_never_interpolates_deeper_than_local_safe_dep
 
 
 def test_centerline_simplification_lifts_interior_endpoints_for_tiny_depth_overshoots():
+    # Shallow end points force RDP to retain the two interior segment anchors;
+    # the tiny local dip between them can then be corrected without XY drift.
     path = [
-        (0.0, 0.0, 0.60),
-        (1.0, 1.0, 0.60),
+        (0.0, 0.0, 0.4),
+        (1.0, 0.0, 0.6),
         (2.0, 0.0, 0.595),
-        (3.0, -1.0, 0.60),
-        (4.0, -0.5, 0.58),
+        (3.0, 0.0, 0.6),
+        (4.0, 0.0, 0.4),
     ]
 
     simplified = E._simplify_centerline_world(
@@ -402,11 +404,10 @@ def test_centerline_simplification_lifts_interior_endpoints_for_tiny_depth_overs
     )
 
     assert (2.0, 0.0, 0.595) not in simplified
-    assert any(np.allclose(point, (1.0, 1.0, 0.59449)) for point in simplified)
-    assert any(np.allclose(point, (3.0, -1.0, 0.59449)) for point in simplified)
-    assert np.isclose(path[0][2], 0.60)
-    assert np.isclose(path[-1][2], 0.58)
-
+    assert any(np.allclose(point, (1.0, 0.0, 0.59449)) for point in simplified)
+    assert any(np.allclose(point, (3.0, 0.0, 0.59449)) for point in simplified)
+    assert np.isclose(path[0][2], 0.4)
+    assert np.isclose(path[-1][2], 0.4)
 
 def test_centerline_simplification_keeps_curved_points_when_chord_uses_cutter_clearance():
     path = [
