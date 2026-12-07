@@ -55,6 +55,40 @@ def test_fabricability_report_warns_for_a_closed_narrow_cavity_and_depth_limit()
     assert any("limita la profundidad" in alert for alert in report["geometry_alerts"])
 
 
+
+def test_closed_cavity_uses_local_perimeter_depth_not_global_image_maximum():
+    from geometry_v5 import detect_closed_negative_spaces
+
+    mask = np.ones((80, 120), dtype=bool)
+    mask[35:45, 55:65] = False
+    depth = np.full(mask.shape, 0.05, dtype=np.float32)
+    # Una zona profunda alejada no debe hacer que la cavidad poco profunda
+    # se marque como perdida.
+    depth[5:20, 5:20] = 2.0
+
+    lost = detect_closed_negative_spaces(
+        mask, depth, step_mm=0.2, tool_angle=120,
+        tip_diameter=0.1, tool_diameter=3.175,
+    )
+
+    assert not lost.any()
+
+
+def test_closed_cavity_is_flagged_when_its_own_perimeter_is_deep_enough():
+    from geometry_v5 import detect_closed_negative_spaces
+
+    mask = np.ones((80, 80), dtype=bool)
+    mask[38:42, 38:42] = False
+    depth = np.zeros(mask.shape, dtype=np.float32)
+    depth[35:45, 35:45] = 0.8
+
+    lost = detect_closed_negative_spaces(
+        mask, depth, step_mm=0.2, tool_angle=120,
+        tip_diameter=0.1, tool_diameter=3.175,
+    )
+
+    assert lost.any()
+
 def test_fabricability_report_flags_an_image_with_no_machinable_region():
     mask = np.zeros((40, 40), dtype=bool)
 
