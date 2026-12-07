@@ -51,6 +51,36 @@ def test_tool_kernel_reuses_immutable_profile_samples():
     with pytest.raises(TypeError):
         first[0][0] = (0, 0, 999.0)
 
+def test_tool_morphology_arrays_are_cached_immutable_and_match_kernel():
+    Z._tool_kernel.cache_clear()
+    Z._tool_morphology.cache_clear()
+    kernel, _ = Z._tool_kernel(
+        0.2, 0.3, "v-bit", 2.0, tool_angle=120,
+        tool_tip_diameter=0.2, cut_length=2.0,
+    )
+
+    first = Z._tool_morphology(kernel)
+    second = Z._tool_morphology(kernel)
+    footprint, structure, pad_y, pad_x = first
+
+    assert first[0] is second[0]
+    assert first[1] is second[1]
+    assert first[2:] == second[2:]
+    assert footprint.dtype == np.bool_
+    assert structure.dtype == np.float32
+    assert footprint.shape == structure.shape == (2 * pad_y + 1, 2 * pad_x + 1)
+    assert not footprint.flags.writeable
+    assert not structure.flags.writeable
+    for dy, dx, rise in kernel:
+        y, x = dy + pad_y, dx + pad_x
+        assert footprint[y, x]
+        assert structure[y, x] == pytest.approx(-rise)
+    with pytest.raises(ValueError):
+        footprint[pad_y, pad_x] = False
+    with pytest.raises(ValueError):
+        structure[pad_y, pad_x] = 123.0
+
+
 def test_compensation_and_sweep_reject_non_finite_or_non_2d_maps():
     with pytest.raises(ValueError, match="matriz 2D"):
         Z.compensate_toolpath_heightmap(np.array([0.0, -1.0]), 0.2, 0.2)
