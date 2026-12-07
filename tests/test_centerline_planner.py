@@ -208,7 +208,7 @@ def test_centerline_arc_fit_recognizes_clockwise_quarter_circle():
     assert abs(cy - 20.0) < 1e-6
 
 
-def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator():
+def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator(monkeypatch):
     for clockwise, end_angle, expected_motion in (
         (False, np.pi / 2.0, 3),
         (True, -np.pi / 2.0, 2),
@@ -228,6 +228,14 @@ def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator():
             f"G0 X{path[0][0]:.3f} Y{path[0][1]:.3f} Z1.000",
             "G1 Z-0.600 F180", arc_line,
         ))
+        captured = {}
+        original_geometry = GS._plane_arc_geometry
+
+        def capture_geometry(start, end, **kwargs):
+            captured.update(start=start, end=end, **kwargs)
+            return original_geometry(start, end, **kwargs)
+
+        monkeypatch.setattr(GS, "_plane_arc_geometry", capture_geometry)
         parsed = GS.parse_gcode_text(nc)
 
         assert any(line.startswith("G2 ") or line.startswith("G3 ") for line in emitter.lines), emitter.lines
@@ -237,6 +245,6 @@ def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator():
         ]
         assert any(move.source_motion == expected_motion for move in parsed.moves), (
             f"expected={expected_motion}; all_moves={len(parsed.moves)}; "
-            f"arc_moves={arc_moves}; warnings={parsed.warnings}; lines={emitter.lines}"
+            f"arc_moves={arc_moves}; captured={captured}; warnings={parsed.warnings}; nc={nc}"
         )
         assert not any("no se han simulado" in warning for warning in parsed.warnings)
