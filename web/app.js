@@ -16,6 +16,7 @@
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
     undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '',
     vGeometryToken: 0, vGeometryTimer: null,
+    stockRequestToken: 0, stockRequests: 0,
   };
   const originNames = [
     'Esquina superior izquierda','Centro superior','Esquina superior derecha',
@@ -752,6 +753,7 @@
   function syncEditorScroll(){const t=$('ncCode'),p=$('ncHighlight'),g=$('ncGutter');p.scrollTop=t.scrollTop;p.scrollLeft=t.scrollLeft;g.scrollTop=t.scrollTop;if(state.editorFastMode)renderVirtualEditor(false);updateCursorReadout();updateExecutionMarker();}
   function setDirty(dirty){state.dirty=dirty;$('ncDirty').textContent=dirty?'● Sin guardar':'Guardado';$('ncDirty').style.color=dirty?'#e7bb72':'#6e879c';}
   function openNcText(text,name,parsedResult=null,dirty=false){
+    invalidateStockCalculation();
     stopPlayback();state.currentProjectId=null;state.currentProjectTitle='';
     state.ncText=text;state.ncName=name||'programa.nc';state.lastMode='nc';state.currentMove=0;state.currentSourceLine=0;state.analysis=null;state.moveElapsed=0;state.hasPlaybackTime=false;
     $('ncCode').value=text;$('ncCode').setSelectionRange(0,0);$('ncCode').scrollTop=0;
@@ -835,6 +837,7 @@
   $('ncCode').addEventListener('input',()=>{
     if(state.skipInput)return;
     if(state.ncText===$('ncCode').value)return;
+    invalidateStockCalculation();
     state.ncText=$('ncCode').value;state.currentSourceLine=0;state.analysis=null;setDirty(true);refreshNcSearchAfterEdit();updateCursorReadout();updateExecutionMarker();clearTimeout(state.decorTimer);state.decorTimer=setTimeout(refreshEditorDecorations,160);scheduleParse();
   });
   $('ncCode').addEventListener('keyup',updateCursorReadout);$('ncCode').addEventListener('click',updateCursorReadout);$('ncCode').addEventListener('select',updateCursorReadout);
@@ -1378,7 +1381,7 @@
     const automatic=$('ncToolType').value==='auto',isV=automatic||$('ncToolType').value==='V-bit';
     $('ncToolAngleField').hidden=!isV;$('ncToolTipField').hidden=!isV;
   }
-  $('ncToolType').addEventListener('change',updateNCToolFields);
+  $('ncToolType').addEventListener('change',()=>{updateNCToolFields();invalidateStockCalculation();});
   updateNCToolFields();
   const gridPresets={'1.2':1.2,'0.8':.8,'0.4':.4};
   const stockDimensionIds=['ncStockX','ncStockY','ncStockZ'];
@@ -1391,45 +1394,77 @@
     const value=$('ncGridPreset').value;
     if(gridPresets[value]!==undefined)$('ncGridStep').value=String(gridPresets[value]);
     else $('ncGridStep').focus();
+    invalidateStockCalculation();
   });
   $('ncGridStep').addEventListener('input',()=>{
     const value=Number($('ncGridStep').value);
     const preset=Object.entries(gridPresets).find(([,step])=>Math.abs(step-value)<1e-8);
     $('ncGridPreset').value=preset?preset[0]:'custom';
+    invalidateStockCalculation();
+  });
+  function invalidateStockCalculation(){
+    state.stockRequestToken++;
+    const loadStatus=$('stockLoadStatus');
+    if(loadStatus)loadStatus.hidden=true;
+    $('stock3dCanvas').hidden=true;
+    $('stockViewTools').hidden=true;
+    $('stockWebglFallback').hidden=true;
+    $('stockImage').hidden=true;
+    $('stockEmpty').hidden=false;
+    $('stockStats').textContent='';
+    if(state.stockRequests>0){
+      const btn=$('stockCalcAgain'),applyBtn=$('stockBlockApply');
+      btn.disabled=false;btn.textContent='Calcular material 3D';
+      if(applyBtn){applyBtn.disabled=false;applyBtn.textContent='Aplicar y recalcular 3D';}
+    }
+  }
+  ['ncToolD','ncToolA','ncToolTip','ncToolCut','ncStockX','ncStockY',
+   'ncStockCX','ncStockCY','ncStockZ'].forEach(id=>{
+    $(id).addEventListener('input',invalidateStockCalculation);
   });
   async function calculateStock(){
-    if(!$('ncCode').value.trim()){toast('No hay un programa NC cargado.',true);return;}
+    const sourceText=$('ncCode').value;
+    if(!sourceText.trim()){toast('No hay un programa NC cargado.',true);return;}
+    const requestId=++state.stockRequestToken;
+    const isLatest=()=>requestId===state.stockRequestToken&&$('ncCode').value===sourceText;
     const btn=$('stockCalcAgain'),applyBtn=$('stockBlockApply'),loadStatus=$('stockLoadStatus');
+    state.stockRequests++;
     switchSimTab('stock');
     const setLoadPhase=(label)=>{if(loadStatus){loadStatus.hidden=false;const text=loadStatus.querySelector('[data-load-label]');if(text)text.textContent=label;}};
     setLoadPhase('Calculando el bloque y simulando la retirada de material…');
     btn.disabled=true;btn.textContent='Calculando…';
     if(applyBtn){applyBtn.disabled=true;applyBtn.textContent='Calculando…';}
-    // Give the browser two paint opportunities so the waiting state is visible before the synchronous server-side CAM calculation begins.
-    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    const readOptional=(id)=>$(id).value.trim()===''?null:Number($(id).value);
-    const selectedTool=$('ncToolType').value,toolType=selectedTool==='auto'?null:selectedTool;
-    const requestBody={
-      text:$('ncCode').value,
-      grid_step:readOptional('ncGridStep')||.8,
-      tool_type:toolType,
-      stock_x:readOptional('ncStockX'),stock_y:readOptional('ncStockY'),
-      stock_center_x:readOptional('ncStockCX'),stock_center_y:readOptional('ncStockCY'),
-      stock_thickness:readOptional('ncStockZ'),
-      diameter:readOptional('ncToolD'),angle:readOptional('ncToolA'),
-      tip_diameter:readOptional('ncToolTip'),cut_length:readOptional('ncToolCut'),
-      include_preview:!(window.Stock3D&&window.Stock3D.supported())
-    };
     try{
+      // Give the browser two paint opportunities so the waiting state is visible before the synchronous server-side CAM calculation begins.
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      if(!isLatest())return;
+      const readOptional=id=>$(id).value.trim()===''?null:Number($(id).value);
+      const selectedTool=$('ncToolType').value,toolType=selectedTool==='auto'?null:selectedTool;
+      const requestBody={
+        text:sourceText,grid_step:readOptional('ncGridStep')||.8,tool_type:toolType,
+        stock_x:readOptional('ncStockX'),stock_y:readOptional('ncStockY'),
+        stock_center_x:readOptional('ncStockCX'),stock_center_y:readOptional('ncStockCY'),
+        stock_thickness:readOptional('ncStockZ'),diameter:readOptional('ncToolD'),
+        angle:readOptional('ncToolA'),tip_diameter:readOptional('ncToolTip'),
+        cut_length:readOptional('ncToolCut'),
+        include_preview:!(window.Stock3D&&window.Stock3D.supported())
+      };
       const result=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(requestBody)});
+      if(!isLatest())return;
       setLoadPhase('Cálculo terminado. Construyendo el modelo 3D final…');
       $('stockEmpty').hidden=true;
       const stockViewReady=!!(window.Stock3D&&window.Stock3D.load(result));
-      if(stockViewReady&&window.Stock3D.loadPlaybackFrames){setLoadPhase('Preparando la simulación progresiva de la herramienta…');await window.Stock3D.loadPlaybackFrames(result);}
+      if(stockViewReady&&window.Stock3D.loadPlaybackFrames){
+        setLoadPhase('Preparando la simulación progresiva de la herramienta…');
+        await window.Stock3D.loadPlaybackFrames(result);
+        if(!isLatest())return;
+      }
       if(!stockViewReady&&!result.image_png){
         const fallback=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...requestBody,include_preview:true})});
+        if(!isLatest())return;
         result.image_png=fallback.image_png;
       }
+      if(!isLatest())return;
       $('stock3dCanvas').hidden=!stockViewReady;
       $('stockViewTools').hidden=!stockViewReady;
       $('stockWebglFallback').hidden=!!stockViewReady;
@@ -1460,10 +1495,14 @@
       if(result.warnings?.length)toast(result.warnings[0]);
       else toast(stockViewReady?'Modelo 3D interactivo preparado.':'WebGL/Canvas 2D no disponibles; se muestra la vista estática.');
       switchSimTab('stock');
-    }catch(e){if(loadStatus)loadStatus.hidden=true;toast(e.message,true);}
-    finally{
-      btn.disabled=false;btn.textContent='Calcular material 3D';
-      if(applyBtn){applyBtn.disabled=false;applyBtn.textContent='Aplicar y recalcular 3D';}
+    }catch(e){
+      if(isLatest()){if(loadStatus)loadStatus.hidden=true;toast(e.message,true);}
+    }finally{
+      state.stockRequests=Math.max(0,state.stockRequests-1);
+      if(state.stockRequests===0){
+        btn.disabled=false;btn.textContent='Calcular material 3D';
+        if(applyBtn){applyBtn.disabled=false;applyBtn.textContent='Aplicar y recalcular 3D';}
+      }
     }
   }
   function updateStockZoomControls(){
