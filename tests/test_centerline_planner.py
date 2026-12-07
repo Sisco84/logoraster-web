@@ -218,7 +218,7 @@ def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator():
             (10.0 + 5.0 * np.cos(a), 20.0 + 5.0 * np.sin(a), 0.6)
             for a in angles
         ]
-        emitter = E.Emitter(rapid=5000.0)
+        emitter = E.Emitter(rapid=5000.0, start=(0.0, 0.0, 0.0))
         E._emit_centerline_world(
             emitter, [path], feed_cut=600.0, feed_plunge=180.0, z_travel=1.0,
         )
