@@ -150,3 +150,29 @@ def test_initial_slow_approach_is_not_counted_as_rapid_xy_travel(tmp_path):
     assert result["surface_link_length_mm"] == pytest.approx(0.0)
     assert result["surface_link_moves"] == 0
     assert result["retract_count"] == 0
+
+
+
+def test_link_aware_ordering_prefers_a_long_safe_link_over_a_short_retract():
+    active = np.zeros((10, 10), dtype=bool)
+    active[5, 1:9] = True
+    active[3, 2] = True
+    zmap = np.full((10, 10), -0.6, dtype=np.float32)
+    runs = [
+        {"row": 0, "pts": [(0.0, 0.0, -0.6), (-3.5, -0.5, -0.6)]},
+        {"row": 1, "pts": [(-2.5, 1.5, -0.6)]},
+        {"row": 2, "pts": [(3.5, -0.5, -0.6)]},
+    ]
+    context = {
+        "active": active, "zmap": zmap,
+        "size_x_mm": 10.0, "size_y_mm": 10.0,
+        "x_left": -5.0, "y_top": 5.0,
+        "z_safe": 5.0, "z_travel": 1.0,
+        "rapid": 1200.0, "feed_cut": 6000.0, "feed_plunge": 200.0,
+    }
+
+    ordered = Z._nearest_order(
+        runs, (0.0, 0.0), bidirectional=False, link_context=context,
+    )
+
+    assert [run["row"] for run in ordered] == [0, 2, 1]
