@@ -1,0 +1,127 @@
+"""Focused regression tests for the Z-Depth CAM engine."""
+from pathlib import Path
+import sys
+
+import numpy as np
+from PIL import Image
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
+import zdepth_v6 as Z
+
+
+@pytest.mark.parametrize("step_x,step_y", [(0, 0.2), (-0.1, 0.2), (float("nan"), 0.2), (0.2, float("inf"))])
+def test_tool_kernel_rejects_invalid_physical_grid_spacing(step_x, step_y):
+    with pytest.raises(ValueError, match="paso físico"):
+        Z._tool_kernel(step_x, step_y, "flat", 1.0)
+
+
+@pytest.mark.parametrize("tip_diameter", [-0.01, float("nan"), float("inf")])
+def test_tool_kernel_rejects_invalid_tip_diameter(tip_diameter):
+    with pytest.raises(ValueError, match="diámetro de punta"):
+        Z._tool_kernel(0.2, 0.2, "flat", 1.0, tool_tip_diameter=tip_diameter)
+
+
+def test_tool_kernel_builds_distinct_flat_ball_and_vbit_profiles():
+    flat, flat_radius = Z._tool_kernel(0.2, 0.2, "flat", 2.0)
+    ball, ball_radius = Z._tool_kernel(0.2, 0.2, "ball", 2.0)
+    vbit, vbit_radius = Z._tool_kernel(
+        0.2, 0.2, "v-bit", 2.0, tool_angle=90,
+        tool_tip_diameter=0.2, cut_length=2.0,
+    )
+
+    assert flat_radius == pytest.approx(1.0)
+    assert ball_radius == pytest.approx(1.0)
+    assert vbit_radius <= 1.0
+    assert all(point[2] == pytest.approx(0.0) for point in flat)
+    assert any(point[2] > 0 for point in ball)
+    assert any(point[2] > 0 for point in vbit)
+
+
+def test_compensation_and_sweep_reject_non_finite_or_non_2d_maps():
+    with pytest.raises(ValueError, match="matriz 2D"):
+        Z.compensate_toolpath_heightmap(np.array([0.0, -1.0]), 0.2, 0.2)
+    with pytest.raises(ValueError, match="finita"):
+        Z.compensate_toolpath_heightmap(np.array([[0.0, np.nan]]), 0.2, 0.2)
+    with pytest.raises(ValueError, match="mínima útil"):
+        Z.compensate_toolpath_heightmap(np.zeros((2, 2)), 0.2, 0.2, minimum_cut=float("nan"))
+    with pytest.raises(ValueError, match="matriz 2D"):
+        Z.simulate_tool_sweep(np.array([0.0, -1.0]), 0.2, 0.2)
+
+
+def test_flat_tool_compensation_preserves_stock_and_sweep_removes_target():
+    desired = np.zeros((15, 15), dtype=np.float32)
+    desired[5:10, 5:10] = -0.8
+
+    centre, target, active, radius = Z.compensate_toolpath_heightmap(
+        desired, 0.2, 0.2, "flat", 0.8, minimum_cut=0.02,
+    )
+    swept = Z.simulate_tool_sweep(centre, 0.2, 0.2, "flat", 0.8)
+
+    assert centre.shape == desired.shape
+    assert target.shape == desired.shape
+    assert active.any()
+    assert radius == pytest.approx(0.4)
+    assert np.all(centre[~active] >= -0.02)
+    assert np.all(swept <= 0.0)
+    assert np.all(np.isfinite(swept))
+
+
+def test_generated_zdepth_program_passes_its_own_safety_validator(tmp_path):
+    pixels = np.full((16, 16), 255, dtype=np.uint8)
+    pixels[5:11, 5:11] = 0
+    source = tmp_path / "relief.png"
+    output = tmp_path / "relief.nc"
+    Image.fromarray(pixels, mode="L").save(source)
+
+    result = Z.generate_zdepth_gcode(
+        source, output, size_x_mm=8.0, size_y_mm=8.0,
+        resolution=16, max_depth=0.6, white_offset=1.0,
+        step_mm=0.5, feed_cut=600.0, feed_plunge=200.0,
+        rapid=1200.0, z_safe=5.0, z_travel=1.0,
+        tool_type="flat", tool_diameter=1.0, tool_cut_length=1.5,
+        compensate_tool=True, optimize_paths=True,
+    )
+
+    report = Z.validate_gcode_file(
+        output, work_width=8.0, work_height=8.0,
+        z_min=-1.0, z_max=6.0,
+        expected_z_safe=5.0, expected_z_travel=1.0,
+    )
+    program = output.read_text(encoding="utf-8")
+
+    assert result["segments"] > 0
+    assert result["cut_moves"] > 0
+    assert "G0 Z5.000" in program
+    assert report["ok"], report["issues"]
+    assert report["bounds"]["z_min"] >= -1.0
+    assert report["bounds"]["z_max"] == pytest.approx(5.0)
+
+
+def test_safe_surface_link_is_rejected_when_it_crosses_an_unmachined_gap():
+    active = np.zeros((10, 10), dtype=bool)
+    active[5, 1:5] = True
+    active[5, 6:9] = True
+    zmap = np.full((10, 10), -0.4, dtype=np.float32)
+
+    link = Z._safe_link_points(
+        (-2.5, -0.5, -0.4), (3.0, -0.5, -0.4),
+        active, zmap, 10.0, 10.0, x_left=-5.0, y_top=5.0,
+    )
+
+    assert link is None
+
+
+def test_safe_surface_link_follows_the_heightmap_only_inside_active_stock():
+    active = np.zeros((10, 10), dtype=bool)
+    active[5, 1:9] = True
+    zmap = np.zeros((10, 10), dtype=np.float32)
+    zmap[5, 1:9] = -0.6
+
+    link = Z._safe_link_points(
+        (-3.5, -0.5, -0.6), (3.5, -0.5, -0.6),
+        active, zmap, 10.0, 10.0, x_left=-5.0, y_top=5.0,
+    )
+
+    assert link
+    assert all(point[2] == pytest.approx(-0.6) for point in link)

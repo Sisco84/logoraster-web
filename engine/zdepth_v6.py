@@ -92,13 +92,20 @@ def _tool_kernel(step_x, step_y, tool_type, tool_diameter, tool_angle=90.0,
                  tool_tip_diameter=0.0, cut_length=20.0):
     """Create radial cutter profile samples as (dy, dx, surface_raise_mm)."""
     diameter = float(tool_diameter)
-    if diameter <= 0 or not math.isfinite(diameter):
-        raise ValueError("El diámetro de herramienta debe ser mayor que cero.")
-    if step_x <= 0 or step_y <= 0:
-        raise ValueError("El paso físico del mapa debe ser positivo.")
+    sx, sy = float(step_x), float(step_y)
+    tip_diameter = float(tool_tip_diameter)
+    flute_length = float(cut_length)
+    if not math.isfinite(diameter) or diameter <= 0:
+        raise ValueError("El diámetro de herramienta debe ser positivo y finito.")
+    if not all(math.isfinite(v) and v > 0 for v in (sx, sy)):
+        raise ValueError("El paso físico del mapa debe ser positivo y finito.")
+    if not math.isfinite(tip_diameter) or tip_diameter < 0:
+        raise ValueError("El diámetro de punta debe ser finito y no negativo.")
+    if not math.isfinite(flute_length) or flute_length <= 0:
+        raise ValueError("La longitud de corte debe ser positiva y finita.")
     kind = str(tool_type).lower()
     rmax = diameter / 2.0
-    tip_r = max(0.0, float(tool_tip_diameter) / 2.0)
+    tip_r = tip_diameter / 2.0
     if kind in ("v-bit", "vbit", "v", "fresa v"):
         from vbit_tool_model import vbit_profile
         profile = vbit_profile({"tool_type":"V-bit", "diameter":diameter,
@@ -144,8 +151,10 @@ def compensate_toolpath_heightmap(z_map, step_x, step_y, tool_type="flat",
     footprint. This prevents a cutter from gouging neighbouring higher stock.
     """
     desired = np.asarray(z_map, dtype=np.float32)
-    if desired.ndim != 2 or not desired.size:
-        raise ValueError("Mapa Z inválido.")
+    if desired.ndim != 2 or not desired.size or not np.all(np.isfinite(desired)):
+        raise ValueError("Mapa Z inválido: debe ser una matriz 2D no vacía y finita.")
+    if not math.isfinite(float(minimum_cut)) or float(minimum_cut) < 0:
+        raise ValueError("La profundidad mínima útil debe ser finita y no negativa.")
     target = np.minimum(desired, 0.0).astype(np.float32)
     kernel, radius = _tool_kernel(step_x, step_y, tool_type, tool_diameter,
                                   tool_angle, tool_tip_diameter, cut_length)
@@ -181,6 +190,8 @@ def simulate_tool_sweep(toolpath_z, step_x, step_y, tool_type="flat",
                         tool_tip_diameter=0.0, cut_length=20.0):
     """Simulate the remaining stock surface from a centre-height map."""
     centre = np.asarray(toolpath_z, dtype=np.float32)
+    if centre.ndim != 2 or not centre.size or not np.all(np.isfinite(centre)):
+        raise ValueError("El mapa de trayectoria debe ser una matriz 2D no vacía y finita.")
     kernel, _ = _tool_kernel(step_x, step_y, tool_type, tool_diameter,
                              tool_angle, tool_tip_diameter, cut_length)
     h, w = centre.shape
