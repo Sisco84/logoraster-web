@@ -366,6 +366,12 @@ def test_centerline_arc_uses_shallowest_safe_depth_across_its_points():
     # The arc bows away from the validated G1 chords; its sagitta is converted
     # into a shallower V-bit depth before G2/G3 emission.
     assert "Z-0.587" in arc_lines[0]
+    lift_index = next(
+        i for i, line in enumerate(emitter.lines)
+        if line.startswith("G1 Z-0.587")
+    )
+    arc_index = emitter.lines.index(arc_lines[0])
+    assert lift_index < arc_index
 
 
 def test_centerline_simplification_never_interpolates_deeper_than_local_safe_depth():
