@@ -6,6 +6,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
 import lr_engine as E
+import gcode_simulator as GS
 
 
 def test_zhang_suen_skeleton_thins_a_stroke_without_leaving_target():
@@ -190,3 +191,39 @@ def test_centerline_smoothing_preserves_sharp_l_corner():
     after = xy[index + 1] - xy[index]
     cosine = float(np.dot(before, after) / (np.linalg.norm(before) * np.linalg.norm(after)))
     assert cosine < 0.75
+
+
+
+def test_centerline_arc_fit_recognizes_clockwise_quarter_circle():
+    angles = np.linspace(0.0, -np.pi / 2.0, 12)
+    path = [(10.0 + 5.0 * np.cos(a), 20.0 + 5.0 * np.sin(a), 0.6) for a in angles]
+
+    arc = E._fit_centerline_arc(path, 0)
+
+    assert arc is not None
+    end, clockwise, cx, cy = arc
+    assert end == len(path) - 1
+    assert clockwise is True
+    assert abs(cx - 10.0) < 1e-6
+    assert abs(cy - 20.0) < 1e-6
+
+
+def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator():
+    for clockwise, end_angle, expected_motion in (
+        (False, np.pi / 2.0, 3),
+        (True, -np.pi / 2.0, 2),
+    ):
+        angles = np.linspace(0.0, end_angle, 12)
+        path = [
+            (10.0 + 5.0 * np.cos(a), 20.0 + 5.0 * np.sin(a), 0.6)
+            for a in angles
+        ]
+        emitter = E.Emitter(rapid=5000.0)
+        E._emit_centerline_world(
+            emitter, [path], feed_cut=600.0, feed_plunge=180.0, z_travel=1.0,
+        )
+        nc = "\\n".join(("G21", "G90", "G17", "G94", *emitter.lines))
+        parsed = GS.parse_gcode_text(nc)
+
+        assert any(move.source_motion == expected_motion for move in parsed.moves)
+        assert not any("no se han simulado" in warning for warning in parsed.warnings)
