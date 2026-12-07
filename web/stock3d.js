@@ -10,6 +10,8 @@
     let target = [0, -0.05, 0], verticalScale = 4.0, modelScale = 1;
     let toolOffset = [0, 0, 0], showTool = true, pointers = new Map(), pinch = null;
     let uniforms = null, lastInitError = '';
+    // Tracks GPU meshes allocated while a stock scene is being built.
+    let pendingMeshes = null;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     function toolContactRadiusMm(tool, depth) {
       if (!tool || !Number.isFinite(depth) || depth <= 0) return 0;
@@ -54,7 +56,10 @@
       attr('aPosition',positions instanceof Float32Array?positions:new Float32Array(positions),3);attr('aNormal',normals instanceof Float32Array?normals:new Float32Array(normals),3);attr('aColor',colors instanceof Float32Array?colors:new Float32Array(colors),3);
       let ib=null,count=positions.length/3;
       if(indices&&indices.length){ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices instanceof Uint32Array?indices:new Uint32Array(indices),gl.STATIC_DRAW);count=indices.length;}
-      gl.bindVertexArray(null);return {vao,buffers,ib,count,mode:mode||gl.TRIANGLES,indexed:!!ib};
+      gl.bindVertexArray(null);
+      const mesh={vao,buffers,ib,count,mode:mode||gl.TRIANGLES,indexed:!!ib};
+      if(pendingMeshes)pendingMeshes.push(mesh);
+      return mesh;
     }
 
     // Release GPU allocations when a new stock replaces the previous scene.
@@ -70,7 +75,7 @@
       for(const mesh of Object.values(collection))if(mesh&&mesh.vao)disposeMesh(mesh);
     }
     function pushTri(pos,norm,col,a,b,c,n,color){for(const v of [a,b,c]){pos.push(v[0],v[1],v[2]);norm.push(n[0],n[1],n[2]);col.push(color[0],color[1],color[2]);}}
-    function buildStock(data){
+    function buildStockUnsafe(data){
       const [ny,nx]=data.heightfield_shape, frame=data.heightfield_frame, stats=data.stats;
       const raw=atob(data.heightfield), bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
       const hmap=new Float32Array(bytes.buffer,bytes.byteOffset,Math.floor(bytes.byteLength/4));
@@ -203,6 +208,20 @@
       const grid=makeMesh(gridP,gridN,gridC,null,gl.LINES);
       return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,contactMesh,contactPositions,contactVisible:false,contactRadius:0,toolSpec:{kind,diameter,angle:Number(t.angle)||120,tipDiameter:tip},toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights};
     }
+    function buildStock(data){
+      pendingMeshes=[];
+      try{
+        return buildStockUnsafe(data);
+      }catch(error){
+        // A failed scene build must not leak the meshes allocated before the
+        // failure. Keep the currently displayed scene untouched in load().
+        for(const mesh of pendingMeshes)disposeMesh(mesh);
+        throw error;
+      }finally{
+        pendingMeshes=null;
+      }
+    }
+
     function matPerspective(fovy,aspect,near,far){const f=1/Math.tan(fovy/2),out=new Float32Array(16);out[0]=f/aspect;out[5]=f;out[10]=(far+near)/(near-far);out[11]=-1;out[14]=(2*far*near)/(near-far);return out;}
     function matLookAt(eye,center,up){
       let zx=eye[0]-center[0],zy=eye[1]-center[1],zz=eye[2]-center[2],n=Math.hypot(zx,zy,zz)||1;zx/=n;zy/=n;zz/=n;
