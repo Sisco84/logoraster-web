@@ -193,6 +193,11 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
     length_sq = vx * vx + vy * vy
     if length_sq <= 1e-18 or radius <= 0:
         return 0.0, 0.0
+    # Raster runs connect adjacent grid centres. With constant Z, every
+    # sampled target cell is closest to one of the segment endpoints, whose
+    # discrete compensation already guarantees clearance.
+    if abs(z1 - z0) <= 1e-9:
+        return 0.0, 0.0
 
     col0 = int(math.ceil((min(x0, x1) - radius - x_left) / sx - 0.5))
     col1 = int(math.floor((max(x0, x1) + radius - x_left) / sx - 0.5))
