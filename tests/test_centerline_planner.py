@@ -323,3 +323,24 @@ def test_native_centerline_splits_paths_when_cutter_clearance_drops_below_minimu
 
     assert len(paths) == 2
     assert [len(path) for path in paths] == [2, 2]
+
+
+def test_centerline_retracts_before_travelling_to_next_disconnected_segment():
+    emitter = E.Emitter(rapid=5000.0, start=(0.0, 0.0, 10.0))
+    paths = [
+        [(1.0, 2.0, 0.5), (3.0, 2.0, 0.5)],
+        [(20.0, 12.0, 0.6), (22.0, 12.0, 0.6)],
+    ]
+
+    chains = E._emit_centerline_world(
+        emitter, paths, feed_cut=600.0, feed_plunge=180.0, z_travel=1.0,
+    )
+
+    assert chains == 2
+    first_cut = next(i for i, line in enumerate(emitter.lines) if line.startswith("G1 X3.000"))
+    retract = emitter.lines.index("G0 Z1.000")
+    reposition = emitter.lines.index("G0 X20.000 Y12.000")
+    second_plunge = next(i for i, line in enumerate(emitter.lines) if line.startswith("G1 Z-0.600"))
+
+    assert first_cut < retract < reposition < second_plunge
+    assert emitter.pos == [22.0, 12.0, -0.6]
