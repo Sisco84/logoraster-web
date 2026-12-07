@@ -458,6 +458,8 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
 
     minutes = 0.0
     rapid_xy_length = cut_length = 0.0
+    approach_xy_length = surface_link_length = 0.0
+    surface_link_moves = retract_count = 0
     rapid_moves = cut_moves = 0
     current_x = current_y = 0.0
     current_z = float(z_safe)
@@ -504,7 +506,7 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
             # Preserve the intentionally slow first XY approach and Z1 clearance.
             dxy = math.hypot(start[0] - current_x, start[1] - current_y)
             lines.append(f"G1 X{start[0]:.3f} Y{start[1]:.3f} F300")
-            minutes += dxy / 300.0; rapid_xy_length += dxy
+            minutes += dxy / 300.0; approach_xy_length += dxy
             current_x, current_y = start[0], start[1]
             lines.append(f"G1 Z{z_travel:.3f} F300")
             minutes += abs(current_z - z_travel) / 300.0
@@ -513,10 +515,19 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
             minutes += abs(current_z - start[2]) / feed_plunge
             current_z = float(start[2]); cut_moves += 1; first = False
         elif link is not None:
-            for p in link:
+            # Account separately for surface-following links: they are cutting
+            # moves at feed_cut, not rapid positioning moves.
+            for p in [*link, start]:
+                segment_length = math.dist(
+                    (current_x, current_y, current_z), (p[0], p[1], p[2]))
+                if segment_length > 1e-6:
+                    surface_link_length += segment_length
+                    surface_link_moves += 1
                 emit_cut_point(p, feed_cut)
-            emit_cut_point(start, feed_cut)
         else:
+            # A disconnected run requires a retract and a rapid XY reposition.
+            if previous_end is not None:
+                retract_count += 1
             emit_g0_z(float(z_travel))
             emit_rapid_xy(start[0], start[1])
             lines.append(f"G1 Z{start[2]:.3f} F{feed_plunge:g}")
@@ -546,7 +557,9 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
     return {"output": str(output_path), "resolution": res, "nx": nx, "ny": ny, "origin": (fx, fy), "step_x": step_x, "step_y": step_y,
         "time_minutes": minutes, "time_text": _format_time(minutes), "lines": len(lines),
         "cut_moves": cut_moves, "rapid_moves": rapid_moves, "cut_length_mm": cut_length,
-        "rapid_length_mm": rapid_xy_length, "segments": len(runs),
+        "rapid_length_mm": rapid_xy_length, "approach_xy_length_mm": approach_xy_length,
+        "surface_link_length_mm": surface_link_length, "surface_link_moves": surface_link_moves,
+        "retract_count": retract_count, "segments": len(runs),
         "skipped_pixels": int((~active).sum()), "depth_map": depth, "z_map": raw_z,
         "toolpath_z_map": toolpath_z, "target_surface": target_surface,
         "simulated_surface": simulated, "residual_mask": residual, "overcut_mask": overcut,

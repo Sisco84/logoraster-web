@@ -425,8 +425,10 @@ def zdepth(
             summary = _parse_payload(nc_text)
             metrics = {k: result[k] for k in (
                 "resolution", "nx", "ny", "step_x", "step_y", "time_minutes", "time_text",
-                "lines", "cut_moves", "rapid_moves", "cut_length_mm", "rapid_length_mm", "segments",
-                "skipped_pixels", "width_mm", "height_mm", "tool_radius_mm", "residual_pixels",
+                "lines", "cut_moves", "rapid_moves", "cut_length_mm", "rapid_length_mm",
+                "approach_xy_length_mm", "surface_link_length_mm", "surface_link_moves",
+                "retract_count", "segments", "skipped_pixels", "width_mm", "height_mm",
+                "tool_radius_mm", "residual_pixels",
                 "overcut_pixels", "optimized_travel_mm", "unoptimized_travel_mm", "max_path_depth")}
             metrics["time_breakdown"] = summary["time_breakdown"]
             return {"ok": True, "filename": Path(file.filename or "heightmap").stem + "_zdepth.nc",

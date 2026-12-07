@@ -125,3 +125,28 @@ def test_safe_surface_link_follows_the_heightmap_only_inside_active_stock():
 
     assert link
     assert all(point[2] == pytest.approx(-0.6) for point in link)
+
+
+
+def test_initial_slow_approach_is_not_counted_as_rapid_xy_travel(tmp_path):
+    pixels = np.full((16, 16), 255, dtype=np.uint8)
+    pixels[8, 5:11] = 0
+    source = tmp_path / "stripe.png"
+    output = tmp_path / "stripe.nc"
+    Image.fromarray(pixels, mode="L").save(source)
+
+    result = Z.generate_zdepth_gcode(
+        source, output, size_x_mm=8.0, size_y_mm=8.0,
+        resolution=16, max_depth=0.6, white_offset=1.0,
+        step_mm=0.5, feed_cut=600.0, feed_plunge=200.0,
+        rapid=1200.0, z_safe=5.0, z_travel=1.0,
+        tool_type="flat", tool_diameter=0.5, tool_cut_length=1.5,
+        compensate_tool=False, optimize_paths=True,
+    )
+
+    assert result["segments"] == 1
+    assert result["approach_xy_length_mm"] > 0
+    assert result["rapid_length_mm"] == pytest.approx(0.0)
+    assert result["surface_link_length_mm"] == pytest.approx(0.0)
+    assert result["surface_link_moves"] == 0
+    assert result["retract_count"] == 0
