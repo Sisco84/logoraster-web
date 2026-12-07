@@ -116,3 +116,53 @@ def test_web_cam_tool_diameter_defaults_to_18mm_and_diagnostics_are_collapsed():
     assert 'id="vFabricability" open' not in html
     assert 'id="vDepthLegend"' not in html
     assert 'v-depth-legend' not in html
+
+
+def test_distance_field_rejects_non_finite_spacing_and_invalid_mask_shape():
+    from geometry_v5 import build_distance_field
+
+    with pytest.raises(ValueError, match="positivo y finito"):
+        build_distance_field(np.ones((3, 3), dtype=bool), float("nan"))
+    with pytest.raises(ValueError, match="positivo y finito"):
+        build_distance_field(np.ones((3, 3), dtype=bool), float("inf"))
+    with pytest.raises(ValueError, match="matriz 2D"):
+        build_distance_field(np.ones(5, dtype=bool), 0.2)
+    with pytest.raises(ValueError, match="matriz 2D"):
+        build_distance_field(np.zeros((0, 3), dtype=bool), 0.2)
+
+
+@pytest.mark.parametrize("depth", [
+    np.array([0.0, 0.5], dtype=np.float32),
+    np.array([[0.0, np.nan]], dtype=np.float32),
+    np.array([[0.0, -0.1]], dtype=np.float32),
+])
+def test_vbit_width_map_rejects_invalid_depth_maps(depth):
+    from geometry_v5 import build_vbit_width_map
+
+    with pytest.raises(ValueError, match="mapa de profundidad|profundidad"):
+        build_vbit_width_map(depth, 90)
+
+
+def test_vbit_width_map_caps_width_to_real_cutter_diameter():
+    from geometry_v5 import build_vbit_width_map
+
+    depth = np.array([[0.0, 1.0, 5.0]], dtype=np.float32)
+    width = build_vbit_width_map(
+        depth, tool_angle=120, tip_diameter=0.2, tool_diameter=3.175
+    )
+
+    assert width[0, 0] == pytest.approx(0.2)
+    assert width[0, 1] == pytest.approx(3.175)
+    assert width[0, 2] == pytest.approx(3.175)
+
+
+def test_vbit_depth_map_rejects_non_2d_mask_and_invalid_cutter_diameter():
+    from geometry_v5 import build_vbit_depth_map
+
+    with pytest.raises(ValueError, match="matriz 2D"):
+        build_vbit_depth_map(np.ones(5, dtype=bool), 0.2, 90, 1.0)
+    with pytest.raises(ValueError, match="diámetro de corte"):
+        build_vbit_depth_map(
+            np.ones((5, 5), dtype=bool), 0.2, 90, 1.0,
+            tip_diameter=0.2, tool_diameter=0.2,
+        )

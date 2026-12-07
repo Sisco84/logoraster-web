@@ -13,7 +13,10 @@ def build_distance_field(mask, step_mm=1.0):
     """
     mask = np.asarray(mask, dtype=bool)
     step = float(step_mm)
-    if step <= 0: raise ValueError('step_mm debe ser > 0')
+    if mask.ndim != 2 or not mask.size:
+        raise ValueError('La máscara debe ser una matriz 2D no vacía')
+    if not math.isfinite(step) or step <= 0:
+        raise ValueError('step_mm debe ser positivo y finito')
     padded = np.pad(mask, 1, constant_values=False)
     dist = distance_transform_edt(padded, sampling=(step, step))[1:-1, 1:-1]
     return dist.astype(np.float32)
@@ -39,6 +42,13 @@ def build_vbit_depth_map(mask, step_mm, tool_angle, depth_max,
         raise ValueError('depth_max no puede ser negativo')
     if not math.isfinite(tip_dia) or tip_dia < 0:
         raise ValueError('El diámetro de punta no puede ser negativo')
+    target = np.asarray(mask, dtype=bool)
+    if target.ndim != 2 or not target.size:
+        raise ValueError('La máscara debe ser una matriz 2D no vacía')
+    if tool_diameter is not None:
+        diameter = float(tool_diameter)
+        if not math.isfinite(diameter) or diameter <= tip_dia:
+            raise ValueError('El diámetro de corte debe ser finito y mayor que el diámetro de punta')
     from vbit_tool_model import vbit_profile
     tan_half = math.tan(math.radians(angle / 2.0))
     tip_radius = tip_dia / 2.0
@@ -58,14 +68,27 @@ def build_vbit_depth_map(mask, step_mm, tool_angle, depth_max,
     effective_limit = min(depth_limit, effective_cut_length, max_depth_by_diameter)
     dist_mm = build_distance_field(mask, step)
     depth = np.maximum(0.0, (dist_mm - tip_radius) / tan_half)
-    return np.where(np.asarray(mask, bool), np.minimum(depth, effective_limit), 0).astype(np.float32)
+    return np.where(target, np.minimum(depth, effective_limit), 0).astype(np.float32)
 
 
 def build_vbit_width_map(depth_map, tool_angle, tip_diameter=0.0, tool_diameter=None):
-    width = float(tip_diameter) + (2.0 * np.asarray(depth_map, dtype=np.float32)
-        * math.tan(math.radians(float(tool_angle) / 2.0)))
+    depth = np.asarray(depth_map, dtype=np.float32)
+    angle = float(tool_angle)
+    tip = float(tip_diameter)
+    if depth.ndim != 2 or not depth.size or not np.all(np.isfinite(depth)):
+        raise ValueError('El mapa de profundidad debe ser una matriz 2D no vacía y finita')
+    if np.any(depth < 0):
+        raise ValueError('El mapa de profundidad no puede contener valores negativos')
+    if not math.isfinite(angle) or not 0 < angle < 180:
+        raise ValueError('Ángulo V debe estar entre 0 y 180°')
+    if not math.isfinite(tip) or tip < 0:
+        raise ValueError('El diámetro de punta debe ser finito y no negativo')
+    width = tip + (2.0 * depth * math.tan(math.radians(angle / 2.0)))
     if tool_diameter is not None:
-        width = np.minimum(width, float(tool_diameter))
+        diameter = float(tool_diameter)
+        if not math.isfinite(diameter) or diameter <= tip:
+            raise ValueError('El diámetro de corte debe ser finito y mayor que el diámetro de punta')
+        width = np.minimum(width, diameter)
     return np.asarray(width, dtype=np.float32)
 
 
