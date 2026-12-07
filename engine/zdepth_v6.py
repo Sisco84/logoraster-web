@@ -10,6 +10,7 @@ import datetime
 import math
 import os
 import re
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -88,6 +89,7 @@ def load_heightmap(path, resolution, keep_ratio=True, invert=False, gamma=1.0,
     return preview, depth.astype(np.float32), z.astype(np.float32)
 
 
+@lru_cache(maxsize=16)
 def _tool_kernel(step_x, step_y, tool_type, tool_diameter, tool_angle=90.0,
                  tool_tip_diameter=0.0, cut_length=20.0):
     """Create radial cutter profile samples as (dy, dx, surface_raise_mm)."""
@@ -137,7 +139,8 @@ def _tool_kernel(step_x, step_y, tool_type, tool_diameter, tool_angle=90.0,
             else:  # truncated V cutter
                 rise = max(0.0, r - tip_r) / math.tan(math.radians(float(tool_angle) / 2.0))
             kernel.append((dy, dx, float(rise)))
-    return kernel, rmax
+    # Immutable samples allow safe reuse by compensation and stock sweep.
+    return tuple(kernel), rmax
 
 
 def _tool_contact_radius_at_depth(tool_type, tool_diameter, tool_angle,
