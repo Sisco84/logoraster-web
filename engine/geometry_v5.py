@@ -3,7 +3,7 @@ Máscara True=logo/material a grabar; False=fondo.
 """
 import math
 import numpy as np
-from scipy.ndimage import distance_transform_edt, label, gaussian_filter
+from scipy.ndimage import distance_transform_edt, label, gaussian_filter, binary_dilation
 
 
 def build_distance_field(mask, step_mm=1.0):
@@ -71,25 +71,59 @@ def build_vbit_width_map(depth_map, tool_angle, tip_diameter=0.0, tool_diameter=
 
 def detect_closed_negative_spaces(mask, depth_map, step_mm, tool_angle,
                                   tip_diameter=0.0, tool_diameter=None):
-    """Detecta huecos negativos cerrados que podrían perderse.
-    El criterio compara el ancho local del hueco (2×EDT) con la abertura
-    teórica del V-bit a la profundidad de los bordes vecinos.
+    """Detecta cavidades cerradas que la apertura local de la V-bit puede borrar.
+
+    La anchura del hueco se compara con la profundidad máxima realmente
+    alcanzable en su propio perímetro, no con la profundidad máxima de toda
+    la imagen. Así se evitan falsos positivos por zonas profundas alejadas.
     """
-    target = np.asarray(mask, bool)
+    target = np.asarray(mask, dtype=bool)
+    depth = np.asarray(depth_map, dtype=np.float32)
+    step = float(step_mm)
+    angle = float(tool_angle)
+    tip = float(tip_diameter)
+
+    if target.ndim != 2 or depth.shape != target.shape:
+        raise ValueError("La máscara y el mapa de profundidad deben ser matrices 2D del mismo tamaño.")
+    if not math.isfinite(step) or step <= 0:
+        raise ValueError("step_mm debe ser positivo y finito.")
+    if not math.isfinite(angle) or not 0 < angle < 180:
+        raise ValueError("El ángulo V debe estar entre 0 y 180°.")
+    if not math.isfinite(tip) or tip < 0:
+        raise ValueError("El diámetro de punta debe ser finito y no negativo.")
+    if not np.all(np.isfinite(depth)) or np.any(depth < 0):
+        raise ValueError("El mapa de profundidad debe contener valores finitos no negativos.")
+
     white = ~target
-    # Huecos conectados; fondo que toca el borde no es espacio cerrado.
-    labels, n = label(white, structure=np.ones((3,3), dtype=np.uint8))
-    if not n: return np.zeros_like(target)
-    edge_ids = np.unique(np.r_[labels[0], labels[-1], labels[:,0], labels[:,-1]])
-    closed = np.isin(labels, np.arange(1,n+1)) & ~np.isin(labels, edge_ids)
-    if not closed.any(): return np.zeros_like(target)
-    gap_dist = distance_transform_edt(white, sampling=(float(step_mm),float(step_mm)))
-    gap_width = 2.0*gap_dist
-    # Riesgo: hueco de menor ancho que la apertura posible en depth_max.
-    max_width = float(tip_diameter) + 2*float(np.max(depth_map))*math.tan(math.radians(float(tool_angle)/2))
-    if tool_diameter is not None:
-        max_width = min(max_width, float(tool_diameter))
-    return closed & (gap_width <= max_width + float(step_mm)*0.5)
+    labels, n = label(white, structure=np.ones((3, 3), dtype=np.uint8))
+    if not n:
+        return np.zeros_like(target)
+    edge_ids = np.unique(np.r_[labels[0], labels[-1], labels[:, 0], labels[:, -1]])
+    edge_set = set(int(value) for value in edge_ids)
+    gap_dist = distance_transform_edt(white, sampling=(step, step))
+    gap_width = 2.0 * gap_dist
+    tan_half = math.tan(math.radians(angle / 2.0))
+    lost = np.zeros_like(target)
+
+    for component_id in range(1, n + 1):
+        if component_id in edge_set:
+            continue
+        cavity = labels == component_id
+        perimeter = binary_dilation(cavity, structure=np.ones((3, 3), dtype=bool)) & target
+        if not perimeter.any():
+            continue
+        # La profundidad del borde de esta cavidad es la que determina
+        # cuánto puede abrir la fresa ese espacio concreto.
+        local_depth = float(np.max(depth[perimeter]))
+        opening = tip + 2.0 * local_depth * tan_half
+        if tool_diameter is not None:
+            diameter = float(tool_diameter)
+            if not math.isfinite(diameter) or diameter <= tip:
+                raise ValueError("El diámetro de corte debe ser finito y mayor que el diámetro de punta.")
+            opening = min(opening, diameter)
+        lost |= cavity & (gap_width <= opening + step * 0.5)
+
+    return lost
 
 
 def render_birch(depth_map, depth_max, oiled=False):
