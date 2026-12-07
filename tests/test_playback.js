@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { moveDuration, positionAt } = require('../web/playback-core.js');
+const { moveDuration, positionAt, buildFrameDirtyBounds, unionFrameDirtyBounds } = require('../web/playback-core.js');
 
 test('interpolates XYZ linearly inside a move', () => {
   const move = { start: [0, 10, 2], end: [20, 30, -2], code: 1, feed: 1200 };
@@ -41,4 +41,41 @@ test('G4 dwell consumes its declared seconds without moving the tool', () => {
   assert.equal(sample.progress, 0.5);
   assert.deepEqual(sample.position, [12, -3, 5]);
   assert.equal(sample.duration, 2.5);
+});
+
+
+test('precomputes exact dirty bounds for each material checkpoint', () => {
+  const frames = new Uint16Array([
+    0, 0, 0,
+    0, 0, 0,
+    0, 5, 0,
+    0, 0, 7,
+    0, 0, 7,
+    9, 0, 7,
+  ]);
+  const bounds = buildFrameDirtyBounds(frames, 6, 3, 3);
+  assert.deepEqual(Array.from(bounds), [
+    -1, -1, -1, -1,
+    1, 0, 2, 1,
+    0, 1, 0, 1,
+  ]);
+});
+
+test('unions changed regions across skipped checkpoints', () => {
+  const frames = new Uint16Array([
+    0, 0, 0, 0,
+    0, 2, 0, 0,
+    0, 2, 0, 3,
+    4, 2, 0, 3,
+  ]);
+  const bounds = buildFrameDirtyBounds(frames, 4, 2, 4);
+  assert.deepEqual(unionFrameDirtyBounds(bounds, 1, 3, 2, 2), [0, 0, 1, 1]);
+  assert.deepEqual(unionFrameDirtyBounds(bounds, 2, 2, 2, 2), [1, 1, 1, 1]);
+});
+
+test('returns no dirty region for identical checkpoints and rejects invalid dimensions', () => {
+  const frames = new Uint16Array(12);
+  const bounds = buildFrameDirtyBounds(frames, 4, 2, 3);
+  assert.equal(unionFrameDirtyBounds(bounds, 1, 2, 2, 2), null);
+  assert.throws(() => buildFrameDirtyBounds(frames, 5, 2, 3), RangeError);
 });
