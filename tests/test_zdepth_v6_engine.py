@@ -96,3 +96,32 @@ def test_generated_zdepth_program_passes_its_own_safety_validator(tmp_path):
     assert report["ok"], report["issues"]
     assert report["bounds"]["z_min"] >= -1.0
     assert report["bounds"]["z_max"] == pytest.approx(5.0)
+
+
+def test_safe_surface_link_is_rejected_when_it_crosses_an_unmachined_gap():
+    active = np.zeros((10, 10), dtype=bool)
+    active[5, 1:5] = True
+    active[5, 6:9] = True
+    zmap = np.full((10, 10), -0.4, dtype=np.float32)
+
+    link = Z._safe_link_points(
+        (-2.5, -0.5, -0.4), (3.0, -0.5, -0.4),
+        active, zmap, 10.0, 10.0, x_left=-5.0, y_top=5.0,
+    )
+
+    assert link is None
+
+
+def test_safe_surface_link_follows_the_heightmap_only_inside_active_stock():
+    active = np.zeros((10, 10), dtype=bool)
+    active[5, 1:9] = True
+    zmap = np.zeros((10, 10), dtype=np.float32)
+    zmap[5, 1:9] = -0.6
+
+    link = Z._safe_link_points(
+        (-3.5, -0.5, -0.6), (3.5, -0.5, -0.6),
+        active, zmap, 10.0, 10.0, x_left=-5.0, y_top=5.0,
+    )
+
+    assert link
+    assert all(point[2] == pytest.approx(-0.6) for point in link)
