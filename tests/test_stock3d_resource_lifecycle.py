@@ -1,0 +1,20 @@
+from pathlib import Path
+
+
+def test_stock3d_disposes_previous_webgl_meshes_when_loading_new_stock():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+
+    assert "function disposeMesh(mesh)" in renderer
+    assert "gl.deleteVertexArray(mesh.vao)" in renderer
+    assert "gl.deleteBuffer(mesh.ib)" in renderer
+    assert "for(const buffer of mesh.buffers)" in renderer
+    assert "if(!collection||renderer!=='webgl')return;" in renderer
+
+    load = renderer.split("function load(data){", 1)[1].split(
+        "function resize()", 1
+    )[0]
+    build = load.index("const nextMeshes=renderer==='webgl'?buildStock(data):buildSoftwareStock(data);")
+    dispose = load.index("disposeMeshes(meshes);")
+    replace = load.index("meshes=nextMeshes;")
+
+    assert build < dispose < replace
