@@ -441,3 +441,27 @@ def test_centerline_arc_falls_back_to_g1_when_clearance_cannot_cover_arc_sagitta
 
     assert not any(line.startswith(("G2 ", "G3 ")) for line in emitter.lines)
     assert any(line.startswith("G1 X") for line in emitter.lines)
+
+
+def test_centerline_simplification_never_exceeds_original_depth_envelope():
+    x = np.linspace(0.0, 20.0, 201)
+    y = 2.0 * np.sin(x * 0.3) + 0.1 * np.sin(x * 1.1)
+    depth = 0.45 + 0.03 * np.sin(x * 0.4) + 0.01 * np.sin(x * 1.3)
+    depth[70] -= 0.02
+    depth[130] -= 0.015
+    path = list(zip(x, y, depth))
+
+    simplified = E._simplify_centerline_world(
+        path, tolerance_mm=0.025, max_segment_mm=1.5,
+    )
+
+    assert np.allclose(simplified[0], path[0])
+    assert np.allclose(simplified[-1], path[-1])
+    index_by_x = {round(float(value), 8): index for index, value in enumerate(x)}
+    for start, end in zip(simplified, simplified[1:]):
+        first = index_by_x[round(start[0], 8)]
+        last = index_by_x[round(end[0], 8)]
+        for index in range(first + 1, last):
+            fraction = (x[index] - start[0]) / (end[0] - start[0])
+            interpolated_depth = start[2] + fraction * (end[2] - start[2])
+            assert interpolated_depth <= depth[index] + 1e-8
