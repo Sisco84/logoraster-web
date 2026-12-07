@@ -244,7 +244,7 @@ def test_safe_surface_link_can_pass_when_inactive_stock_is_outside_cutter_sweep(
     zmap[0, 1] = 0.0
 
     link = Z._safe_link_points(
-        (0.375, 1.9, -1.0), (2.625, 1.9, -1.0),
+        (0.375, 1.5, -1.0), (2.625, 1.5, -1.0),
         active, zmap, 4.0, 3.0, x_left=0.0, y_top=3.0,
         tool_radius_mm=0.1,
     )
