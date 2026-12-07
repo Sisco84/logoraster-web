@@ -109,7 +109,7 @@ def test_every_cell_cut_once_to_safe_depth(img, tmp_path, planner):
     fr = r["frame"]
     _pre, target = E.prepare_mask(img, fr.nx, fr.ny, 128, False, True, True)
     safe = E.constrain_path_depth_to_target(target, target, fr.step, 0.8, 120, 0.2, 3.175, 12.0)
-    _check(nc, fr, target & (safe >= 0.05), safe)
+    _check(nc, fr, target, safe)
 
 
 def test_islands_cut_less_air_than_rows(img, tmp_path):
