@@ -1472,9 +1472,10 @@ def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel):
             if arc is not None:
                 end_index, clockwise, center_x, center_y = arc
                 end_x, end_y, end_depth = path[end_index]
-                # Mantiene la profundidad media del tramo; la variación permitida
-                # es inferior a 0.01 mm y no cambia materialmente el relieve.
-                arc_depth = float(np.mean([point[2] for point in path[index - 1:end_index + 1]]))
+                # Cada punto almacena una profundidad máxima segura. Usa la
+                # menor profundidad del arco completo: la media podría exceder
+                # el límite local en los puntos menos profundos.
+                arc_depth = min(float(point[2]) for point in path[index - 1:end_index + 1])
                 g.arc(clockwise, end_x, end_y, -arc_depth,
                       center_x - g.pos[0], center_y - g.pos[1], feed_cut)
                 previous_depth = arc_depth
