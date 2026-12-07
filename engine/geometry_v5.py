@@ -67,7 +67,13 @@ def build_vbit_depth_map(mask, step_mm, tool_angle, depth_max,
         tip_radius = float(profile["tip_radius"])
     effective_limit = min(depth_limit, effective_cut_length, max_depth_by_diameter)
     dist_mm = build_distance_field(mask, step)
-    depth = np.maximum(0.0, (dist_mm - tip_radius) / tan_half)
+    # EDT distances are measured between pixel centres. The target boundary can
+    # lie up to half a pixel diagonal closer than the nearest outside centre.
+    # Subtract that cell margin so the V-bit's swept cone remains inside the
+    # actual raster-cell region, including diagonal corners.
+    cell_boundary_margin = 0.5 * math.hypot(step, step)
+    usable_clearance = np.maximum(0.0, dist_mm - cell_boundary_margin)
+    depth = np.maximum(0.0, (usable_clearance - tip_radius) / tan_half)
     return np.where(target, np.minimum(depth, effective_limit), 0).astype(np.float32)
 
 
