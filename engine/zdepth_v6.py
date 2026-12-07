@@ -202,6 +202,8 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
         return 0.0, 0.0
 
     patch = target_surface[row0:row1 + 1, col0:col1 + 1]
+    if float(np.max(patch)) <= min(z0, z1) + 1e-7:
+        return 0.0, 0.0
     rr, cc = np.indices(patch.shape)
     qx = x_left + (cc.ravel().astype(np.float64) + col0 + 0.5) * sx
     qy = y_top - (rr.ravel().astype(np.float64) + row0 + 0.5) * sy
@@ -289,20 +291,24 @@ def _enforce_continuous_run_clearance(runs, target_surface, toolpath_z,
     for run in runs:
         pts = run["pts"]
         for index in range(len(pts) - 1):
-            p0, p1 = pts[index], pts[index + 1]
-            lift0, lift1 = _segment_sweep_clearance_lift(
-                p0, p1, target_surface, step_x, step_y, x_left, y_top,
-                tool_type, tool_diameter, tool_angle, tool_tip_diameter, tool_cut_length,
-            )
-            if lift0 <= 1e-6 and lift1 <= 1e-6:
-                continue
-            z0 = min(0.0, float(p0[2]) + lift0)
-            z1 = min(0.0, float(p1[2]) + lift1)
-            pts[index] = (*p0[:2], z0, *p0[3:])
-            pts[index + 1] = (*p1[:2], z1, *p1[3:])
-            toolpath_z[p0[3], p0[4]] = z0
-            toolpath_z[p1[3], p1[4]] = z1
-            changed += 1
+            segment_changed = False
+            for _ in range(8):
+                p0, p1 = pts[index], pts[index + 1]
+                lift0, lift1 = _segment_sweep_clearance_lift(
+                    p0, p1, target_surface, step_x, step_y, x_left, y_top,
+                    tool_type, tool_diameter, tool_angle, tool_tip_diameter, tool_cut_length,
+                )
+                if lift0 <= 1e-6 and lift1 <= 1e-6:
+                    break
+                z0 = min(0.0, float(p0[2]) + lift0)
+                z1 = min(0.0, float(p1[2]) + lift1)
+                pts[index] = (*p0[:2], z0, *p0[3:])
+                pts[index + 1] = (*p1[:2], z1, *p1[3:])
+                toolpath_z[p0[3], p0[4]] = z0
+                toolpath_z[p1[3], p1[4]] = z1
+                segment_changed = True
+            if segment_changed:
+                changed += 1
     return changed
 
 
