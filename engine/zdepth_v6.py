@@ -459,45 +459,52 @@ def _supercover_grid_cells(x0, y0, x1, y1, x_left, y_top, step_x, step_y, rows, 
     return cells
 
 
-def _link_swept_footprint_is_active(x0, y0, x1, y1, active, x_left, y_top,
-                                      step_x, step_y, tool_radius_mm):
-    """Conservatively reject a surface link whose cutter footprint reaches inactive cells.
+def _link_swept_footprint_is_active(x0, y0, x1, y1, active, touched_cells,
+                                      x_left, y_top, step_x, step_y, tool_radius_mm):
+    """Conservatively reject links whose cutter footprint reaches inactive cells.
 
-    Cell centres are tested against the segment expanded by the cutter radius and
-    half a cell diagonal. The half-diagonal makes the test conservative for the
-    complete square cell, not merely its centre sample.
+    Supercover cells bound the centreline. Their neighbouring cells are searched
+    within the cutter reach; the half-cell diagonal accounts for the complete
+    square cell rather than treating its centre sample as the whole cell.
     """
     radius = float(tool_radius_mm)
     if not math.isfinite(radius) or radius < 0:
         raise ValueError("El radio de herramienta del enlace debe ser finito y no negativo.")
-    if radius <= 0:
+    if radius <= 0 or not touched_cells:
         return True
 
     rows, cols = active.shape
-    reach = radius + 0.5 * math.hypot(step_x, step_y)
-    col_min = max(0, int(math.ceil((min(x0, x1) - reach - x_left) / step_x - 0.5)))
-    col_max = min(cols - 1, int(math.floor((max(x0, x1) + reach - x_left) / step_x - 0.5)))
-    row_min = max(0, int(math.ceil((y_top - max(y0, y1) - reach) / step_y - 0.5)))
-    row_max = min(rows - 1, int(math.floor((y_top - min(y0, y1) + reach) / step_y - 0.5)))
+    half_diagonal = 0.5 * math.hypot(step_x, step_y)
+    reach = radius + half_diagonal
+    candidate_reach = reach + half_diagonal
+    max_dc = int(math.ceil(candidate_reach / step_x))
+    max_dr = int(math.ceil(candidate_reach / step_y))
 
     vx, vy = x1 - x0, y1 - y0
     length_sq = vx * vx + vy * vy
     limit_sq = reach * reach
-    for row in range(row_min, row_max + 1):
-        cy = y_top - (row + 0.5) * step_y
-        for col in range(col_min, col_max + 1):
-            if active[row, col]:
-                continue
-            cx = x_left + (col + 0.5) * step_x
-            if length_sq > 1e-18:
-                t = max(0.0, min(1.0, ((cx - x0) * vx + (cy - y0) * vy) / length_sq))
-                qx, qy = x0 + t * vx, y0 + t * vy
-            else:
-                qx, qy = x0, y0
-            if (cx - qx) ** 2 + (cy - qy) ** 2 <= limit_sq + 1e-12:
-                return False
+    checked = set()
+    for touched_row, touched_col in touched_cells:
+        row0, row1 = max(0, touched_row - max_dr), min(rows, touched_row + max_dr + 1)
+        col0, col1 = max(0, touched_col - max_dc), min(cols, touched_col + max_dc + 1)
+        for row in range(row0, row1):
+            cy = y_top - (row + 0.5) * step_y
+            for col in range(col0, col1):
+                cell = (row, col)
+                if cell in checked:
+                    continue
+                checked.add(cell)
+                if active[row, col]:
+                    continue
+                cx = x_left + (col + 0.5) * step_x
+                if length_sq > 1e-18:
+                    t = max(0.0, min(1.0, ((cx - x0) * vx + (cy - y0) * vy) / length_sq))
+                    qx, qy = x0 + t * vx, y0 + t * vy
+                else:
+                    qx, qy = x0, y0
+                if (cx - qx) ** 2 + (cy - qy) ** 2 <= limit_sq + 1e-12:
+                    return False
     return True
-
 
 def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None, tool_radius_mm=0.0):
     """Return intermediate surface-following points only if the whole link is active."""
@@ -516,7 +523,7 @@ def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left
     if any(not active[row, col] for row, col in touched_cells):
         return None
     if not _link_swept_footprint_is_active(
-        current[0], current[1], start[0], start[1], active,
+        current[0], current[1], start[0], start[1], active, touched_cells,
         xl, yt, sx, sy, tool_radius_mm,
     ):
         return None
