@@ -395,15 +395,13 @@ def test_zdepth_generator_passes_tool_radius_to_emitted_surface_links(tmp_path, 
 
 
 def test_ball_cutter_continuous_raster_segment_is_lifted_between_safe_nodes():
-    target = np.array([
-        [-0.5, -1.4],
-        [-1.4, -1.4],
-    ], dtype=np.float32)
-    # The shallow sample at row 0 / col 0 is not itself machined. The two
+    target = np.full((6, 6), -1.4, dtype=np.float32)
+    target[2, 2] = -0.5
+    # The shallow sample at row 2 / col 2 is not itself machined. The two
     # adjacent raster nodes are individually safe, but their interpolated G1
     # sweep passes closer to that sample halfway through the move.
-    p0 = (0.5, 0.3, -0.7)
-    p1 = (1.5, 0.3, -1.4)
+    p0 = (2.5, 1.5, -0.7)
+    p1 = (3.5, 1.5, -1.4)
     endpoint_rise = 1.0 - np.sqrt(1.0 - 0.6 ** 2)
     assert p0[2] + endpoint_rise == pytest.approx(-0.5)
     assert np.hypot(1.0, 0.6) > 1.0
@@ -414,18 +412,18 @@ def test_ball_cutter_continuous_raster_segment_is_lifted_between_safe_nodes():
     midpoint_surface = 0.5 * (p0[2] + p1[2]) + midpoint_rise
     assert midpoint_surface < float(target[0, 0]) - 0.1
 
-    toolpath = np.zeros((2, 2), dtype=np.float32)
-    toolpath[1, 0], toolpath[1, 1] = p0[2], p1[2]
-    run = {"pts": [(*p0, 1, 0), (*p1, 1, 1)]}
+    toolpath = np.full((6, 6), -1.4, dtype=np.float32)
+    toolpath[3, 2], toolpath[3, 3] = p0[2], p1[2]
+    run = {"pts": [(*p0, 3, 2), (*p1, 3, 3)]}
     changed = Z._enforce_continuous_run_clearance(
-        [run], target, toolpath, 1.0, 0.6, 0.0, 1.2,
+        [run], target, toolpath, 1.0, 0.6, 0.0, 3.6,
         "ball", 2.0, 90.0, 0.0, 20.0,
     )
     assert changed == 1
 
     safe_p0, safe_p1 = run["pts"]
     remaining0, remaining1 = Z._segment_sweep_clearance_lift(
-        safe_p0, safe_p1, target, 1.0, 0.6, 0.0, 1.2, "ball", 2.0,
+        safe_p0, safe_p1, target, 1.0, 0.6, 0.0, 3.6, "ball", 2.0,
     )
     assert remaining0 <= 1e-5
     assert remaining1 <= 1e-5
