@@ -1367,10 +1367,25 @@ def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
             )
             depth_overshoot = interpolated_depth - interior[:, 2]
             worst_depth_overshoot = float(np.max(depth_overshoot))
-            if worst_depth_overshoot > 1e-9:
+            depth_split_threshold = max(0.002, tolerance * 0.5)
+            if worst_depth_overshoot > depth_split_threshold:
                 split_index = start + 1 + int(np.argmax(depth_overshoot))
                 split_score = float("inf")
-            else:
+            elif worst_depth_overshoot > 1e-9:
+                # Small violations can be corrected without retaining every
+                # shallow sample: lift both endpoints by the maximum overshoot.
+                # If either endpoint is already at the surface, keep the point.
+                if (points[start, 2] >= worst_depth_overshoot
+                        and points[end, 2] >= worst_depth_overshoot):
+                    points[start, 2] -= worst_depth_overshoot
+                    points[end, 2] -= worst_depth_overshoot
+                    segment = points[end] - points[start]
+                    length = float(np.linalg.norm(segment))
+                else:
+                    split_index = start + 1 + int(np.argmax(depth_overshoot))
+                    split_score = float("inf")
+
+            if split_index is None:
                 if length > 1e-12:
                     rel = interior - points[start]
                     projection = np.clip((rel @ segment) / (length * length), 0.0, 1.0)
