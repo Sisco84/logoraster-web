@@ -518,10 +518,12 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
             # Account separately for surface-following links: they are cutting
             # moves at feed_cut, not rapid positioning moves.
             for p in [*link, start]:
-                surface_link_length += math.dist(
+                segment_length = math.dist(
                     (current_x, current_y, current_z), (p[0], p[1], p[2]))
+                if segment_length > 1e-6:
+                    surface_link_length += segment_length
+                    surface_link_moves += 1
                 emit_cut_point(p, feed_cut)
-                surface_link_moves += 1
         else:
             # A disconnected run requires a retract and a rapid XY reposition.
             if previous_end is not None:
