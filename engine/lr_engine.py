@@ -1554,6 +1554,11 @@ def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel, tool_angle
                     - sagitta / tan_half - 0.00051
                 )
                 if arc_depth >= 0.03:
+                    # Lift at the arc start before moving laterally; a helical
+                    # G2/G3 from the deeper source node would begin outside the
+                    # newly reduced arc-clearance envelope.
+                    if arc_depth < previous_depth - 1e-9:
+                        g.g1(feed_plunge, z=-arc_depth)
                     g.arc(clockwise, end_x, end_y, -arc_depth,
                           center_x - g.pos[0], center_y - g.pos[1], feed_cut)
                     previous_depth = arc_depth
