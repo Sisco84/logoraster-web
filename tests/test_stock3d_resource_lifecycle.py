@@ -5,6 +5,12 @@ def test_stock3d_disposes_previous_webgl_meshes_when_loading_new_stock():
     renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
 
     assert "function disposeMesh(mesh)" in renderer
+    assert "let pendingMeshes = null;" in renderer
+    assert "if(pendingMeshes)pendingMeshes.push(mesh);" in renderer
+    assert "function buildStockUnsafe(data)" in renderer
+    assert "function buildStock(data){" in renderer
+    assert "for(const mesh of pendingMeshes)disposeMesh(mesh);" in renderer
+    assert "finally{\n        pendingMeshes=null;" in renderer
     assert "if(!gl||!mesh)return;" in renderer
     assert "if(mesh&&mesh.vao)disposeMesh(mesh);" in renderer
     assert "gl.deleteVertexArray(mesh.vao)" in renderer
