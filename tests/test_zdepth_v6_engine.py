@@ -478,3 +478,91 @@ def test_continuous_sweep_fast_path_accepts_constant_z_raster_segments():
 
     assert lift0 == 0.0
     assert lift1 == 0.0
+
+
+def test_continuous_sweep_clearance_matches_dense_reference_for_all_cutter_profiles():
+    rng = np.random.default_rng(20261207)
+    step_x, step_y = 0.35, 0.55
+    rows, cols = 12, 14
+    x_left, y_top = -1.0, 5.0
+    sample_cols = np.arange(cols, dtype=float)
+    sample_rows = np.arange(rows, dtype=float)
+    sample_x = x_left + (sample_cols + 0.5) * step_x
+    sample_y = y_top - (sample_rows + 0.5) * step_y
+    grid_x, grid_y = np.meshgrid(sample_x, sample_y)
+    points_x, points_y = grid_x.ravel(), grid_y.ravel()
+    fractions = np.linspace(0.0, 1.0, 1201)
+
+    profiles = [
+        ("flat", 2.0, 90.0, 0.0, 20.0, 1.0),
+        ("ball", 2.0, 90.0, 0.0, 20.0, 1.0),
+        ("v-bit", 2.0, 90.0, 0.2, 1.0, 1.0),
+        ("v-bit", 2.0, 120.0, 0.2, 0.8, 1.0),
+        ("v-bit", 2.0, 90.0, 0.2, 0.5, 0.6),
+    ]
+
+    for tool_type, diameter, angle, tip_diameter, cut_length, radius in profiles:
+        for _ in range(12):
+            row = int(rng.integers(2, rows - 2))
+            col = int(rng.integers(2, cols - 3))
+            x0, x1 = sample_x[col], sample_x[col + 1]
+            y0 = y1 = sample_y[row]
+            z0, z1 = -rng.uniform(0.1, 1.3, size=2)
+            target = np.full((rows, cols), -1.3, dtype=np.float32)
+            # Add several shallow islands near and around the segment.
+            for _peak in range(5):
+                pr = int(np.clip(row + rng.integers(-2, 3), 0, rows - 1))
+                pc = int(np.clip(col + rng.integers(-2, 4), 0, cols - 1))
+                target[pr, pc] = -rng.uniform(0.03, 0.55)
+
+            p0 = (x0, y0, float(z0))
+            p1 = (x1, y1, float(z1))
+            # Exercise the production correction path, including its
+            # conservative Z0 fallback when the iterative endpoint solver
+            # does not converge within its bounded iteration count.
+            run = {"pts": [(*p0, row, col), (*p1, row, col + 1)]}
+            toolpath_z = np.full((rows, cols), -1.3, dtype=np.float32)
+            toolpath_z[row, col] = z0
+            toolpath_z[row, col + 1] = z1
+            Z._enforce_continuous_run_clearance(
+                [run], target, toolpath_z, step_x, step_y, x_left, y_top,
+                tool_type, diameter, angle, tip_diameter, cut_length,
+            )
+            safe_p0, safe_p1 = run["pts"]
+            safe_z0, safe_z1 = float(safe_p0[2]), float(safe_p1[2])
+
+            if tool_type == "flat":
+                effective_radius = diameter / 2.0
+            elif tool_type == "ball":
+                effective_radius = diameter / 2.0
+            else:
+                cutter = Z._tool_kernel(
+                    step_x, step_y, tool_type, diameter, angle,
+                    tip_diameter, cut_length,
+                )[1]
+                effective_radius = cutter
+            assert effective_radius == pytest.approx(radius)
+
+            min_surface = np.full(len(points_x), np.inf, dtype=float)
+            for fraction in fractions:
+                cx = x0 + fraction * (x1 - x0)
+                cy = y0 + fraction * (y1 - y0)
+                cz = safe_z0 + fraction * (safe_z1 - safe_z0)
+                distance = np.hypot(points_x - cx, points_y - cy)
+                inside = distance <= effective_radius + 1e-10
+                if tool_type == "flat":
+                    rise = np.zeros_like(distance)
+                elif tool_type == "ball":
+                    r = diameter / 2.0
+                    rise = r - np.sqrt(np.maximum(0.0, r * r - distance * distance))
+                else:
+                    rise = np.maximum(0.0, distance - tip_diameter / 2.0) / np.tan(
+                        np.radians(angle / 2.0)
+                    )
+                surface = cz + rise
+                min_surface[inside] = np.minimum(min_surface[inside], surface[inside])
+
+            touched = np.isfinite(min_surface)
+            assert np.all(
+                min_surface[touched] >= target.ravel()[touched] - 2e-4
+            ), (tool_type, p0, p1, lift0, lift1)
