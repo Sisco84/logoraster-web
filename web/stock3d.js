@@ -765,9 +765,23 @@
         console.error('Stock3D:',e);meshes=null;return false;
       }
     }
+    function clear(){
+      // Cancel pending playback-frame decoding and release both GPU and CPU stock data.
+      playbackLoadToken++;
+      playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;lastPlaybackFrame=-1;
+      disposeMeshes(meshes);
+      meshes=null;
+      if(renderer==='webgl'&&gl){
+        gl.bindVertexArray(null);
+        gl.clearColor(0,0,0,0);
+        gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      }else if(renderer==='canvas'&&ctx&&canvas){
+        ctx.clearRect(0,0,canvas.width,canvas.height);
+      }
+    }
     function resize(){requestDraw();}
     function setShowTool(value){showTool=!!value;requestDraw();}
-    return {init,load,resize,resetCamera,setViewPreset,setShowTool,updateTool,loadPlaybackFrames,updatePlayback,supported,zoomBy,setZoomPercent,getZoomPercent,rendererName,diagnostics};
+    return {init,load,clear,resize,resetCamera,setViewPreset,setShowTool,updateTool,loadPlaybackFrames,updatePlayback,supported,zoomBy,setZoomPercent,getZoomPercent,rendererName,diagnostics};
   })();
   window.Stock3D=Stock3D;
   window.LogoRasterOrbit=window.LogoRasterOrbit||((yaw,pitch,dx,dy)=>({yaw:yaw+dx*.009,pitch:Math.max(.18,Math.min(1.42,pitch+dy*.008))}));

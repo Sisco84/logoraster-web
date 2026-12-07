@@ -35,3 +35,21 @@ def test_stock3d_disposes_previous_webgl_meshes_when_loading_new_stock():
     replace = load.index("meshes=nextMeshes;")
 
     assert build < dispose < replace
+
+def test_stock3d_clear_releases_scene_and_invalidates_async_playback():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+
+    assert "return {init,load,clear,resize," in renderer
+    clear = renderer.split("function clear(){", 1)[1].split("function resize()", 1)[0]
+    assert "playbackLoadToken++" in clear
+    assert "playbackSurfaceFrames=null" in clear
+    assert "playbackSurfaceTimes=null" in clear
+    assert "playbackSurfaceDirtyBounds=null" in clear
+    assert "disposeMeshes(meshes)" in clear
+    assert "meshes=null" in clear
+    assert "gl.clearColor(0,0,0,0)" in clear
+    assert "gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)" in clear
+    assert "ctx.clearRect(0,0,canvas.width,canvas.height)" in clear
+    assert "window.Stock3D?.clear?.();" in app
+
