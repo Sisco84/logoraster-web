@@ -1285,7 +1285,7 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
         def flush_segment():
             nonlocal world
             if len(world) >= 2:
-                output.append(_simplify_centerline_world(world))
+                output.append(_simplify_centerline_world(world, tool_angle=tool_angle))
             world = []
 
         # La spline elimina el aspecto dentado del esqueleto por píxeles.
@@ -1324,7 +1324,7 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
 
 
 
-def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
+def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5, tool_angle=90.0):
     """Reduce G1 point count while bounding 3D deviation and segment length."""
     points = np.array(path, dtype=float, copy=True)
     if len(points) <= 2:
@@ -1354,18 +1354,33 @@ def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
                 depth_projection = np.clip(
                     (xy_rel @ xy_segment) / xy_length_sq, 0.0, 1.0
                 )
+                closest_xy = points[start, :2] + depth_projection[:, None] * xy_segment
+                xy_errors = np.linalg.norm(interior[:, :2] - closest_xy, axis=1)
             elif length > 1e-12:
                 rel = interior - points[start]
                 depth_projection = np.clip(
                     (rel @ segment) / (length * length), 0.0, 1.0
                 )
+                xy_errors = np.linalg.norm(
+                    interior[:, :2] - points[start, :2], axis=1
+                )
             else:
                 depth_projection = np.zeros(len(interior), dtype=float)
+                xy_errors = np.linalg.norm(
+                    interior[:, :2] - points[start, :2], axis=1
+                )
             interpolated_depth = (
                 points[start, 2]
                 + depth_projection * (points[end, 2] - points[start, 2])
             )
-            depth_overshoot = interpolated_depth - interior[:, 2]
+            # A simplified chord can move laterally away from the validated
+            # centreline. Convert its maximum deviation into a shallower depth
+            # so the V-bit footprint remains inside the source clearance tube.
+            tan_half = math.tan(math.radians(float(tool_angle) * 0.5))
+            lateral_depth_margin = float(np.max(xy_errors)) / max(tan_half, 1e-9)
+            depth_overshoot = (
+                interpolated_depth + lateral_depth_margin - interior[:, 2]
+            )
             worst_depth_overshoot = float(np.max(depth_overshoot))
             depth_split_threshold = max(0.002, tolerance * 0.5)
             if worst_depth_overshoot > depth_split_threshold:
