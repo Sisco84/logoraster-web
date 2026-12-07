@@ -44,7 +44,7 @@ test('G4 dwell consumes its declared seconds without moving the tool', () => {
 });
 
 
-test('precomputes exact dirty bounds for each material checkpoint', () => {
+test('precomputes exact dirty bounds for each material checkpoint', async () => {
   const frames = new Uint16Array([
     0, 0, 0,
     0, 0, 0,
@@ -53,7 +53,7 @@ test('precomputes exact dirty bounds for each material checkpoint', () => {
     0, 5, 0,
     9, 0, 7,
   ]);
-  const bounds = buildFrameDirtyBounds(frames, 6, 3, 3);
+  const bounds = await buildFrameDirtyBounds(frames, 6, 3, 3);
   assert.deepEqual(Array.from(bounds), [
     -1, -1, -1, -1,
     1, 0, 2, 1,
@@ -61,21 +61,21 @@ test('precomputes exact dirty bounds for each material checkpoint', () => {
   ]);
 });
 
-test('unions changed regions across skipped checkpoints', () => {
+test('unions changed regions across skipped checkpoints', async () => {
   const frames = new Uint16Array([
     0, 0, 0, 0,
     0, 2, 0, 0,
     0, 2, 0, 3,
     4, 2, 0, 3,
   ]);
-  const bounds = buildFrameDirtyBounds(frames, 4, 2, 4);
+  const bounds = await buildFrameDirtyBounds(frames, 4, 2, 4);
   assert.deepEqual(unionFrameDirtyBounds(bounds, 1, 3, 2, 2), [0, 0, 1, 1]);
   assert.deepEqual(unionFrameDirtyBounds(bounds, 2, 2, 2, 2), [1, 1, 1, 1]);
 });
 
-test('returns no dirty region for identical checkpoints and rejects invalid dimensions', () => {
+test('returns no dirty region for identical checkpoints and rejects invalid dimensions', async () => {
   const frames = new Uint16Array(12);
-  const bounds = buildFrameDirtyBounds(frames, 4, 2, 3);
+  const bounds = await buildFrameDirtyBounds(frames, 4, 2, 3);
   assert.equal(unionFrameDirtyBounds(bounds, 1, 2, 2, 2), null);
-  assert.throws(() => buildFrameDirtyBounds(frames, 5, 2, 3), RangeError);
+  await assert.rejects(() => buildFrameDirtyBounds(frames, 5, 2, 3), RangeError);
 });
