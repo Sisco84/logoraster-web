@@ -339,14 +339,19 @@ def _nearest_order(runs, start_xy, bidirectional=True, link_context=None):
                     cost = transition_cost(run_idx, reverse)
                     if cost < best_cost:
                         best_cost, chosen = cost, (run_idx, reverse)
-                if not candidates or k >= len(points) or link_context is None:
+                if k >= len(points):
                     break
-                # Any unseen route costs at least its Euclidean distance divided
-                # by the fastest XY feed; stop once that lower bound is no better.
-                lower_bound = float(np.max(np.atleast_1d(distances))) / max(
-                    float(link_context["feed_cut"]), float(link_context["rapid"]))
-                if chosen is not None and best_cost <= lower_bound:
+                if candidates and link_context is None:
                     break
+                if candidates:
+                    # Any unseen route costs at least its Euclidean distance divided
+                    # by the fastest XY feed; stop once that lower bound is no better.
+                    lower_bound = float(np.max(np.atleast_1d(distances))) / max(
+                        float(link_context["feed_cut"]), float(link_context["rapid"]))
+                    if chosen is not None and best_cost <= lower_bound:
+                        break
+                # The nearest endpoints may all belong to already-consumed runs.
+                # Expand instead of returning an empty choice.
                 k = min(len(points), k * 2)
         else:
             chosen = None
