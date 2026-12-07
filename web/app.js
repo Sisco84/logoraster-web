@@ -1411,6 +1411,7 @@
     $('stockWebglFallback').hidden=true;
     $('stockImage').hidden=true;
     $('stockEmpty').hidden=false;
+    window.Stock3D?.clear?.();
     $('stockStats').textContent='';
     if(state.stockRequests>0){
       const btn=$('stockCalcAgain'),applyBtn=$('stockBlockApply');
