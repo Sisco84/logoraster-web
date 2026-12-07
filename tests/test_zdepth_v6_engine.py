@@ -517,12 +517,23 @@ def test_continuous_sweep_clearance_matches_dense_reference_for_all_cutter_profi
 
             p0 = (x0, y0, float(z0))
             p1 = (x1, y1, float(z1))
-            lift0, lift1 = Z._segment_sweep_clearance_lift(
-                p0, p1, target, step_x, step_y, x_left, y_top,
-                tool_type, diameter, angle, tip_diameter, cut_length,
-            )
-            safe_z0 = min(0.0, z0 + lift0)
-            safe_z1 = min(0.0, z1 + lift1)
+            # Production applies endpoint corrections iteratively: lifting one
+            # end can change the segment's Z slope and move its lowest point.
+            # Mirror that exact process before validating the final continuous sweep.
+            safe_z0, safe_z1 = float(z0), float(z1)
+            for _iteration in range(8):
+                lift0, lift1 = Z._segment_sweep_clearance_lift(
+                    (x0, y0, safe_z0), (x1, y1, safe_z1),
+                    target, step_x, step_y, x_left, y_top,
+                    tool_type, diameter, angle, tip_diameter, cut_length,
+                )
+                if lift0 <= 1e-6 and lift1 <= 1e-6:
+                    break
+                next_z0 = min(0.0, safe_z0 + lift0)
+                next_z1 = min(0.0, safe_z1 + lift1)
+                if abs(next_z0 - safe_z0) <= 1e-9 and abs(next_z1 - safe_z1) <= 1e-9:
+                    break
+                safe_z0, safe_z1 = next_z0, next_z1
 
             if tool_type == "flat":
                 effective_radius = diameter / 2.0
