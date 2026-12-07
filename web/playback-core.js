@@ -35,7 +35,7 @@
     return Math.max(minDuration, length / safeFeed * 60);
   }
 
-  function buildFrameDirtyBounds(frames, frameSize, width, frameCount) {
+  async function buildFrameDirtyBounds(frames, frameSize, width, frameCount) {
     const size = Math.max(0, Math.floor(Number(frameSize) || 0));
     const columns = Math.max(1, Math.floor(Number(width) || 1));
     const count = Math.max(0, Math.floor(Number(frameCount) || 0));
@@ -64,6 +64,9 @@
         bounds[offset + 2] = maxI;
         bounds[offset + 3] = maxJ;
       }
+      // Yield periodically: a large 240-frame stock must not block the UI
+      // while the per-checkpoint dirty regions are being indexed.
+      if (frame % 8 === 0) await new Promise(resolve => setTimeout(resolve, 0));
     }
     return bounds;
   }
