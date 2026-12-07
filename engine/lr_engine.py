@@ -1378,8 +1378,13 @@ def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
                 if (start > 0 and end < len(points) - 1
                         and points[start, 2] >= worst_depth_overshoot
                         and points[end, 2] >= worst_depth_overshoot):
-                    points[start, 2] -= worst_depth_overshoot
-                    points[end, 2] -= worst_depth_overshoot
+                    # Keep a small numerical guard above the computed
+                    # envelope: subsequent G-code rounding to 0.001 mm must
+                    # not turn a mathematically safe interpolation into a
+                    # microscopic overcut.
+                    safe_lift = worst_depth_overshoot + 1e-5
+                    points[start, 2] -= safe_lift
+                    points[end, 2] -= safe_lift
                     segment = points[end] - points[start]
                     length = float(np.linalg.norm(segment))
                 else:
