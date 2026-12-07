@@ -517,23 +517,19 @@ def test_continuous_sweep_clearance_matches_dense_reference_for_all_cutter_profi
 
             p0 = (x0, y0, float(z0))
             p1 = (x1, y1, float(z1))
-            # Production applies endpoint corrections iteratively: lifting one
-            # end can change the segment's Z slope and move its lowest point.
-            # Mirror that exact process before validating the final continuous sweep.
-            safe_z0, safe_z1 = float(z0), float(z1)
-            for _iteration in range(8):
-                lift0, lift1 = Z._segment_sweep_clearance_lift(
-                    (x0, y0, safe_z0), (x1, y1, safe_z1),
-                    target, step_x, step_y, x_left, y_top,
-                    tool_type, diameter, angle, tip_diameter, cut_length,
-                )
-                if lift0 <= 1e-6 and lift1 <= 1e-6:
-                    break
-                next_z0 = min(0.0, safe_z0 + lift0)
-                next_z1 = min(0.0, safe_z1 + lift1)
-                if abs(next_z0 - safe_z0) <= 1e-9 and abs(next_z1 - safe_z1) <= 1e-9:
-                    break
-                safe_z0, safe_z1 = next_z0, next_z1
+            # Exercise the production correction path, including its
+            # conservative Z0 fallback when the iterative endpoint solver
+            # does not converge within its bounded iteration count.
+            run = {"pts": [(*p0, row, col), (*p1, row, col + 1)]}
+            toolpath_z = np.full((rows, cols), -1.3, dtype=np.float32)
+            toolpath_z[row, col] = z0
+            toolpath_z[row, col + 1] = z1
+            Z._enforce_continuous_run_clearance(
+                [run], target, toolpath_z, step_x, step_y, x_left, y_top,
+                tool_type, diameter, angle, tip_diameter, cut_length,
+            )
+            safe_p0, safe_p1 = run["pts"]
+            safe_z0, safe_z1 = float(safe_p0[2]), float(safe_p1[2])
 
             if tool_type == "flat":
                 effective_radius = diameter / 2.0
