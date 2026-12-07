@@ -1375,7 +1375,8 @@ def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
                 # Small violations can be corrected without retaining every
                 # shallow sample: lift both endpoints by the maximum overshoot.
                 # If either endpoint is already at the surface, keep the point.
-                if (points[start, 2] >= worst_depth_overshoot
+                if (start > 0 and end < len(points) - 1
+                        and points[start, 2] >= worst_depth_overshoot
                         and points[end, 2] >= worst_depth_overshoot):
                     points[start, 2] -= worst_depth_overshoot
                     points[end, 2] -= worst_depth_overshoot
