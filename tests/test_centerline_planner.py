@@ -344,3 +344,23 @@ def test_centerline_retracts_before_travelling_to_next_disconnected_segment():
 
     assert first_cut < retract < reposition < second_plunge
     assert emitter.pos == [22.0, 12.0, -0.6]
+
+
+def test_centerline_arc_uses_shallowest_safe_depth_across_its_points():
+    angles = np.linspace(0.0, np.pi / 2.0, 12)
+    path = [
+        (10.0 + 5.0 * np.cos(a), 20.0 + 5.0 * np.sin(a),
+         0.6 if index % 2 == 0 else 0.608)
+        for index, a in enumerate(angles)
+    ]
+    assert np.ptp(np.asarray(path)[:, 2]) < 0.01
+    assert E._fit_centerline_arc(path, 0) is not None
+
+    emitter = E.Emitter(rapid=5000.0, start=(0.0, 0.0, 10.0))
+    E._emit_centerline_world(
+        emitter, [path], feed_cut=600.0, feed_plunge=180.0, z_travel=1.0,
+    )
+    arc_lines = [line for line in emitter.lines if line.startswith(("G2 ", "G3 "))]
+
+    assert len(arc_lines) == 1
+    assert "Z-0.600" in arc_lines[0]
