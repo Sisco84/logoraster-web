@@ -1326,7 +1326,7 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
 
 def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
     """Reduce G1 point count while bounding 3D deviation and segment length."""
-    points = np.asarray(path, dtype=float)
+    points = np.array(path, dtype=float, copy=True)
     if len(points) <= 2:
         return [tuple(map(float, p)) for p in points]
 
