@@ -497,10 +497,12 @@ def test_continuous_sweep_clearance_matches_dense_reference_for_all_cutter_profi
         ("flat", 2.0, 90.0, 0.0, 20.0, 1.0),
         ("ball", 2.0, 90.0, 0.0, 20.0, 1.0),
         ("v-bit", 2.0, 90.0, 0.2, 1.0, 1.0),
+        ("v-bit", 2.0, 120.0, 0.2, 0.8, 1.0),
+        ("v-bit", 2.0, 90.0, 0.2, 0.5, 0.6),
     ]
 
     for tool_type, diameter, angle, tip_diameter, cut_length, radius in profiles:
-        for _ in range(18):
+        for _ in range(12):
             row = int(rng.integers(2, rows - 2))
             col = int(rng.integers(2, cols - 3))
             x0, x1 = sample_x[col], sample_x[col + 1]
