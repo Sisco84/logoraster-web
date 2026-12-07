@@ -177,8 +177,7 @@ def test_centerline_smoothing_preserves_sharp_l_corner():
     clearance = ndimage.distance_transform_edt(mask)
 
     corners = E._centerline_corner_indices(path, lookahead=3, min_turn_degrees=42)
-    assert corners
-    assert min(abs(index - 20) for index in corners) <= 1
+    assert 20 in corners
 
     smooth = E._smooth_centerline_path(path, mask, clearance)
     xy = np.asarray([(row, col) for row, col, _ in smooth])
