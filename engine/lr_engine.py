@@ -1344,18 +1344,45 @@ def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5):
         split_score = -1.0
 
         if len(interior):
-            if length > 1e-12:
+            # A simplified G1 interpolates depth linearly. Never discard a
+            # point whose locally permitted depth is shallower than that
+            # interpolation, even when the difference is below RDP tolerance.
+            xy_segment = points[end, :2] - points[start, :2]
+            xy_length_sq = float(xy_segment @ xy_segment)
+            if xy_length_sq > 1e-18:
+                xy_rel = interior[:, :2] - points[start, :2]
+                depth_projection = np.clip(
+                    (xy_rel @ xy_segment) / xy_length_sq, 0.0, 1.0
+                )
+            elif length > 1e-12:
                 rel = interior - points[start]
-                projection = np.clip((rel @ segment) / (length * length), 0.0, 1.0)
-                closest = points[start] + projection[:, None] * segment
-                errors = np.linalg.norm(interior - closest, axis=1)
+                depth_projection = np.clip(
+                    (rel @ segment) / (length * length), 0.0, 1.0
+                )
             else:
-                errors = np.linalg.norm(interior - points[start], axis=1)
-            local_index = int(np.argmax(errors))
-            max_error = float(errors[local_index])
-            if max_error > tolerance:
-                split_index = start + 1 + local_index
-                split_score = max_error / max(tolerance, 1e-9)
+                depth_projection = np.zeros(len(interior), dtype=float)
+            interpolated_depth = (
+                points[start, 2]
+                + depth_projection * (points[end, 2] - points[start, 2])
+            )
+            depth_overshoot = interpolated_depth - interior[:, 2]
+            worst_depth_overshoot = float(np.max(depth_overshoot))
+            if worst_depth_overshoot > 1e-9:
+                split_index = start + 1 + int(np.argmax(depth_overshoot))
+                split_score = float("inf")
+            else:
+                if length > 1e-12:
+                    rel = interior - points[start]
+                    projection = np.clip((rel @ segment) / (length * length), 0.0, 1.0)
+                    closest = points[start] + projection[:, None] * segment
+                    errors = np.linalg.norm(interior - closest, axis=1)
+                else:
+                    errors = np.linalg.norm(interior - points[start], axis=1)
+                local_index = int(np.argmax(errors))
+                max_error = float(errors[local_index])
+                if max_error > tolerance:
+                    split_index = start + 1 + local_index
+                    split_score = max_error / max(tolerance, 1e-9)
 
         if length > max_length and (split_index is None or length / max_length > split_score):
             split_index = (start + end) // 2
