@@ -251,10 +251,21 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
         fa, fb = surface_at(a), surface_at(b)
         for _ in range(28):
             choose_left = fa <= fb
-            right = np.where(choose_left, b, right)
-            left = np.where(choose_left, left, a)
-            b = np.where(choose_left, a, left + golden * (right - left))
-            a = np.where(choose_left, right - golden * (right - left), b)
+            old_left, old_right = left, right
+            old_a, old_b = a, b
+            new_left = np.where(choose_left, old_left, old_a)
+            new_right = np.where(choose_left, old_b, old_right)
+            new_a = np.where(
+                choose_left,
+                new_right - golden * (new_right - new_left),
+                old_b,
+            )
+            new_b = np.where(
+                choose_left,
+                old_a,
+                new_left + golden * (new_right - new_left),
+            )
+            left, right, a, b = new_left, new_right, new_a, new_b
             fa = surface_at(a)
             fb = surface_at(b)
         t_star = 0.5 * (left + right)
