@@ -150,12 +150,11 @@ def test_restoring_mid_move_checkpoint_replays_only_the_remaining_cut_samples():
     assert np.allclose(state.surface, result.surface)
 
 
-def test_stock_playback_reuses_interpolation_buffer_between_animation_frames():
+def test_stock_playback_interpolates_only_inside_dirty_regions_without_a_full_size_scratch_buffer():
     renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
-    assert "playbackInterpolatedValues=null" in renderer
-    assert "playbackInterpolatedValues=new Float32Array(frameSize)" in renderer
-    assert "values=playbackInterpolatedValues" in renderer
-    assert "values=new Float32Array(frameSize)" not in renderer
+    assert "const value=a+(b-a)*blend,nextHeight=value/maxDim*verticalScale" in renderer
+    assert "const depth=Math.max(0,-value)" in renderer
+    assert "playbackInterpolatedValues" not in renderer
 
 
 
