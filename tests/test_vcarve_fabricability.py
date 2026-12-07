@@ -166,3 +166,29 @@ def test_vbit_depth_map_rejects_non_2d_mask_and_invalid_cutter_diameter():
             np.ones((5, 5), dtype=bool), 0.2, 90, 1.0,
             tip_diameter=0.2, tool_diameter=0.2,
         )
+
+
+
+def test_closed_cavity_rejects_invalid_tool_diameter_even_without_cavities():
+    from geometry_v5 import detect_closed_negative_spaces
+
+    mask = np.ones((12, 12), dtype=bool)
+    depth = np.zeros(mask.shape, dtype=np.float32)
+
+    with pytest.raises(ValueError, match="diámetro de corte"):
+        detect_closed_negative_spaces(
+            mask, depth, step_mm=0.2, tool_angle=90,
+            tip_diameter=0.2, tool_diameter=0.2,
+        )
+
+
+def test_closed_cavity_rejects_empty_masks():
+    from geometry_v5 import detect_closed_negative_spaces
+
+    empty = np.zeros((0, 0), dtype=bool)
+
+    with pytest.raises(ValueError, match="no vacías"):
+        detect_closed_negative_spaces(
+            empty, empty.astype(np.float32), step_mm=0.2,
+            tool_angle=90, tip_diameter=0.1, tool_diameter=1.0,
+        )
