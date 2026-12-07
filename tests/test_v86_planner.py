@@ -67,6 +67,28 @@ def _check(nc, frame, mask, safe):
             if z < 0:
                 r, c = frame.cell_of(x, y)
                 assert 0 <= r < frame.ny and 0 <= c < frame.nx and active[r, c], f"G1 fuera de la máscara en {x:.2f},{y:.2f}"
+                # Check the real V-bit cross-section, not only its centreline.
+                # A pixel cell is considered touched when its square intersects
+                # the cutter disk (half-cell diagonal added conservatively).
+                tip_radius = KW["tool_tip_diameter"] * 0.5
+                tan_half = np.tan(np.radians(KW["tool_angle"] * 0.5))
+                cutter_radius = tip_radius + (-z) * tan_half
+                cell_radius = 0.5 * np.hypot(frame.step_x, frame.step_y)
+                extent = cutter_radius + cell_radius
+                assert (x - extent >= frame.xmin and x + extent <= frame.xmax and
+                        y - extent >= frame.ymin and y + extent <= frame.ymax), (
+                    f"envolvente V-bit fuera del bruto en {x:.2f},{y:.2f}, r={cutter_radius:.3f}"
+                )
+                pad = int(np.ceil(extent / min(frame.step_x, frame.step_y))) + 1
+                for rr in range(max(0, r - pad), min(frame.ny, r + pad + 1)):
+                    py = frame.row_y(rr)
+                    for cc in range(max(0, c - pad), min(frame.nx, c + pad + 1)):
+                        px = frame.col_x(cc)
+                        if np.hypot(px - x, py - y) <= extent + 1e-9:
+                            assert mask[rr, cc], (
+                                f"envolvente V-bit invade fuera de la máscara en celda {rr},{cc} "
+                                f"desde {x:.2f},{y:.2f}, r={cutter_radius:.3f}"
+                            )
         if z1 < 0:
             at_center(x1, y1, z1)
         if abs(y1 - y0) < 1e-9 and abs(x1 - x0) > 1e-9 and z0 < 0 and z1 < 0:       # centros intermedios del tramo
