@@ -106,8 +106,8 @@ def detect_closed_negative_spaces(mask, depth_map, step_mm, tool_angle,
     angle = float(tool_angle)
     tip = float(tip_diameter)
 
-    if target.ndim != 2 or depth.shape != target.shape:
-        raise ValueError("La máscara y el mapa de profundidad deben ser matrices 2D del mismo tamaño.")
+    if target.ndim != 2 or not target.size or depth.shape != target.shape:
+        raise ValueError("La máscara y el mapa de profundidad deben ser matrices 2D no vacías del mismo tamaño.")
     if not math.isfinite(step) or step <= 0:
         raise ValueError("step_mm debe ser positivo y finito.")
     if not math.isfinite(angle) or not 0 < angle < 180:
@@ -116,6 +116,11 @@ def detect_closed_negative_spaces(mask, depth_map, step_mm, tool_angle,
         raise ValueError("El diámetro de punta debe ser finito y no negativo.")
     if not np.all(np.isfinite(depth)) or np.any(depth < 0):
         raise ValueError("El mapa de profundidad debe contener valores finitos no negativos.")
+    diameter = None
+    if tool_diameter is not None:
+        diameter = float(tool_diameter)
+        if not math.isfinite(diameter) or diameter <= tip:
+            raise ValueError("El diámetro de corte debe ser finito y mayor que el diámetro de punta.")
 
     white = ~target
     labels, n = label(white, structure=np.ones((3, 3), dtype=np.uint8))
@@ -139,10 +144,7 @@ def detect_closed_negative_spaces(mask, depth_map, step_mm, tool_angle,
         # cuánto puede abrir la fresa ese espacio concreto.
         local_depth = float(np.max(depth[perimeter]))
         opening = tip + 2.0 * local_depth * tan_half
-        if tool_diameter is not None:
-            diameter = float(tool_diameter)
-            if not math.isfinite(diameter) or diameter <= tip:
-                raise ValueError("El diámetro de corte debe ser finito y mayor que el diámetro de punta.")
+        if diameter is not None:
             opening = min(opening, diameter)
         lost |= cavity & (gap_width <= opening + step * 0.5)
 
