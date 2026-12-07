@@ -56,6 +56,19 @@
       if(indices&&indices.length){ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices instanceof Uint32Array?indices:new Uint32Array(indices),gl.STATIC_DRAW);count=indices.length;}
       gl.bindVertexArray(null);return {vao,buffers,ib,count,mode:mode||gl.TRIANGLES,indexed:!!ib};
     }
+
+    // Release GPU allocations when a new stock replaces the previous scene.
+    // Attribute buffers and the optional index buffer are owned by each mesh.
+    function disposeMesh(mesh){
+      if(!gl||!mesh)return;
+      if(mesh.vao)gl.deleteVertexArray(mesh.vao);
+      if(mesh.ib)gl.deleteBuffer(mesh.ib);
+      if(Array.isArray(mesh.buffers))for(const buffer of mesh.buffers)if(buffer)gl.deleteBuffer(buffer);
+    }
+    function disposeMeshes(collection){
+      if(!collection||renderer!=='webgl')return;
+      for(const mesh of Object.values(collection))if(mesh&&mesh.vao)disposeMesh(mesh);
+    }
     function pushTri(pos,norm,col,a,b,c,n,color){for(const v of [a,b,c]){pos.push(v[0],v[1],v[2]);norm.push(n[0],n[1],n[2]);col.push(color[0],color[1],color[2]);}}
     function buildStock(data){
       const [ny,nx]=data.heightfield_shape, frame=data.heightfield_frame, stats=data.stats;
@@ -685,7 +698,9 @@
       // supported() may already have selected Canvas 2D; init still needs to bind pointer controls.
       if(!controlsBound&&!init(canvas))return false;
       try{
-        meshes=renderer==='webgl'?buildStock(data):buildSoftwareStock(data);
+        const nextMeshes=renderer==='webgl'?buildStock(data):buildSoftwareStock(data);
+        disposeMeshes(meshes);
+        meshes=nextMeshes;
         target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];
         yaw=.78;pitch=.58;baseDistance=2.05;distance=baseDistance;
         const meta=data.tool_position||[0,0,0];updateTool(meta);requestDraw();return true;
