@@ -296,3 +296,30 @@ def test_native_centerline_vbit_sweep_stays_inside_original_stroke(tmp_path):
             checked += 1
 
     assert checked > 100
+
+
+
+def test_native_centerline_splits_paths_when_cutter_clearance_drops_below_minimum(tmp_path, monkeypatch):
+    source = tmp_path / "clearance_gap.png"
+    Image.fromarray(np.zeros((20, 20), dtype=np.uint8), mode="L").save(source)
+    raw_path = [(10, 5), (10, 6), (10, 7), (10, 8), (10, 9)]
+    smoothed = [
+        (10.0, 5.0, 4.0),
+        (10.0, 6.0, 4.0),
+        (10.0, 7.0, 0.1),
+        (10.0, 8.0, 4.0),
+        (10.0, 9.0, 4.0),
+    ]
+    monkeypatch.setattr(E, "_zhang_suen_skeleton", lambda mask: mask)
+    monkeypatch.setattr(E, "_trace_centerline_paths", lambda skeleton: [raw_path])
+    monkeypatch.setattr(E, "_join_centerline_paths", lambda paths: paths)
+    monkeypatch.setattr(E, "_smooth_centerline_path", lambda path, mask, clearance: smoothed)
+
+    paths, _source_size, _pixel_count = E._centerline_paths_from_image(
+        str(source), E.WorkFrame(20.0, 20.0, 20, 20),
+        threshold=128, invert=False, crop=False,
+        tool_angle=90.0, tool_tip_diameter=0.2, max_depth=1.0,
+    )
+
+    assert len(paths) == 2
+    assert [len(path) for path in paths] == [2, 2]
