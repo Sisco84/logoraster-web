@@ -507,20 +507,29 @@
       requestDraw();
     }
     let playbackSurfaceFrames=null,playbackSurfaceTimes=null,playbackSurfaceDirtyBounds=null,lastPlaybackFrame=-1;
+    let playbackLoadToken=0;
     function halfToFloat(h){const sign=(h&0x8000)?-1:1,exp=(h>>10)&31,mant=h&1023;if(exp===0)return sign*Math.pow(2,-14)*(mant/1024);if(exp===31)return mant?NaN:sign*Infinity;return sign*Math.pow(2,exp-15)*(1+mant/1024);}
     async function loadPlaybackFrames(data){
+      const loadToken=++playbackLoadToken;
       playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;lastPlaybackFrame=-1;
       if(!data||!data.playback_frames||!data.playback_times||typeof DecompressionStream==='undefined')return false;
       try{const binary=atob(data.playback_frames),compressed=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)compressed[i]=binary.charCodeAt(i);
         const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
-        const bytes=new Uint8Array(await new Response(stream).arrayBuffer()),[ny,nx]=data.heightfield_shape,count=Number(data.playback_frame_count)||data.playback_times.length,frameSize=nx*ny;
+        const decompressed=await new Response(stream).arrayBuffer();
+        if(loadToken!==playbackLoadToken)return false;
+        const bytes=new Uint8Array(decompressed),[ny,nx]=data.heightfield_shape,count=Number(data.playback_frame_count)||data.playback_times.length,frameSize=nx*ny;
         if(bytes.byteLength!==count*frameSize*2)throw new Error('Tamaño de checkpoints de material incoherente.');
         playbackSurfaceFrames=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);playbackSurfaceTimes=data.playback_times.map(Number);
         const playbackCore=window.LogoRasterPlayback;
-        playbackSurfaceDirtyBounds=playbackCore&&playbackCore.buildFrameDirtyBounds
+        const dirtyBounds=playbackCore&&playbackCore.buildFrameDirtyBounds
           ?await playbackCore.buildFrameDirtyBounds(playbackSurfaceFrames,frameSize,nx,count):null;
+        if(loadToken!==playbackLoadToken)return false;
+        playbackSurfaceDirtyBounds=dirtyBounds;
         lastPlaybackFrame=-1;return true;
-      }catch(error){playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;console.warn('No se pudieron cargar los checkpoints de material:',error);return false;}
+      }catch(error){
+        if(loadToken===playbackLoadToken){playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;}
+        console.warn('No se pudieron cargar los checkpoints de material:',error);return false;
+      }
     }
     function updatePlayback(elapsed){
       if(!meshes||!playbackSurfaceFrames||!playbackSurfaceTimes||renderer!=='webgl')return false;
@@ -713,6 +722,9 @@
       requestDraw();
     }
     function load(data){
+      // Invalidate any asynchronous playback decode belonging to the previous NC.
+      playbackLoadToken++;
+      playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;lastPlaybackFrame=-1;
       if(!canvas)canvas=document.getElementById('stock3dCanvas');
       // supported() may already have selected Canvas 2D; init still needs to bind pointer controls.
       if(!controlsBound&&!init(canvas))return false;
