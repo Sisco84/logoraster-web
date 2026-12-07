@@ -386,7 +386,7 @@ def test_centerline_simplification_lifts_interior_endpoints_for_tiny_depth_overs
         (1.0, 1.0, 0.60),
         (2.0, 0.0, 0.595),
         (3.0, -1.0, 0.60),
-        (4.0, 0.0, 0.58),
+        (4.0, -0.5, 0.58),
     ]
 
     simplified = E._simplify_centerline_world(
