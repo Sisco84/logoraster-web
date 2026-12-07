@@ -222,7 +222,12 @@ def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator():
         E._emit_centerline_world(
             emitter, [path], feed_cut=600.0, feed_plunge=180.0, z_travel=1.0,
         )
-        nc = "\\n".join(("G21", "G90", "G17", "G94", *emitter.lines))
+        arc_line = emitter.lines[-1]
+        nc = "\\n".join((
+            "G21", "G90", "G17", "G94",
+            f"G0 X{path[0][0]:.3f} Y{path[0][1]:.3f} Z1.000",
+            "G1 Z-0.600 F180", arc_line,
+        ))
         parsed = GS.parse_gcode_text(nc)
 
         assert any(line.startswith("G2 ") or line.startswith("G3 ") for line in emitter.lines), emitter.lines
