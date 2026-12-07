@@ -50,16 +50,41 @@
       gl.deleteShader(vs);gl.deleteShader(fs);return p;
     }
     function makeMesh(positions,normals,colors,indices,mode=0){
-      const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+      let vao=null,ib=null;
       const buffers=[];
-      function attr(name,data,size){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0);buffers.push(b);}
-      attr('aPosition',positions instanceof Float32Array?positions:new Float32Array(positions),3);attr('aNormal',normals instanceof Float32Array?normals:new Float32Array(normals),3);attr('aColor',colors instanceof Float32Array?colors:new Float32Array(colors),3);
-      let ib=null,count=positions.length/3;
-      if(indices&&indices.length){ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices instanceof Uint32Array?indices:new Uint32Array(indices),gl.STATIC_DRAW);count=indices.length;}
-      gl.bindVertexArray(null);
-      const mesh={vao,buffers,ib,count,mode:mode||gl.TRIANGLES,indexed:!!ib};
-      if(pendingMeshes)pendingMeshes.push(mesh);
-      return mesh;
+      try{
+        vao=gl.createVertexArray();
+        if(!vao)throw new Error('No se pudo reservar el VAO de la malla.');
+        gl.bindVertexArray(vao);
+        function attr(name,data,size){
+          const b=gl.createBuffer();
+          if(!b)throw new Error('No se pudo reservar un buffer de atributos.');
+          buffers.push(b);
+          gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+          const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0);
+        }
+        attr('aPosition',positions instanceof Float32Array?positions:new Float32Array(positions),3);
+        attr('aNormal',normals instanceof Float32Array?normals:new Float32Array(normals),3);
+        attr('aColor',colors instanceof Float32Array?colors:new Float32Array(colors),3);
+        let count=positions.length/3;
+        if(indices&&indices.length){
+          ib=gl.createBuffer();
+          if(!ib)throw new Error('No se pudo reservar el buffer de índices.');
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
+          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices instanceof Uint32Array?indices:new Uint32Array(indices),gl.STATIC_DRAW);
+          count=indices.length;
+        }
+        gl.bindVertexArray(null);
+        const mesh={vao,buffers,ib,count,mode:mode||gl.TRIANGLES,indexed:!!ib};
+        if(pendingMeshes)pendingMeshes.push(mesh);
+        return mesh;
+      }catch(error){
+        try{gl.bindVertexArray(null);}catch(_){}
+        try{if(vao)gl.deleteVertexArray(vao);}catch(_){}
+        try{if(ib)gl.deleteBuffer(ib);}catch(_){}
+        for(const buffer of buffers)try{gl.deleteBuffer(buffer);}catch(_){}
+        throw error;
+      }
     }
 
     // Release GPU allocations when a new stock replaces the previous scene.
