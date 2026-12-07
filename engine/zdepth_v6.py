@@ -328,7 +328,8 @@ def _nearest_order(runs, start_xy, bidirectional=True, link_context=None):
         link = _safe_link_points(
             (float(current[0]), float(current[1]), current_z), start[:3],
             cfg["active"], cfg["zmap"], cfg["size_x_mm"], cfg["size_y_mm"],
-            cfg["x_left"], cfg["y_top"], cfg.get("link_tool_radius_mm", 0.0))
+            cfg["x_left"], cfg["y_top"], cfg.get("link_tool_radius_mm", 0.0),
+            cfg.get("link_clearance"), cfg.get("has_inactive"))
         if link is not None:
             previous = (float(current[0]), float(current[1]), current_z)
             distance = 0.0
@@ -523,7 +524,7 @@ def _link_swept_footprint_is_active(x0, y0, x1, y1, active, touched_cells,
                     return False
     return True
 
-def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None, tool_radius_mm=0.0):
+def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None, tool_radius_mm=0.0, link_clearance=None, has_inactive=None):
     """Return intermediate surface-following points only if the whole link is active."""
     dx, dy = start[0] - current[0], start[1] - current[1]
     dist = math.hypot(dx, dy)
@@ -539,11 +540,24 @@ def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left
     )
     if any(not active[row, col] for row, col in touched_cells):
         return None
-    if not _link_swept_footprint_is_active(
-        current[0], current[1], start[0], start[1], active, touched_cells,
-        xl, yt, sx, sy, tool_radius_mm,
-    ):
-        return None
+    if has_inactive is not False and float(tool_radius_mm) > 0:
+        if link_clearance is not None:
+            half_diagonal = 0.5 * math.hypot(sx, sy)
+            vx, vy = dx, dy
+            length_sq = vx * vx + vy * vy
+            for row, col in touched_cells:
+                cx, cy = xl + (col + 0.5) * sx, yt - (row + 0.5) * sy
+                t = max(0.0, min(1.0, ((cx - current[0]) * vx + (cy - current[1]) * vy) / length_sq))
+                qx, qy = current[0] + t * vx, current[1] + t * vy
+                distance_to_segment = math.hypot(cx - qx, cy - qy)
+                required = float(tool_radius_mm) + half_diagonal + distance_to_segment
+                if float(link_clearance[row, col]) <= required + 1e-9:
+                    return None
+        elif not _link_swept_footprint_is_active(
+            current[0], current[1], start[0], start[1], active, touched_cells,
+            xl, yt, sx, sy, tool_radius_mm,
+        ):
+            return None
     count = max(2, int(math.ceil(dist / max(min(sx, sy) * 0.45, 1e-6))))
     links = []
     for j in range(1, count):
@@ -647,8 +661,15 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         tool_type, tool_diameter, tool_angle, tool_tip_diameter,
         max_engagement_depth, maximum_radius=tool_radius,
     )
+    link_has_inactive = bool(np.any(~active))
+    link_clearance = None
+    if optimize_paths and link_has_inactive and ndimage is not None:
+        link_clearance = ndimage.distance_transform_edt(
+            active, sampling=(step_y, step_x)
+        ).astype(np.float32)
     link_context = {
         "active": active, "zmap": toolpath_z, "link_tool_radius_mm": link_tool_radius,
+        "link_clearance": link_clearance, "has_inactive": link_has_inactive,
         "size_x_mm": size_x_mm, "size_y_mm": size_y_mm,
         "x_left": x_left, "y_top": y_top,
         "z_safe": z_safe, "z_travel": z_travel,
