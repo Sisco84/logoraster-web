@@ -474,17 +474,21 @@
       }
       requestDraw();
     }
-    let playbackSurfaceFrames=null,playbackSurfaceTimes=null,playbackInterpolatedValues=null,lastPlaybackFrame=-1;
+    let playbackSurfaceFrames=null,playbackSurfaceTimes=null,playbackInterpolatedValues=null,playbackSurfaceDirtyBounds=null,lastPlaybackFrame=-1;
     function halfToFloat(h){const sign=(h&0x8000)?-1:1,exp=(h>>10)&31,mant=h&1023;if(exp===0)return sign*Math.pow(2,-14)*(mant/1024);if(exp===31)return mant?NaN:sign*Infinity;return sign*Math.pow(2,exp-15)*(1+mant/1024);}
     async function loadPlaybackFrames(data){
-      playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackInterpolatedValues=null;lastPlaybackFrame=-1;
+      playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackInterpolatedValues=null;playbackSurfaceDirtyBounds=null;lastPlaybackFrame=-1;
       if(!data||!data.playback_frames||!data.playback_times||typeof DecompressionStream==='undefined')return false;
       try{const binary=atob(data.playback_frames),compressed=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)compressed[i]=binary.charCodeAt(i);
         const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
         const bytes=new Uint8Array(await new Response(stream).arrayBuffer()),[ny,nx]=data.heightfield_shape,count=Number(data.playback_frame_count)||data.playback_times.length,frameSize=nx*ny;
         if(bytes.byteLength!==count*frameSize*2)throw new Error('Tamaño de checkpoints de material incoherente.');
-        playbackSurfaceFrames=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);playbackSurfaceTimes=data.playback_times.map(Number);playbackInterpolatedValues=new Float32Array(frameSize);lastPlaybackFrame=-1;return true;
-      }catch(error){playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackInterpolatedValues=null;console.warn('No se pudieron cargar los checkpoints de material:',error);return false;}
+        playbackSurfaceFrames=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);playbackSurfaceTimes=data.playback_times.map(Number);playbackInterpolatedValues=new Float32Array(frameSize);
+        const playbackCore=window.LogoRasterPlayback;
+        playbackSurfaceDirtyBounds=playbackCore&&playbackCore.buildFrameDirtyBounds
+          ?playbackCore.buildFrameDirtyBounds(playbackSurfaceFrames,frameSize,nx,count):null;
+        lastPlaybackFrame=-1;return true;
+      }catch(error){playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackInterpolatedValues=null;playbackSurfaceDirtyBounds=null;console.warn('No se pudieron cargar los checkpoints de material:',error);return false;}
     }
     function updatePlayback(elapsed){
       if(!meshes||!playbackSurfaceFrames||!playbackSurfaceTimes||!playbackInterpolatedValues||renderer!=='webgl')return false;
@@ -496,11 +500,24 @@
       const frameKey=lower+blend;
       if(Math.abs(frameKey-lastPlaybackFrame)<.001)return true;
       const [ny,nx]=meshes.surfaceShape,frameSize=nx*ny,offset0=lower*frameSize,offset1=upper*frameSize,values=playbackInterpolatedValues;
-      for(let k=0;k<values.length;k++){const a=halfToFloat(playbackSurfaceFrames[offset0+k]),b=halfToFloat(playbackSurfaceFrames[offset1+k]);values[k]=a+(b-a)*blend;}
+      const playbackCore=window.LogoRasterPlayback;
+      let scanBounds;
+      if(lastPlaybackFrame<0||frameKey<lastPlaybackFrame-1e-6||!playbackSurfaceDirtyBounds||!playbackCore||!playbackCore.unionFrameDirtyBounds){
+        // First render and backwards seeks must reconcile the complete surface.
+        scanBounds=[0,0,nx-1,ny-1];
+      }else{
+        const firstChangedFrame=Math.floor(lastPlaybackFrame+1e-9)+1;
+        scanBounds=playbackCore.unionFrameDirtyBounds(playbackSurfaceDirtyBounds,firstChangedFrame,upper,nx,ny);
+      }
+      if(!scanBounds){lastPlaybackFrame=frameKey;return true;}
+      const [scanMinI,scanMinJ,scanMaxI,scanMaxJ]=scanBounds;
       const {surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights,maxDim,verticalScale,frame,stats}=meshes;
       let minI=nx,minJ=ny,maxI=-1,maxJ=-1;
-      for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-        const k=j*nx+i,q=k*3,nextHeight=values[k]/maxDim*verticalScale;
+      for(let j=scanMinJ;j<=scanMaxJ;j++)for(let i=scanMinI;i<=scanMaxI;i++){
+        const k=j*nx+i,q=k*3;
+        const a=halfToFloat(playbackSurfaceFrames[offset0+k]),b=halfToFloat(playbackSurfaceFrames[offset1+k]);
+        const nextHeight=(a+(b-a)*blend)/maxDim*verticalScale;
+        values[k]=a+(b-a)*blend;
         if(Math.abs(nextHeight-heights[k])<1e-9)continue;
         heights[k]=nextHeight;pos[q+1]=nextHeight;
         const depth=Math.max(0,-values[k]),ratio=clamp(depth/Math.max(.05,-stats.minimum_z),0,1);
