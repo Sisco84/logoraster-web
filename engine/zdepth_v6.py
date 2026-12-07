@@ -143,6 +143,24 @@ def _tool_kernel(step_x, step_y, tool_type, tool_diameter, tool_angle=90.0,
     return tuple(kernel), rmax
 
 
+@lru_cache(maxsize=16)
+def _tool_morphology(kernel):
+    """Build immutable SciPy morphology arrays once for a cutter kernel."""
+    pad_y = max(abs(sample[0]) for sample in kernel)
+    pad_x = max(abs(sample[1]) for sample in kernel)
+    shape = (2 * pad_y + 1, 2 * pad_x + 1)
+    footprint = np.zeros(shape, dtype=bool)
+    structure = np.zeros(shape, dtype=np.float32)
+    for dy, dx, rise in kernel:
+        y, x = dy + pad_y, dx + pad_x
+        footprint[y, x] = True
+        structure[y, x] = -rise
+    # Cached arrays are shared across calls: prevent accidental mutation.
+    footprint.setflags(write=False)
+    structure.setflags(write=False)
+    return footprint, structure, pad_y, pad_x
+
+
 def _tool_contact_radius_at_depth(tool_type, tool_diameter, tool_angle,
                                   tool_tip_diameter, depth, maximum_radius=None):
     """Maximum horizontal cutter reach at the deepest surface-link engagement."""
@@ -372,17 +390,11 @@ def compensate_toolpath_heightmap(z_map, step_x, step_y, tool_type="flat",
     kernel, radius = _tool_kernel(step_x, step_y, tool_type, tool_diameter,
                                   tool_angle, tool_tip_diameter, cut_length)
     h, w = target.shape
-    pad_y = max(abs(k[0]) for k in kernel)
-    pad_x = max(abs(k[1]) for k in kernel)
     estimated_ops = h * w * len(kernel)
     if estimated_ops > 450_000_000:
         raise ValueError("La compensación de esta herramienta a esta resolución requiere demasiadas operaciones. Aumenta el paso raster o reduce la resolución.")
     if ndimage is not None:
-        footprint = np.zeros((2 * pad_y + 1, 2 * pad_x + 1), dtype=bool)
-        structure = np.zeros(footprint.shape, dtype=np.float32)
-        for dy, dx, rise in kernel:
-            footprint[dy + pad_y, dx + pad_x] = True
-            structure[dy + pad_y, dx + pad_x] = -rise
+        footprint, structure, pad_y, pad_x = _tool_morphology(kernel)
         # grey_dilation computes max(target + structure) with zero stock beyond the map.
         centre = ndimage.grey_dilation(target, footprint=footprint, structure=structure,
                                        mode="constant", cval=0.0).astype(np.float32)
@@ -408,17 +420,11 @@ def simulate_tool_sweep(toolpath_z, step_x, step_y, tool_type="flat",
     kernel, _ = _tool_kernel(step_x, step_y, tool_type, tool_diameter,
                              tool_angle, tool_tip_diameter, cut_length)
     h, w = centre.shape
-    pad_y = max(abs(k[0]) for k in kernel)
-    pad_x = max(abs(k[1]) for k in kernel)
     estimated_ops = h * w * len(kernel)
     if estimated_ops > 450_000_000:
         raise ValueError("La simulación de esta herramienta a esta resolución requiere demasiadas operaciones. Aumenta el paso raster o reduce la resolución.")
     if ndimage is not None:
-        footprint = np.zeros((2 * pad_y + 1, 2 * pad_x + 1), dtype=bool)
-        structure = np.zeros(footprint.shape, dtype=np.float32)
-        for dy, dx, rise in kernel:
-            footprint[dy + pad_y, dx + pad_x] = True
-            structure[dy + pad_y, dx + pad_x] = -rise
+        footprint, structure, pad_y, pad_x = _tool_morphology(kernel)
         # grey_erosion computes min(centre - structure) = min(centre + cutter profile).
         result = ndimage.grey_erosion(centre, footprint=footprint, structure=structure,
                                       mode="constant", cval=0.0).astype(np.float32)
