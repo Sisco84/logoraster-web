@@ -476,53 +476,49 @@ def _supercover_grid_cells(x0, y0, x1, y1, x_left, y_top, step_x, step_y, rows, 
     return cells
 
 
-def _link_swept_height_is_safe(x0, y0, z0, x1, y1, z1, zmap, touched_cells,
+def _link_swept_height_is_safe(x0, y0, z0, x1, y1, z1, zmap,
                                  x_left, y_top, step_x, step_y, tool_radius_mm):
-    """Check that the interpolated link never goes below nearby compensated samples.
+    """Check a short linear link segment against nearby compensated heights.
 
-    The compensated Z map is an upper bound on the centre height required at
-    each sample. Requiring the segment's lowest endpoint Z to stay above every
-    sample reached by the cutter is conservative for the whole linear move.
+    Each candidate G1 segment is subdivided to at most 0.45 grid cells. The
+    cutter reach plus half a cell diagonal covers the complete bilinear sample
+    patch. Vectorized bounds checks keep high-resolution links inexpensive.
     """
     radius = float(tool_radius_mm)
-    if radius <= 0 or not touched_cells:
+    if radius <= 0:
         return True
     rows, cols = zmap.shape
     half_diagonal = 0.5 * math.hypot(step_x, step_y)
     reach = radius + half_diagonal
-    candidate_reach = reach + half_diagonal
-    max_dc = int(math.ceil(candidate_reach / step_x))
-    max_dr = int(math.ceil(candidate_reach / step_y))
     segment_min_z = min(float(z0), float(z1))
+    threshold = segment_min_z + 1e-6
+
+    col_min = max(0, int(math.ceil((min(x0, x1) - reach - x_left) / step_x - 0.5)))
+    col_max = min(cols - 1, int(math.floor((max(x0, x1) + reach - x_left) / step_x - 0.5)))
+    row_min = max(0, int(math.ceil((y_top - max(y0, y1) - reach) / step_y - 0.5)))
+    row_max = min(rows - 1, int(math.floor((y_top - min(y0, y1) + reach) / step_y - 0.5)))
+    if row_min > row_max or col_min > col_max:
+        return True
+
+    patch = zmap[row_min:row_max + 1, col_min:col_max + 1]
+    if not np.any(patch > threshold):
+        return True
+
+    local_rows, local_cols = np.nonzero(patch > threshold)
+    sample_rows = local_rows + row_min
+    sample_cols = local_cols + col_min
+    cx = x_left + (sample_cols.astype(np.float64) + 0.5) * step_x
+    cy = y_top - (sample_rows.astype(np.float64) + 0.5) * step_y
+
     vx, vy = x1 - x0, y1 - y0
     length_sq = vx * vx + vy * vy
-    limit_sq = reach * reach
-    checked = set()
-
-    for touched_row, touched_col in touched_cells:
-        row0 = max(0, touched_row - max_dr)
-        row1 = min(rows, touched_row + max_dr + 1)
-        col0 = max(0, touched_col - max_dc)
-        col1 = min(cols, touched_col + max_dc + 1)
-        for row in range(row0, row1):
-            cy = y_top - (row + 0.5) * step_y
-            for col in range(col0, col1):
-                cell = (row, col)
-                if cell in checked:
-                    continue
-                checked.add(cell)
-                if float(zmap[row, col]) <= segment_min_z + 1e-6:
-                    continue
-                cx = x_left + (col + 0.5) * step_x
-                if length_sq > 1e-18:
-                    t = max(0.0, min(1.0, ((cx - x0) * vx + (cy - y0) * vy) / length_sq))
-                    qx, qy = x0 + t * vx, y0 + t * vy
-                else:
-                    qx, qy = x0, y0
-                if (cx - qx) ** 2 + (cy - qy) ** 2 <= limit_sq + 1e-12:
-                    return False
-    return True
-
+    if length_sq > 1e-18:
+        fractions = np.clip(((cx - x0) * vx + (cy - y0) * vy) / length_sq, 0.0, 1.0)
+        qx, qy = x0 + fractions * vx, y0 + fractions * vy
+    else:
+        qx, qy = x0, y0
+    distance_sq = (cx - qx) ** 2 + (cy - qy) ** 2
+    return not bool(np.any(distance_sq <= reach * reach + 1e-12))
 
 def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None, tool_radius_mm=0.0):
     """Return intermediate surface-following points only if the whole link is active."""
@@ -556,11 +552,8 @@ def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left
     if float(tool_radius_mm) > 0:
         points = [current, *links, start]
         for a, b in zip(points, points[1:]):
-            segment_cells = _supercover_grid_cells(
-                a[0], a[1], b[0], b[1], xl, yt, sx, sy, rows, cols,
-            )
             if not _link_swept_height_is_safe(
-                a[0], a[1], a[2], b[0], b[1], b[2], zmap, segment_cells,
+                a[0], a[1], a[2], b[0], b[1], b[2], zmap,
                 xl, yt, sx, sy, tool_radius_mm,
             ):
                 return None
