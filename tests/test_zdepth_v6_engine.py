@@ -429,3 +429,38 @@ def test_ball_cutter_continuous_raster_segment_is_lifted_between_safe_nodes():
     assert remaining1 <= 1e-5
     assert safe_p0[2] >= p0[2]
     assert safe_p1[2] >= p1[2]
+
+
+@pytest.mark.parametrize(
+    "tool_type,step_x,p0_z,p1_z,tool_angle,cut_length",
+    [
+        ("flat", 1.0, -0.1, -0.9, 90.0, 20.0),
+        ("v-bit", 0.2, -0.7, -0.7324555, 90.0, 1.0),
+    ],
+)
+def test_continuous_raster_sweep_clearance_handles_flat_and_vbit_profiles(
+    tool_type, step_x, p0_z, p1_z, tool_angle, cut_length,
+):
+    target = np.full((6, 6), -0.9, dtype=np.float32)
+    target[2, 2] = -0.1
+    x0 = 0.5
+    x1 = x0 + step_x
+    p0 = (x0, 1.5, p0_z)
+    p1 = (x1, 1.5, p1_z)
+    toolpath = np.full((6, 6), -0.9, dtype=np.float32)
+    toolpath[3, 2], toolpath[3, 3] = p0_z, p1_z
+    run = {"pts": [(*p0, 3, 2), (*p1, 3, 3)]}
+
+    changed = Z._enforce_continuous_run_clearance(
+        [run], target, toolpath, step_x, 0.6, 0.0, 3.6,
+        tool_type, 2.0, tool_angle, 0.0, cut_length,
+    )
+
+    assert changed == 1
+    safe_p0, safe_p1 = run["pts"]
+    remaining0, remaining1 = Z._segment_sweep_clearance_lift(
+        safe_p0, safe_p1, target, step_x, 0.6, 0.0, 3.6,
+        tool_type, 2.0, tool_angle, 0.0, cut_length,
+    )
+    assert remaining0 <= 1e-5
+    assert remaining1 <= 1e-5
