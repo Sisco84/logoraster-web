@@ -256,15 +256,6 @@ def test_safe_surface_link_rejects_cutter_footprint_reaching_inactive_stock():
     )
     assert link is None
 
-    clearance = Z.ndimage.distance_transform_edt(
-        active, sampling=(1.0, 1.0)
-    ).astype(np.float32)
-    fast_link = Z._safe_link_points(
-        current, destination, active, zmap, 4.0, 3.0,
-        x_left=0.0, y_top=3.0, tool_radius_mm=0.62,
-        link_clearance=clearance, has_inactive=True,
-    )
-    assert fast_link is None
 
 
 def test_safe_surface_link_can_pass_when_inactive_stock_is_outside_cutter_sweep():
@@ -281,15 +272,6 @@ def test_safe_surface_link_can_pass_when_inactive_stock_is_outside_cutter_sweep(
     )
     assert link is not None
 
-    clearance = Z.ndimage.distance_transform_edt(
-        active, sampling=(1.0, 1.0)
-    ).astype(np.float32)
-    fast_link = Z._safe_link_points(
-        current, destination, active, zmap, 4.0, 3.0,
-        x_left=0.0, y_top=3.0, tool_radius_mm=0.1,
-        link_clearance=clearance, has_inactive=True,
-    )
-    assert fast_link is not None
 
 
 
@@ -306,3 +288,34 @@ def test_surface_link_contact_radius_uses_actual_tool_profile_and_engagement():
     assert Z._tool_contact_radius_at_depth(
         "V-bit", 3.0, 90.0, 0.2, 5.0, maximum_radius=1.5,
     ) == pytest.approx(1.5)
+
+
+def test_safe_surface_link_rejects_overcut_of_an_active_shallow_sample():
+    # The high sample is itself machinable, so an inactive-cell-only check
+    # cannot catch this case. Bilinear link Z would dip below its safe Z.
+    active = np.ones((3, 4), dtype=bool)
+    zmap = np.full((3, 4), -1.0, dtype=np.float32)
+    zmap[0, 1] = -0.5
+
+    current = (0.375, 1.9, -1.0)
+    destination = (2.625, 1.9, -1.0)
+    unchecked = Z._safe_link_points(
+        current, destination, active, zmap, 4.0, 3.0,
+        x_left=0.0, y_top=3.0,
+    )
+    assert unchecked is not None
+    points = [current, *unchecked, destination]
+    a, b = next(
+        (a, b) for a, b in zip(points, points[1:])
+        if a[0] <= 1.5 <= b[0]
+    )
+    fraction = (1.5 - a[0]) / (b[0] - a[0])
+    interpolated_z = a[2] + fraction * (b[2] - a[2])
+    assert interpolated_z < -0.5
+    assert abs(1.9 - 2.5) <= 0.62
+
+    link = Z._safe_link_points(
+        current, destination, active, zmap, 4.0, 3.0,
+        x_left=0.0, y_top=3.0, tool_radius_mm=0.62,
+    )
+    assert link is None

@@ -328,8 +328,7 @@ def _nearest_order(runs, start_xy, bidirectional=True, link_context=None):
         link = _safe_link_points(
             (float(current[0]), float(current[1]), current_z), start[:3],
             cfg["active"], cfg["zmap"], cfg["size_x_mm"], cfg["size_y_mm"],
-            cfg["x_left"], cfg["y_top"], cfg.get("link_tool_radius_mm", 0.0),
-            cfg.get("link_clearance"), cfg.get("has_inactive"))
+            cfg["x_left"], cfg["y_top"], cfg.get("link_tool_radius_mm", 0.0))
         if link is not None:
             previous = (float(current[0]), float(current[1]), current_z)
             distance = 0.0
@@ -477,54 +476,51 @@ def _supercover_grid_cells(x0, y0, x1, y1, x_left, y_top, step_x, step_y, rows, 
     return cells
 
 
-def _link_swept_footprint_is_active(x0, y0, x1, y1, active, touched_cells,
-                                      x_left, y_top, step_x, step_y, tool_radius_mm):
-    """Conservatively reject links whose cutter footprint reaches inactive cells.
+def _link_swept_height_is_safe(x0, y0, z0, x1, y1, z1, zmap,
+                                 x_left, y_top, step_x, step_y, tool_radius_mm):
+    """Check a short linear link segment against nearby compensated heights.
 
-    Supercover cells bound the centreline. Their neighbouring cells are searched
-    within the cutter reach; the half-cell diagonal accounts for the complete
-    square cell rather than treating its centre sample as the whole cell.
+    Each candidate G1 segment is subdivided to at most 0.45 grid cells. The
+    cutter reach plus half a cell diagonal covers the complete bilinear sample
+    patch. Vectorized bounds checks keep high-resolution links inexpensive.
     """
     radius = float(tool_radius_mm)
-    if not math.isfinite(radius) or radius < 0:
-        raise ValueError("El radio de herramienta del enlace debe ser finito y no negativo.")
-    if radius <= 0 or not touched_cells:
+    if radius <= 0:
         return True
-
-    rows, cols = active.shape
+    rows, cols = zmap.shape
     half_diagonal = 0.5 * math.hypot(step_x, step_y)
     reach = radius + half_diagonal
-    candidate_reach = reach + half_diagonal
-    max_dc = int(math.ceil(candidate_reach / step_x))
-    max_dr = int(math.ceil(candidate_reach / step_y))
+    segment_min_z = min(float(z0), float(z1))
+    threshold = segment_min_z + 1e-6
+
+    col_min = max(0, int(math.ceil((min(x0, x1) - reach - x_left) / step_x - 0.5)))
+    col_max = min(cols - 1, int(math.floor((max(x0, x1) + reach - x_left) / step_x - 0.5)))
+    row_min = max(0, int(math.ceil((y_top - max(y0, y1) - reach) / step_y - 0.5)))
+    row_max = min(rows - 1, int(math.floor((y_top - min(y0, y1) + reach) / step_y - 0.5)))
+    if row_min > row_max or col_min > col_max:
+        return True
+
+    patch = zmap[row_min:row_max + 1, col_min:col_max + 1]
+    if not np.any(patch > threshold):
+        return True
+
+    local_rows, local_cols = np.nonzero(patch > threshold)
+    sample_rows = local_rows + row_min
+    sample_cols = local_cols + col_min
+    cx = x_left + (sample_cols.astype(np.float64) + 0.5) * step_x
+    cy = y_top - (sample_rows.astype(np.float64) + 0.5) * step_y
 
     vx, vy = x1 - x0, y1 - y0
     length_sq = vx * vx + vy * vy
-    limit_sq = reach * reach
-    checked = set()
-    for touched_row, touched_col in touched_cells:
-        row0, row1 = max(0, touched_row - max_dr), min(rows, touched_row + max_dr + 1)
-        col0, col1 = max(0, touched_col - max_dc), min(cols, touched_col + max_dc + 1)
-        for row in range(row0, row1):
-            cy = y_top - (row + 0.5) * step_y
-            for col in range(col0, col1):
-                cell = (row, col)
-                if cell in checked:
-                    continue
-                checked.add(cell)
-                if active[row, col]:
-                    continue
-                cx = x_left + (col + 0.5) * step_x
-                if length_sq > 1e-18:
-                    t = max(0.0, min(1.0, ((cx - x0) * vx + (cy - y0) * vy) / length_sq))
-                    qx, qy = x0 + t * vx, y0 + t * vy
-                else:
-                    qx, qy = x0, y0
-                if (cx - qx) ** 2 + (cy - qy) ** 2 <= limit_sq + 1e-12:
-                    return False
-    return True
+    if length_sq > 1e-18:
+        fractions = np.clip(((cx - x0) * vx + (cy - y0) * vy) / length_sq, 0.0, 1.0)
+        qx, qy = x0 + fractions * vx, y0 + fractions * vy
+    else:
+        qx, qy = x0, y0
+    distance_sq = (cx - qx) ** 2 + (cy - qy) ** 2
+    return not bool(np.any(distance_sq <= reach * reach + 1e-12))
 
-def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None, tool_radius_mm=0.0, link_clearance=None, has_inactive=None):
+def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None, tool_radius_mm=0.0):
     """Return intermediate surface-following points only if the whole link is active."""
     dx, dy = start[0] - current[0], start[1] - current[1]
     dist = math.hypot(dx, dy)
@@ -540,24 +536,6 @@ def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left
     )
     if any(not active[row, col] for row, col in touched_cells):
         return None
-    if has_inactive is not False and float(tool_radius_mm) > 0:
-        if link_clearance is not None:
-            half_diagonal = 0.5 * math.hypot(sx, sy)
-            vx, vy = dx, dy
-            length_sq = vx * vx + vy * vy
-            for row, col in touched_cells:
-                cx, cy = xl + (col + 0.5) * sx, yt - (row + 0.5) * sy
-                t = max(0.0, min(1.0, ((cx - current[0]) * vx + (cy - current[1]) * vy) / length_sq))
-                qx, qy = current[0] + t * vx, current[1] + t * vy
-                distance_to_segment = math.hypot(cx - qx, cy - qy)
-                required = float(tool_radius_mm) + half_diagonal + distance_to_segment
-                if float(link_clearance[row, col]) <= required + 1e-9:
-                    return None
-        elif not _link_swept_footprint_is_active(
-            current[0], current[1], start[0], start[1], active, touched_cells,
-            xl, yt, sx, sy, tool_radius_mm,
-        ):
-            return None
     count = max(2, int(math.ceil(dist / max(min(sx, sy) * 0.45, 1e-6))))
     links = []
     for j in range(1, count):
@@ -568,6 +546,17 @@ def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left
         if not (0 <= row < rows and 0 <= col < cols and active[row, col]):
             return None
         links.append((x, y, _sample_z_bilinear(zmap, x, y, size_x_mm, size_y_mm, x_left, y_top)))
+    # Validate each actual linear G-code segment, including the complete cutter
+    # footprint. Bilinear centre-height interpolation alone can dip below a
+    # nearby sample's compensated height between two generated link points.
+    if float(tool_radius_mm) > 0:
+        points = [current, *links, start]
+        for a, b in zip(points, points[1:]):
+            if not _link_swept_height_is_safe(
+                a[0], a[1], a[2], b[0], b[1], b[2], zmap,
+                xl, yt, sx, sy, tool_radius_mm,
+            ):
+                return None
     # The final endpoint is supplied by the next run.
     return links
 
@@ -661,15 +650,8 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         tool_type, tool_diameter, tool_angle, tool_tip_diameter,
         max_engagement_depth, maximum_radius=tool_radius,
     )
-    link_has_inactive = bool(np.any(~active))
-    link_clearance = None
-    if optimize_paths and link_has_inactive and ndimage is not None:
-        link_clearance = ndimage.distance_transform_edt(
-            active, sampling=(step_y, step_x)
-        ).astype(np.float32)
     link_context = {
         "active": active, "zmap": toolpath_z, "link_tool_radius_mm": link_tool_radius,
-        "link_clearance": link_clearance, "has_inactive": link_has_inactive,
         "size_x_mm": size_x_mm, "size_y_mm": size_y_mm,
         "x_left": x_left, "y_top": y_top,
         "z_safe": z_safe, "z_travel": z_travel,
