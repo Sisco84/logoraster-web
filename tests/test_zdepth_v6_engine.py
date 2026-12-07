@@ -464,3 +464,17 @@ def test_continuous_raster_sweep_clearance_handles_flat_and_vbit_profiles(
     )
     assert remaining0 <= 1e-5
     assert remaining1 <= 1e-5
+
+
+def test_continuous_sweep_fast_path_accepts_constant_z_raster_segments():
+    target = np.full((6, 6), -1.4, dtype=np.float32)
+    target[2, 2] = -0.5
+    p0 = (2.5, 1.5, -0.7)
+    p1 = (3.5, 1.5, -0.7)
+
+    lift0, lift1 = Z._segment_sweep_clearance_lift(
+        p0, p1, target, 1.0, 0.6, 0.0, 3.6, "ball", 2.0,
+    )
+
+    assert lift0 == 0.0
+    assert lift1 == 0.0
