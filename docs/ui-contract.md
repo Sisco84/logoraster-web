@@ -201,6 +201,7 @@ La lista es el inventario de IDs estáticos del HTML en el momento de la generac
 - `nextBtn`
 - `resetBtn`
 - `ncSpeed`
+- `ncSpeedValue`
 - `trajectoryStage`
 - `trajectoryCanvas`
 - `ncPosition`

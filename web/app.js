@@ -585,6 +585,13 @@
   $('zToolType').addEventListener('change',updateZToolFields);
   updateZToolFields();
 
+  function updateNcSpeedReadout(){
+    const speed=Number($('ncSpeed').value)||1;
+    $('ncSpeedValue').textContent=speed.toFixed(2)+'×';
+  }
+  $('ncSpeed').addEventListener('input',updateNcSpeedReadout);
+  updateNcSpeedReadout();
+
   function blobDownload(name,text,mime='text/plain;charset=utf-8') {
     const blob=new Blob([text],{type:mime}),url=URL.createObjectURL(blob),a=document.createElement('a');
     a.href=url;a.download=name||'programa.nc';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1200);
