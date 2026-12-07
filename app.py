@@ -238,6 +238,42 @@ def health():
     return {"ok": True, "version": "3.1.0", "engine": "LogoRaster V8.7.0", "modes": ["vcarve", "zdepth", "nc"]}
 
 
+@app.post("/api/vcarve/geometry")
+def vcarve_geometry(
+    file: UploadFile = File(...),
+    threshold: int = Form(128), invert: bool = Form(False), crop: bool = Form(True),
+    user: User = Depends(current_user),
+):
+    """Return V-Carve's effective source image and aspect after the engine's exact crop."""
+    data = file.file.read(MAX_UPLOAD + 1)
+    if len(data) > MAX_UPLOAD:
+        raise HTTPException(413, "La imagen supera el límite de 25 MB.")
+    suffix = Path(file.filename or "image.png").suffix.lower() or ".png"
+    with tempfile.TemporaryDirectory(prefix="logoraster-vcarve-geometry-") as temp:
+        src = Path(temp) / ("input" + suffix)
+        src.write_bytes(data)
+        try:
+            with CAM_SEMAPHORE:
+                original = E.load_gray(str(src))
+                effective = E.effective_vcarve_image(
+                    str(src), threshold=int(threshold), invert=bool(invert),
+                    crop=bool(crop), gray=original,
+                )
+            return {
+                "ok": True,
+                "source_width_px": original.width,
+                "source_height_px": original.height,
+                "width_px": effective.width,
+                "height_px": effective.height,
+                "aspect": effective.width / max(1, effective.height),
+                "preview_png": _image_b64(effective),
+            }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(400, str(exc)) from exc
+
+
 @app.post("/api/vcarve/preview")
 def vcarve_preview(
     file: UploadFile = File(...),
