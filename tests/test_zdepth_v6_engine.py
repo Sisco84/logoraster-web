@@ -319,3 +319,45 @@ def test_safe_surface_link_rejects_overcut_of_an_active_shallow_sample():
         x_left=0.0, y_top=3.0, tool_radius_mm=0.62,
     )
     assert link is None
+
+
+def test_supercover_includes_both_sides_of_horizontal_grid_boundary():
+    active = np.ones((4, 4), dtype=bool)
+    active[0, 1] = False
+    zmap = np.full((4, 4), -0.5, dtype=np.float32)
+
+    link = Z._safe_link_points(
+        (0.5, 3.0, -0.5), (3.5, 3.0, -0.5),
+        active, zmap, 4.0, 4.0, x_left=0.0, y_top=4.0,
+    )
+
+    assert link is None
+
+
+def test_supercover_cell_set_is_symmetric_when_traversal_is_reversed():
+    forward = set(Z._supercover_grid_cells(
+        0.5, 3.5, 3.5, 0.5, 0.0, 4.0, 1.0, 1.0, 4, 4,
+    ))
+    reverse = set(Z._supercover_grid_cells(
+        3.5, 0.5, 0.5, 3.5, 0.0, 4.0, 1.0, 1.0, 4, 4,
+    ))
+
+    assert forward == reverse
+
+
+def test_supercover_includes_all_cells_touched_at_exact_endpoint_corner_in_both_directions():
+    active = np.ones((4, 4), dtype=bool)
+    active[1, 2] = False
+    zmap = np.full((4, 4), -0.5, dtype=np.float32)
+    start = (0.5, 3.5, -0.5)
+    corner = (2.0, 2.0, -0.5)
+
+    forward = Z._safe_link_points(
+        start, corner, active, zmap, 4.0, 4.0, x_left=0.0, y_top=4.0,
+    )
+    reverse = Z._safe_link_points(
+        corner, start, active, zmap, 4.0, 4.0, x_left=0.0, y_top=4.0,
+    )
+
+    assert forward is None
+    assert reverse is None
