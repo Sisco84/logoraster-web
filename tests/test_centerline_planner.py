@@ -378,3 +378,20 @@ def test_centerline_simplification_never_interpolates_deeper_than_local_safe_dep
     )
 
     assert (1.0, 0.0, 0.58) in simplified
+
+
+def test_centerline_simplification_lifts_endpoints_for_tiny_depth_overshoots():
+    path = [
+        (0.0, 0.0, 0.60),
+        (1.0, 0.0, 0.595),
+        (2.0, 0.0, 0.60),
+    ]
+
+    simplified = E._simplify_centerline_world(
+        path, tolerance_mm=0.025, max_segment_mm=3.0,
+    )
+
+    assert len(simplified) == 2
+    assert all(point[2] <= 0.595 + 1e-9 for point in simplified)
+    assert path[0][2] == pytest.approx(0.60)
+    assert path[-1][2] == pytest.approx(0.60)
