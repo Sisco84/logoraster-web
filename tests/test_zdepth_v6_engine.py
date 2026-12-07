@@ -256,6 +256,16 @@ def test_safe_surface_link_rejects_cutter_footprint_reaching_inactive_stock():
     )
     assert link is None
 
+    clearance = Z.ndimage.distance_transform_edt(
+        active, sampling=(1.0, 1.0)
+    ).astype(np.float32)
+    fast_link = Z._safe_link_points(
+        current, destination, active, zmap, 4.0, 3.0,
+        x_left=0.0, y_top=3.0, tool_radius_mm=0.62,
+        link_clearance=clearance, has_inactive=True,
+    )
+    assert fast_link is None
+
 
 def test_safe_surface_link_can_pass_when_inactive_stock_is_outside_cutter_sweep():
     active = np.ones((3, 4), dtype=bool)
@@ -263,13 +273,23 @@ def test_safe_surface_link_can_pass_when_inactive_stock_is_outside_cutter_sweep(
     zmap = np.full((3, 4), -1.0, dtype=np.float32)
     zmap[0, 1] = 0.0
 
+    current = (0.375, 1.5, -1.0)
+    destination = (2.625, 1.5, -1.0)
     link = Z._safe_link_points(
-        (0.375, 1.5, -1.0), (2.625, 1.5, -1.0),
-        active, zmap, 4.0, 3.0, x_left=0.0, y_top=3.0,
-        tool_radius_mm=0.1,
+        current, destination, active, zmap, 4.0, 3.0,
+        x_left=0.0, y_top=3.0, tool_radius_mm=0.1,
     )
-
     assert link is not None
+
+    clearance = Z.ndimage.distance_transform_edt(
+        active, sampling=(1.0, 1.0)
+    ).astype(np.float32)
+    fast_link = Z._safe_link_points(
+        current, destination, active, zmap, 4.0, 3.0,
+        x_left=0.0, y_top=3.0, tool_radius_mm=0.1,
+        link_clearance=clearance, has_inactive=True,
+    )
+    assert fast_link is not None
 
 
 
