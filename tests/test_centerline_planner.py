@@ -163,3 +163,30 @@ def test_gcode_emitter_outputs_grbl_g3_arc_and_updates_position():
     assert emitter.lines == ["G3 X0.000 Y5.000 Z-0.500 I-5.000 J0.000 F1200"]
     assert np.allclose(emitter.pos, [0.0, 5.0, -0.5])
     assert emitter.cut_distance > 7.8
+
+
+
+def test_centerline_smoothing_preserves_sharp_l_corner():
+    from scipy import ndimage
+
+    path = [(row, 10) for row in range(10, 31)]
+    path += [(30, col) for col in range(11, 31)]
+    mask = np.zeros((45, 45), dtype=bool)
+    mask[7:34, 7:14] = True
+    mask[27:34, 7:34] = True
+    clearance = ndimage.distance_transform_edt(mask)
+
+    corners = E._centerline_corner_indices(path, lookahead=3, min_turn_degrees=42)
+    assert 20 in corners
+
+    smooth = E._smooth_centerline_path(path, mask, clearance)
+    xy = np.asarray([(row, col) for row, col, _ in smooth])
+    corner_positions = np.flatnonzero(np.all(np.isclose(xy, [30.0, 10.0]), axis=1))
+    assert corner_positions.size >= 1
+    # El vértice sigue siendo un cambio de dirección marcado, no un arco redondeado.
+    index = int(corner_positions[0])
+    assert index > 0 and index < len(xy) - 1
+    before = xy[index] - xy[index - 1]
+    after = xy[index + 1] - xy[index]
+    cosine = float(np.dot(before, after) / (np.linalg.norm(before) * np.linalg.norm(after)))
+    assert cosine < 0.75
