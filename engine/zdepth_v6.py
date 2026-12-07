@@ -159,7 +159,7 @@ def _tool_contact_radius_at_depth(tool_type, tool_diameter, tool_angle,
 
 def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
                                    x_left, y_top, tool_type, tool_diameter,
-                                   tool_angle=90.0, tool_tip_diameter=0.0):
+                                   tool_angle=90.0, tool_tip_diameter=0.0, tool_cut_length=20.0):
     """Return endpoint Z lifts needed to keep one linear G1 sweep above the target.
 
     For every heightmap sample touched by the cutter, minimize the cutter's
@@ -183,7 +183,7 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
         profile_kind = "vbit"
         from vbit_tool_model import vbit_profile
         profile = vbit_profile({"tool_type": "V-bit", "diameter": diameter,
-            "angle": tool_angle, "tip_diameter": tool_tip_diameter})
+            "angle": tool_angle, "tip_diameter": tool_tip_diameter, "cut_length": tool_cut_length})
         radius = float(profile["cone_top_radius"])
         tip_radius = float(profile["tip_radius"])
         tangent = float(profile["tan_half"])
@@ -272,7 +272,7 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
 def _enforce_continuous_run_clearance(runs, target_surface, toolpath_z,
                                       step_x, step_y, x_left, y_top,
                                       tool_type, tool_diameter, tool_angle,
-                                      tool_tip_diameter):
+                                      tool_tip_diameter, tool_cut_length=20.0):
     """Lift raster nodes only where the continuous cutter sweep needs clearance."""
     changed = 0
     for run in runs:
@@ -281,7 +281,7 @@ def _enforce_continuous_run_clearance(runs, target_surface, toolpath_z,
             p0, p1 = pts[index], pts[index + 1]
             lift0, lift1 = _segment_sweep_clearance_lift(
                 p0, p1, target_surface, step_x, step_y, x_left, y_top,
-                tool_type, tool_diameter, tool_angle, tool_tip_diameter,
+                tool_type, tool_diameter, tool_angle, tool_tip_diameter, tool_cut_length,
             )
             if lift0 <= 1e-6 and lift1 <= 1e-6:
                 continue
@@ -778,7 +778,7 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
     if compensate_tool and runs:
         _enforce_continuous_run_clearance(
             runs, target_surface, toolpath_z, step_x, step_y, x_left, y_top,
-            tool_type, tool_diameter, tool_angle, tool_tip_diameter,
+            tool_type, tool_diameter, tool_angle, tool_tip_diameter, tool_cut_length,
         )
     # Only samples that become actual toolpath points may remove material.
     # Pixels discarded by the minimum-depth threshold remain untouched stock.
