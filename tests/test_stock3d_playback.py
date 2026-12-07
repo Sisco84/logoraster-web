@@ -150,12 +150,11 @@ def test_restoring_mid_move_checkpoint_replays_only_the_remaining_cut_samples():
     assert np.allclose(state.surface, result.surface)
 
 
-def test_stock_playback_reuses_interpolation_buffer_between_animation_frames():
+def test_stock_playback_interpolates_only_inside_dirty_regions_without_a_full_size_scratch_buffer():
     renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
-    assert "playbackInterpolatedValues=null" in renderer
-    assert "playbackInterpolatedValues=new Float32Array(frameSize)" in renderer
-    assert "values=playbackInterpolatedValues" in renderer
-    assert "values=new Float32Array(frameSize)" not in renderer
+    assert "const value=a+(b-a)*blend,nextHeight=value/maxDim*verticalScale" in renderer
+    assert "const depth=Math.max(0,-value)" in renderer
+    assert "playbackInterpolatedValues" not in renderer
 
 
 
@@ -169,3 +168,16 @@ def test_stock_tool_contact_ring_tracks_real_cutter_footprint_only_during_cuttin
     assert "meshes.contactVisible=contactRadiusMm>.025" in renderer
     assert "window.Stock3D.updateTool(frame.position,frame.move.code===1&&!!frame.move.cutting)" in app
     assert "rgba(25,224,235,.96)" in renderer
+
+
+
+def test_stock_renderer_updates_only_checkpoint_dirty_regions_during_forward_playback():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    playback = Path("web/playback-core.js").read_text(encoding="utf-8")
+    assert "buildFrameDirtyBounds(playbackSurfaceFrames,frameSize,nx,count)" in renderer
+    assert "unionFrameDirtyBounds(playbackSurfaceDirtyBounds,firstChangedFrame,upper,nx,ny)" in renderer
+    assert "frameKey<lastPlaybackFrame-1e-6" in renderer
+    assert "scanBounds=[0,0,nx-1,ny-1]" in renderer
+    assert "for(let j=scanMinJ;j<=scanMaxJ;j++)for(let i=scanMinI;i<=scanMaxI;i++)" in renderer
+    assert "function buildFrameDirtyBounds(frames, frameSize, width, frameCount)" in playback
+    assert "function unionFrameDirtyBounds(bounds, firstFrame, lastFrame, width, height)" in playback
