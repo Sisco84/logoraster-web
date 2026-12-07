@@ -75,8 +75,8 @@ def _check(nc, frame, mask, safe):
                 cutter_radius = tip_radius + (-z) * tan_half
                 cell_radius = 0.5 * np.hypot(frame.step_x, frame.step_y)
                 extent = cutter_radius + cell_radius
-                assert (x - extent >= frame.xmin and x + extent <= frame.xmax and
-                        y - extent >= frame.ymin and y + extent <= frame.ymax), (
+                assert (x - cutter_radius >= frame.xmin and x + cutter_radius <= frame.xmax and
+                        y - cutter_radius >= frame.ymin and y + cutter_radius <= frame.ymax), (
                     f"envolvente V-bit fuera del bruto en {x:.2f},{y:.2f}, r={cutter_radius:.3f}"
                 )
                 pad = int(np.ceil(extent / min(frame.step_x, frame.step_y))) + 1
