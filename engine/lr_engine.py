@@ -1281,6 +1281,13 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
     output = []
     for path in paths:
         world = []
+
+        def flush_segment():
+            nonlocal world
+            if len(world) >= 2:
+                output.append(_simplify_centerline_world(world))
+            world = []
+
         # La spline elimina el aspecto dentado del esqueleto por píxeles.
         # Cada punto suavizado se valida contra la máscara; nunca se mecaniza
         # una curva que salga del trazo fuente.
@@ -1300,12 +1307,13 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
             safe_radius = min(max(0.0, float(radius)), clearance_lower_bound)
             depth = min(float(max_depth), max(0.0, (safe_radius - tip_radius) / max(tan_half, 1e-9)))
             if depth < 0.03:
+                # Never bridge a region that cannot accommodate the cutter.
+                flush_segment()
                 continue
             x = frame.xmin + (float(col) + 0.5) * sx
             y = frame.ymax - (float(row) + 0.5) * sy
             world.append((x, y, depth))
-        if len(world) >= 2:
-            output.append(_simplify_centerline_world(world))
+        flush_segment()
     if not output:
         raise ValueError(
             "Los trazos son demasiado finos para la punta y el tamaño de fresa seleccionados. "
