@@ -10,6 +10,8 @@
     let target = [0, -0.05, 0], verticalScale = 4.0, modelScale = 1;
     let toolOffset = [0, 0, 0], showTool = true, pointers = new Map(), pinch = null;
     let uniforms = null, lastInitError = '';
+    // Tracks GPU meshes allocated while a stock scene is being built.
+    let pendingMeshes = null;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
     function toolContactRadiusMm(tool, depth) {
       if (!tool || !Number.isFinite(depth) || depth <= 0) return 0;
@@ -48,16 +50,57 @@
       gl.deleteShader(vs);gl.deleteShader(fs);return p;
     }
     function makeMesh(positions,normals,colors,indices,mode=0){
-      const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+      let vao=null,ib=null;
       const buffers=[];
-      function attr(name,data,size){const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0);buffers.push(b);}
-      attr('aPosition',positions instanceof Float32Array?positions:new Float32Array(positions),3);attr('aNormal',normals instanceof Float32Array?normals:new Float32Array(normals),3);attr('aColor',colors instanceof Float32Array?colors:new Float32Array(colors),3);
-      let ib=null,count=positions.length/3;
-      if(indices&&indices.length){ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices instanceof Uint32Array?indices:new Uint32Array(indices),gl.STATIC_DRAW);count=indices.length;}
-      gl.bindVertexArray(null);return {vao,buffers,ib,count,mode:mode||gl.TRIANGLES,indexed:!!ib};
+      try{
+        vao=gl.createVertexArray();
+        if(!vao)throw new Error('No se pudo reservar el VAO de la malla.');
+        gl.bindVertexArray(vao);
+        function attr(name,data,size){
+          const b=gl.createBuffer();
+          if(!b)throw new Error('No se pudo reservar un buffer de atributos.');
+          buffers.push(b);
+          gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
+          const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0);
+        }
+        attr('aPosition',positions instanceof Float32Array?positions:new Float32Array(positions),3);
+        attr('aNormal',normals instanceof Float32Array?normals:new Float32Array(normals),3);
+        attr('aColor',colors instanceof Float32Array?colors:new Float32Array(colors),3);
+        let count=positions.length/3;
+        if(indices&&indices.length){
+          ib=gl.createBuffer();
+          if(!ib)throw new Error('No se pudo reservar el buffer de índices.');
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
+          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices instanceof Uint32Array?indices:new Uint32Array(indices),gl.STATIC_DRAW);
+          count=indices.length;
+        }
+        gl.bindVertexArray(null);
+        const mesh={vao,buffers,ib,count,mode:mode||gl.TRIANGLES,indexed:!!ib};
+        if(pendingMeshes)pendingMeshes.push(mesh);
+        return mesh;
+      }catch(error){
+        try{gl.bindVertexArray(null);}catch(_){}
+        try{if(vao)gl.deleteVertexArray(vao);}catch(_){}
+        try{if(ib)gl.deleteBuffer(ib);}catch(_){}
+        for(const buffer of buffers)try{gl.deleteBuffer(buffer);}catch(_){}
+        throw error;
+      }
+    }
+
+    // Release GPU allocations when a new stock replaces the previous scene.
+    // Attribute buffers and the optional index buffer are owned by each mesh.
+    function disposeMesh(mesh){
+      if(!gl||!mesh)return;
+      if(mesh.vao)gl.deleteVertexArray(mesh.vao);
+      if(mesh.ib)gl.deleteBuffer(mesh.ib);
+      if(Array.isArray(mesh.buffers))for(const buffer of mesh.buffers)if(buffer)gl.deleteBuffer(buffer);
+    }
+    function disposeMeshes(collection){
+      if(!collection||renderer!=='webgl')return;
+      for(const mesh of Object.values(collection))if(mesh&&mesh.vao)disposeMesh(mesh);
     }
     function pushTri(pos,norm,col,a,b,c,n,color){for(const v of [a,b,c]){pos.push(v[0],v[1],v[2]);norm.push(n[0],n[1],n[2]);col.push(color[0],color[1],color[2]);}}
-    function buildStock(data){
+    function buildStockUnsafe(data){
       const [ny,nx]=data.heightfield_shape, frame=data.heightfield_frame, stats=data.stats;
       const raw=atob(data.heightfield), bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
       const hmap=new Float32Array(bytes.buffer,bytes.byteOffset,Math.floor(bytes.byteLength/4));
@@ -190,6 +233,20 @@
       const grid=makeMesh(gridP,gridN,gridC,null,gl.LINES);
       return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,contactMesh,contactPositions,contactVisible:false,contactRadius:0,toolSpec:{kind,diameter,angle:Number(t.angle)||120,tipDiameter:tip},toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights};
     }
+    function buildStock(data){
+      pendingMeshes=[];
+      try{
+        return buildStockUnsafe(data);
+      }catch(error){
+        // A failed scene build must not leak the meshes allocated before the
+        // failure. Keep the currently displayed scene untouched in load().
+        for(const mesh of pendingMeshes)disposeMesh(mesh);
+        throw error;
+      }finally{
+        pendingMeshes=null;
+      }
+    }
+
     function matPerspective(fovy,aspect,near,far){const f=1/Math.tan(fovy/2),out=new Float32Array(16);out[0]=f/aspect;out[5]=f;out[10]=(far+near)/(near-far);out[11]=-1;out[14]=(2*far*near)/(near-far);return out;}
     function matLookAt(eye,center,up){
       let zx=eye[0]-center[0],zy=eye[1]-center[1],zz=eye[2]-center[2],n=Math.hypot(zx,zy,zz)||1;zx/=n;zy/=n;zz/=n;
@@ -475,20 +532,29 @@
       requestDraw();
     }
     let playbackSurfaceFrames=null,playbackSurfaceTimes=null,playbackSurfaceDirtyBounds=null,lastPlaybackFrame=-1;
+    let playbackLoadToken=0;
     function halfToFloat(h){const sign=(h&0x8000)?-1:1,exp=(h>>10)&31,mant=h&1023;if(exp===0)return sign*Math.pow(2,-14)*(mant/1024);if(exp===31)return mant?NaN:sign*Infinity;return sign*Math.pow(2,exp-15)*(1+mant/1024);}
     async function loadPlaybackFrames(data){
+      const loadToken=++playbackLoadToken;
       playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;lastPlaybackFrame=-1;
       if(!data||!data.playback_frames||!data.playback_times||typeof DecompressionStream==='undefined')return false;
       try{const binary=atob(data.playback_frames),compressed=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)compressed[i]=binary.charCodeAt(i);
         const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
-        const bytes=new Uint8Array(await new Response(stream).arrayBuffer()),[ny,nx]=data.heightfield_shape,count=Number(data.playback_frame_count)||data.playback_times.length,frameSize=nx*ny;
+        const decompressed=await new Response(stream).arrayBuffer();
+        if(loadToken!==playbackLoadToken)return false;
+        const bytes=new Uint8Array(decompressed),[ny,nx]=data.heightfield_shape,count=Number(data.playback_frame_count)||data.playback_times.length,frameSize=nx*ny;
         if(bytes.byteLength!==count*frameSize*2)throw new Error('Tamaño de checkpoints de material incoherente.');
         playbackSurfaceFrames=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);playbackSurfaceTimes=data.playback_times.map(Number);
         const playbackCore=window.LogoRasterPlayback;
-        playbackSurfaceDirtyBounds=playbackCore&&playbackCore.buildFrameDirtyBounds
+        const dirtyBounds=playbackCore&&playbackCore.buildFrameDirtyBounds
           ?await playbackCore.buildFrameDirtyBounds(playbackSurfaceFrames,frameSize,nx,count):null;
+        if(loadToken!==playbackLoadToken)return false;
+        playbackSurfaceDirtyBounds=dirtyBounds;
         lastPlaybackFrame=-1;return true;
-      }catch(error){playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;console.warn('No se pudieron cargar los checkpoints de material:',error);return false;}
+      }catch(error){
+        if(loadToken===playbackLoadToken){playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;}
+        console.warn('No se pudieron cargar los checkpoints de material:',error);return false;
+      }
     }
     function updatePlayback(elapsed){
       if(!meshes||!playbackSurfaceFrames||!playbackSurfaceTimes||renderer!=='webgl')return false;
@@ -681,11 +747,16 @@
       requestDraw();
     }
     function load(data){
+      // Invalidate any asynchronous playback decode belonging to the previous NC.
+      playbackLoadToken++;
+      playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;lastPlaybackFrame=-1;
       if(!canvas)canvas=document.getElementById('stock3dCanvas');
       // supported() may already have selected Canvas 2D; init still needs to bind pointer controls.
       if(!controlsBound&&!init(canvas))return false;
       try{
-        meshes=renderer==='webgl'?buildStock(data):buildSoftwareStock(data);
+        const nextMeshes=renderer==='webgl'?buildStock(data):buildSoftwareStock(data);
+        disposeMeshes(meshes);
+        meshes=nextMeshes;
         target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];
         yaw=.78;pitch=.58;baseDistance=2.05;distance=baseDistance;
         const meta=data.tool_position||[0,0,0];updateTool(meta);requestDraw();return true;

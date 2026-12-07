@@ -181,3 +181,25 @@ def test_stock_renderer_updates_only_checkpoint_dirty_regions_during_forward_pla
     assert "for(let j=scanMinJ;j<=scanMaxJ;j++)for(let i=scanMinI;i<=scanMaxI;i++)" in renderer
     assert "function buildFrameDirtyBounds(frames, frameSize, width, frameCount)" in playback
     assert "function unionFrameDirtyBounds(bounds, firstFrame, lastFrame, width, height)" in playback
+
+
+def test_stock_playback_async_load_cannot_overwrite_a_newer_nc_simulation():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    loader = renderer.split("async function loadPlaybackFrames(data){", 1)[1].split(
+        "function updatePlayback(elapsed)", 1
+    )[0]
+    stock_load = renderer.split("function load(data){", 1)[1].split(
+        "function resize()", 1
+    )[0]
+
+    assert "let playbackLoadToken=0;" in renderer
+    assert "const loadToken=++playbackLoadToken;" in loader
+    assert "if(loadToken!==playbackLoadToken)return false;" in loader
+    assert loader.index("await new Response(stream).arrayBuffer()") < loader.index(
+        "if(loadToken!==playbackLoadToken)return false;"
+    )
+    assert "if(loadToken===playbackLoadToken)" in loader
+    assert "playbackLoadToken++;" in stock_load
+    assert stock_load.index("playbackLoadToken++;") < stock_load.index(
+        "playbackSurfaceFrames=null;"
+    )

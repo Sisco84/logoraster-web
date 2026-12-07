@@ -1,0 +1,37 @@
+from pathlib import Path
+
+
+def test_stock3d_disposes_previous_webgl_meshes_when_loading_new_stock():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+
+    assert "function disposeMesh(mesh)" in renderer
+    assert "let pendingMeshes = null;" in renderer
+    assert "if(pendingMeshes)pendingMeshes.push(mesh);" in renderer
+    assert "function buildStockUnsafe(data)" in renderer
+    assert "function buildStock(data){" in renderer
+    assert "for(const mesh of pendingMeshes)disposeMesh(mesh);" in renderer
+    assert "finally{\n        pendingMeshes=null;" in renderer
+    assert "if(!gl||!mesh)return;" in renderer
+    assert "if(mesh&&mesh.vao)disposeMesh(mesh);" in renderer
+    assert "gl.deleteVertexArray(mesh.vao)" in renderer
+    assert "gl.deleteBuffer(mesh.ib)" in renderer
+    assert "for(const buffer of mesh.buffers)" in renderer
+    assert "function makeMesh(positions,normals,colors,indices,mode=0)" in renderer
+    make_mesh = renderer.split("function makeMesh(", 1)[1].split(
+        "// Release GPU allocations", 1
+    )[0]
+    assert "catch(error){" in make_mesh
+    assert "gl.deleteVertexArray(vao)" in make_mesh
+    assert "gl.deleteBuffer(ib)" in make_mesh
+    assert "for(const buffer of buffers)" in make_mesh
+    assert make_mesh.index("buffers.push(b)") < make_mesh.index("gl.bufferData(gl.ARRAY_BUFFER")
+    assert "if(!collection||renderer!=='webgl')return;" in renderer
+
+    load = renderer.split("function load(data){", 1)[1].split(
+        "function resize()", 1
+    )[0]
+    build = load.index("const nextMeshes=renderer==='webgl'?buildStock(data):buildSoftwareStock(data);")
+    dispose = load.index("disposeMeshes(meshes);")
+    replace = load.index("meshes=nextMeshes;")
+
+    assert build < dispose < replace

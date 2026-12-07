@@ -306,7 +306,7 @@ def test_cam_mobile_light_fix_busts_frontend_cache():
 
 def test_stock3d_webgl_mesh_descriptor_initializes_cutter_fields_for_every_tool_family():
     stock = Path("web/stock3d.js").read_text(encoding="utf-8")
-    build = stock[stock.index("function buildStock(data)"):stock.index("function matPerspective")]
+    build = stock[stock.index("function buildStockUnsafe(data)"):stock.index("function buildStock(data)")]
 
     # The returned mesh descriptor is used for V-bit, flat and ball tools.
     # These fields must be initialized outside the V-bit-only branch.
@@ -323,7 +323,7 @@ def test_stock3d_webgl_mesh_descriptor_initializes_cutter_fields_for_every_tool_
 
 def test_stock3d_mesh_descriptor_uses_safe_defaults_for_non_vbit_tools():
     stock = Path("web/stock3d.js").read_text(encoding="utf-8")
-    build = stock[stock.index("function buildStock(data)"):stock.index("function matPerspective")]
+    build = stock[stock.index("function buildStockUnsafe(data)"):stock.index("function buildStock(data)")]
 
     assert "coneH=0,radiusTop=radius" in build
     assert "radiusTop=diameter*.5/maxDim;" in build
