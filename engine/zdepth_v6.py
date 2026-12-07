@@ -272,8 +272,14 @@ def _extract_runs(active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None):
     return runs
 
 
-def _nearest_order(runs, start_xy, bidirectional=True):
-    """Greedy nearest-end ordering using cKDTree; avoids quadratic scans."""
+def _nearest_order(runs, start_xy, bidirectional=True, link_context=None):
+    """Order runs by proximity, optionally estimating the cost of safe links.
+
+    With link_context each candidate transition is costed as a surface-following
+    cut link or a retract/rapid/plunge. A KD-tree supplies nearby candidates;
+    the search expands until no unseen endpoint can beat the current best
+    transition-time lower bound.
+    """
     if len(runs) <= 1:
         return runs
     endpoint_points, endpoint_meta = [], []
@@ -287,35 +293,82 @@ def _nearest_order(runs, start_xy, bidirectional=True):
     remaining = set(range(len(runs)))
     ordered = []
     current = np.asarray(start_xy, dtype=float)
+    current_z = float(link_context.get("z_safe", 0.0)) if link_context else 0.0
+
+    def transition_cost(run_idx, reverse):
+        run_pts = runs[run_idx]["pts"]
+        start = run_pts[-1] if reverse else run_pts[0]
+        if link_context is None:
+            return (start[0] - current[0]) ** 2 + (start[1] - current[1]) ** 2
+        cfg = link_context
+        dx, dy = start[0] - current[0], start[1] - current[1]
+        xy_distance = math.hypot(dx, dy)
+        if not ordered:
+            # The first approach is deliberately made at F300, then plunges.
+            return (xy_distance / 300.0
+                    + abs(cfg["z_safe"] - cfg["z_travel"]) / 300.0
+                    + abs(cfg["z_travel"] - start[2]) / cfg["feed_plunge"])
+        link = _safe_link_points(
+            (float(current[0]), float(current[1]), current_z), start[:3],
+            cfg["active"], cfg["zmap"], cfg["size_x_mm"], cfg["size_y_mm"],
+            cfg["x_left"], cfg["y_top"])
+        if link is not None:
+            previous = (float(current[0]), float(current[1]), current_z)
+            distance = 0.0
+            for point in [*link, start[:3]]:
+                distance += math.dist(previous, point[:3])
+                previous = point[:3]
+            return distance / cfg["feed_cut"]
+        return (abs(current_z - cfg["z_travel"]) / cfg["rapid"]
+                + xy_distance / cfg["rapid"]
+                + abs(cfg["z_travel"] - start[2]) / cfg["feed_plunge"])
+
     while remaining:
         if tree is not None:
             k = min(16, len(points))
             chosen = None
+            best_cost = float("inf")
             while True:
-                _, idxs = tree.query(current, k=k)
-                for idx in np.atleast_1d(idxs):
+                distances, idxs = tree.query(current, k=k)
+                candidates = []
+                for distance, idx in zip(np.atleast_1d(distances), np.atleast_1d(idxs)):
                     run_idx, reverse = endpoint_meta[int(idx)]
                     if run_idx in remaining:
-                        chosen = (run_idx, reverse)
-                        break
-                if chosen is not None or k >= len(points):
+                        candidates.append((run_idx, reverse, float(distance)))
+                for run_idx, reverse, _ in candidates:
+                    cost = transition_cost(run_idx, reverse)
+                    if cost < best_cost:
+                        best_cost, chosen = cost, (run_idx, reverse)
+                if k >= len(points):
                     break
+                if candidates and link_context is None:
+                    break
+                if candidates:
+                    # Any unseen route costs at least its Euclidean distance divided
+                    # by the fastest XY feed; stop once that lower bound is no better.
+                    lower_bound = float(np.max(np.atleast_1d(distances))) / max(
+                        float(link_context["feed_cut"]), float(link_context["rapid"]))
+                    if chosen is not None and best_cost <= lower_bound:
+                        break
+                # The nearest endpoints may all belong to already-consumed runs.
+                # Expand instead of returning an empty choice.
                 k = min(len(points), k * 2)
         else:
-            best = None; best_d = float("inf")
+            chosen = None
+            best_cost = float("inf")
             for run_idx in remaining:
                 pts = runs[run_idx]["pts"]
                 ends = [(pts[0], False)] + ([(pts[-1], True)] if bidirectional else [])
-                for pt, reverse in ends:
-                    d = (pt[0] - current[0]) ** 2 + (pt[1] - current[1]) ** 2
-                    if d < best_d:
-                        best_d, best = d, (run_idx, reverse)
-            chosen = best
+                for _, reverse in ends:
+                    cost = transition_cost(run_idx, reverse)
+                    if cost < best_cost:
+                        best_cost, chosen = cost, (run_idx, reverse)
         run_idx, reverse = chosen
         run = runs[run_idx]
         pts = list(reversed(run["pts"])) if reverse else run["pts"]
         ordered.append({"row": run["row"], "pts": pts})
         current[:] = (pts[-1][0], pts[-1][1])
+        current_z = float(pts[-1][2])
         remaining.remove(run_idx)
     return ordered
 
@@ -443,7 +496,16 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
     overcut = simulated < target_surface - 0.08
 
     runs = _extract_runs(active, toolpath_z, size_x_mm, size_y_mm, x_left, y_top)
-    ordered = _nearest_order(runs, (0.0, 0.0), raster_mode == "bidirectional") if optimize_paths else runs
+    link_context = {
+        "active": active, "zmap": toolpath_z,
+        "size_x_mm": size_x_mm, "size_y_mm": size_y_mm,
+        "x_left": x_left, "y_top": y_top,
+        "z_safe": z_safe, "z_travel": z_travel,
+        "rapid": rapid, "feed_cut": feed_cut, "feed_plunge": feed_plunge,
+    }
+    ordered = _nearest_order(
+        runs, (0.0, 0.0), raster_mode == "bidirectional", link_context=link_context
+    ) if optimize_paths else runs
     lines = [f"(LogoRaster V6.5 Z-Depth | {os.path.basename(input_path)})",
         f"(Generated {datetime.datetime.now():%Y-%m-%d %H:%M})",
         "(Heightmap: black=max depth; white=surface offset; compensated cutter-centre path)",
