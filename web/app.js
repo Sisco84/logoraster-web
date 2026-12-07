@@ -571,7 +571,7 @@
     if(timeTarget)timeTarget.dataset.timeBreakdown=JSON.stringify(metrics.time_breakdown||{});
     if(prefix==='v'){
       $('vTime').textContent=metrics.time_text;$('vCalcStatus').textContent='Estimación calculada · NC listo para abrir';$('vCutDistance').textContent=`${fmt(metrics.cut_distance,1)} mm`;$('vRapidDistance').textContent=`${fmt(metrics.rapid_axis_distance,1)} mm`;
-    } else {$('zTime').textContent=metrics.time_text;$('zCalcStatus').textContent='Estimación calculada · NC listo para abrir';$('zSegments').textContent=metrics.segments;$('zResidual').textContent=`${fmt(metrics.residual_pixels,0)} celdas`;}
+    } else {$('zTime').textContent=metrics.time_text;$('zCalcStatus').textContent=`Enlaces sobre superficie: ${fmt(metrics.surface_link_length_mm||0,1)} mm · Retracciones: ${metrics.retract_count||0} · NC listo`;$('zSegments').textContent=metrics.segments;$('zResidual').textContent=`${fmt(metrics.residual_pixels,0)} celdas`;}
   }
   async function generate(prefix) {
     const image=prefix==='v'?state.vImage:state.zImage;
