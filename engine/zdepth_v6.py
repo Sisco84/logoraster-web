@@ -221,6 +221,22 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
         return 0.0, 0.0
     qx, qy, target = qx[inside], qy[inside], target[inside]
     projection, perpendicular_sq = projection[inside], perpendicular_sq[inside]
+    nearest_distance = np.sqrt(perpendicular_sq)
+    if profile_kind == "flat":
+        nearest_rise = np.zeros_like(nearest_distance)
+    elif profile_kind == "ball":
+        nearest_rise = radius - np.sqrt(np.maximum(
+            0.0, radius * radius - nearest_distance * nearest_distance
+        ))
+    else:
+        nearest_rise = np.maximum(0.0, nearest_distance - tip_radius) / tangent
+    # min(Z on segment) + min(profile over segment) is a cheap lower bound.
+    # Samples above this bound are the only ones requiring exact minimization.
+    potential = target > min(z0, z1) + nearest_rise + 1e-7
+    if not np.any(potential):
+        return 0.0, 0.0
+    qx, qy, target = qx[potential], qy[potential], target[potential]
+    projection, perpendicular_sq = projection[potential], perpendicular_sq[potential]
     half_span = np.sqrt(np.maximum(0.0, radius * radius - perpendicular_sq) / length_sq)
     lower = np.maximum(0.0, projection - half_span)
     upper = np.minimum(1.0, projection + half_span)
