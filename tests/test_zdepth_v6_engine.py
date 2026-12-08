@@ -636,10 +636,17 @@ def test_black_margin_crop_uses_axis_reductions_without_full_pixel_coordinate_ar
     source = tmp_path / "margin.png"
     Image.fromarray(pixels, mode="L").save(source)
 
-    def unexpected_nonzero(*args, **kwargs):
-        raise AssertionError("Crop must not allocate per-pixel coordinate arrays.")
+    original_nonzero = np.nonzero
 
-    monkeypatch.setattr(Z.np, "nonzero", unexpected_nonzero)
+    def reject_2d_coordinate_arrays(values, *args, **kwargs):
+        # np.flatnonzero internally calls np.nonzero on a flattened 1-D
+        # vector; reject only the old full-image 2-D coordinate extraction.
+        assert np.asarray(values).ndim == 1, (
+            "Crop must not allocate per-pixel coordinate arrays."
+        )
+        return original_nonzero(values, *args, **kwargs)
+
+    monkeypatch.setattr(Z.np, "nonzero", reject_2d_coordinate_arrays)
     preview, depth, zmap = Z.load_heightmap(
         source, resolution=24, keep_ratio=False, crop_black=True,
         max_depth=2.0, white_offset=1.0,
