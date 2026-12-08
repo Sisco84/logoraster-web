@@ -126,6 +126,7 @@ class Project(Base):
     source_image_mime_type: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     source_image_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     source_image_sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -230,6 +231,7 @@ class ProjectPayload(BaseModel):
     filename: str = Field(default="programa.nc", max_length=255)
     content: str = Field(min_length=1, max_length=15_000_000)
     project_id: str | None = Field(default=None, max_length=36)
+    revision: int | None = Field(default=None, ge=1)
     snapshot: dict[str, Any] | None = None
     source_image_base64: str | None = Field(default=None, max_length=16_777_216)
     source_image_mime_type: str | None = Field(default=None, max_length=80)
@@ -346,6 +348,19 @@ def migrate_schema() -> None:
             conn.execute(
                 text("INSERT INTO schema_migrations (version) VALUES (:version)"),
                 {"version": "003_user_tool_libraries"},
+            )
+
+        applied = conn.execute(
+            text("SELECT version FROM schema_migrations WHERE version=:version"),
+            {"version": "004_project_revisions"},
+        ).first()
+        if not applied:
+            existing = {column["name"] for column in inspect(conn).get_columns("projects")}
+            if "revision" not in existing:
+                conn.execute(text('ALTER TABLE projects ADD COLUMN "revision" INTEGER NOT NULL DEFAULT 1'))
+            conn.execute(
+                text("INSERT INTO schema_migrations (version) VALUES (:version)"),
+                {"version": "004_project_revisions"},
             )
 
 
