@@ -763,6 +763,9 @@
       $('ncDirty').textContent='Guardado';$('ncDirty').style.color='#6e879c';
     }
   }
+  window.addEventListener('online',()=>{
+    if(state.dirty&&!state.autosaveConflict)scheduleProjectAutosave(300);
+  });
   function openNcText(text,name,parsedResult=null,dirty=false,preserveProject=false){
     invalidateStockCalculation();
     stopPlayback();if(!preserveProject){state.currentProjectId=null;state.currentProjectTitle='';state.currentProjectRevision=null;}
