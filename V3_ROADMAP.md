@@ -28,7 +28,7 @@ La base actual ya contiene:
 - Pruebas pytest de motores, API, cuentas, roles y aula.
 
 Estado real en main (auditoría 2026-12-08):
-- Los proyectos ya admiten instantánea versionada de parámetros CAM, imagen original y restauración de V-Carve/Z-Depth. Continúan pendientes el autosalvado recuperable, conflictos de edición e integración del proyecto completo en actividades/entregas del Aula.
+- Los proyectos privados ya admiten instantánea versionada de parámetros CAM, imagen original y restauración. El Aula también conserva entregas CAM/NC versionadas con NC, modo, parámetros, orígenes e imagen opcional; quedan pendientes autosalvado recuperable, conflictos de edición y herramientas de comparación entre versiones.
 - Z-Depth web admite V-bit, fresa plana y fresa esférica; el tipo elegido se transmite al generador y se incorpora a los metadatos NC.
 - NC Studio obtiene la geometría de herramienta de los metadatos o de una selección explícita; la simulación 2.5D muestra V-bit, plana y esférica. No equivale a simulación volumétrica.
 - La biblioteca de herramientas conserva modelos y perfiles por material en el almacenamiento local del navegador; todavía no sincroniza la biblioteca entre dispositivos/cuentas.
@@ -52,7 +52,7 @@ Estado real en main (auditoría 2026-12-08):
 - [x] Restaurar la imagen y los controles CAM al abrir un proyecto V-Carve/Z-Depth.
 - [x] Mantener compatibilidad con proyectos NC sin imagen y con clientes API antiguos.
 - [ ] Añadir autosalvado recuperable, indicador de estado y control de conflictos.
-- [ ] Vincular el proyecto CAM completo a actividades y entregas de Aula.
+- [x] Vincular el proyecto CAM completo a actividades y entregas de Aula, con historial inmutable y revisión por el profesor.
 - [ ] Diseñar almacenamiento externo y versionado de objetos antes de superar de forma razonable la capacidad de PostgreSQL.
 
 ### Fase 2 · Herramientas y CAM completo
@@ -82,11 +82,13 @@ Estado real en main (auditoría 2026-12-08):
 - Eliminar redundancia visual sin retirar capacidades técnicas.
 
 ### Fase 5 · Aula integrada
-- Relacionar proyectos completos con clases, actividades y entregas, no solo el texto NC.
-- Versiones de entrega, historial, rúbricas, comentarios y revisión del profesor.
-- Biblioteca compartida de ejercicios y ejemplos didácticos.
-- Progreso por alumno y por clase; permisos, propiedad y privacidad claros.
-- Preparar verificación de correo, recuperación de cuenta, política de conservación y exportación/borrado de datos antes de uso institucional.
+- [x] Relacionar proyectos CAM completos con actividades y entregas, además del texto NC.
+- [x] Versiones inmutables de entrega, selector de historial y apertura de una revisión por parte del profesor.
+- [x] Comentarios y notas por entrega; una nueva entrega invalida la devolución anterior para evitar que se aplique a otra revisión.
+- [ ] Biblioteca compartida de ejercicios y ejemplos didácticos.
+- [ ] Progreso por alumno y por clase; permisos, propiedad y privacidad claros.
+- [ ] Preparar verificación de correo, recuperación de cuenta, política de conservación y exportación/borrado de datos antes de uso institucional.
+- [ ] Añadir comparación de diferencias entre versiones y rúbricas configurables.
 
 ### Fase 6 · Producción y escalabilidad
 - Migraciones Alembic y estrategia de backup/restore ensayada.
