@@ -14,7 +14,7 @@
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1, panX: 0, panY: 0 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
     cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [], stockTimelineMoves:null, stockTimeline:null,
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
-    undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '', currentProjectRevision: null,
+    undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '', currentProjectRevision: null, projectEditToken: 0, autosaveTimer: null, autosaveRunning: false, autosaveConflict: false,
     vGeometryToken: 0, vGeometryTimer: null,
     stockRequestToken: 0, stockRequests: 0,
   };
@@ -662,7 +662,7 @@
           toast('El NC se ha generado, pero no se pudo dibujar la trayectoria: '+parseError.message,true);
         }
       }
-      openNcText(result.nc,result.filename,parsedOutput||result,false);
+      openNcText(result.nc,result.filename,parsedOutput||result,false,true);if(state.currentProjectId)setDirty(true);
       state.lastMode=prefix;
       status.textContent='G-code generado · abre NC Studio cuando quieras simularlo';
       toast(`Programa generado: ${fmt(result.stats.moves,0)} movimientos. La estimación queda visible en CAM.`);
@@ -751,10 +751,21 @@
   }
   function pColumn(text,pos){return pos-text.lastIndexOf('\n',pos-1);}
   function syncEditorScroll(){const t=$('ncCode'),p=$('ncHighlight'),g=$('ncGutter');p.scrollTop=t.scrollTop;p.scrollLeft=t.scrollLeft;g.scrollTop=t.scrollTop;if(state.editorFastMode)renderVirtualEditor(false);updateCursorReadout();updateExecutionMarker();}
-  function setDirty(dirty){state.dirty=dirty;$('ncDirty').textContent=dirty?'● Sin guardar':'Guardado';$('ncDirty').style.color=dirty?'#e7bb72':'#6e879c';}
-  function openNcText(text,name,parsedResult=null,dirty=false){
+  function setDirty(dirty){
+    state.dirty=dirty;
+    if(dirty){
+      state.projectEditToken++;
+      $('ncDirty').textContent=state.currentProjectId?'● Pendiente de guardar':'● Sin guardar';
+      $('ncDirty').style.color='#e7bb72';
+      scheduleProjectAutosave();
+    }else{
+      clearTimeout(state.autosaveTimer);state.autosaveConflict=false;
+      $('ncDirty').textContent='Guardado';$('ncDirty').style.color='#6e879c';
+    }
+  }
+  function openNcText(text,name,parsedResult=null,dirty=false,preserveProject=false){
     invalidateStockCalculation();
-    stopPlayback();state.currentProjectId=null;state.currentProjectTitle='';state.currentProjectRevision=null;
+    stopPlayback();if(!preserveProject){state.currentProjectId=null;state.currentProjectTitle='';state.currentProjectRevision=null;}
     state.ncText=text;state.ncName=name||'programa.nc';state.lastMode='nc';state.currentMove=0;state.currentSourceLine=0;state.analysis=null;state.moveElapsed=0;state.hasPlaybackTime=false;
     $('ncCode').value=text;$('ncCode').setSelectionRange(0,0);$('ncCode').scrollTop=0;
     $('ncGutter').scrollTop=0;$('ncHighlight').scrollTop=0;
@@ -1531,6 +1542,12 @@
     'zWidth','zHeight','zKeepRatio','zCrop','zInvert','zResolution','zStep','zDepth','zOffset','zGamma','zContrast','zToolType','zAngle','zDiameter','zTip','zCutLength','zFeed','zPlunge',
     'ncGridPreset','ncGridStep','ncToolType','ncStockX','ncStockY','ncStockCX','ncStockCY','ncStockZ','ncToolD','ncToolA','ncToolTip','ncToolCut'
   ];
+  PROJECT_PARAM_IDS.forEach(id=>{
+    const element=$(id);if(!element)return;
+    const mark=()=>{if(!state.skipInput)setDirty(true);};
+    element.addEventListener('input',mark);
+    element.addEventListener('change',mark);
+  });
   function readProjectParams(){
     const values={};
     for(const id of PROJECT_PARAM_IDS){const el=$(id);if(!el)continue;values[id]=el.type==='checkbox'?el.checked:el.value;}
@@ -1542,6 +1559,48 @@
     const bytes=new Uint8Array(await file.arrayBuffer());let binary='';
     for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));
     return btoa(binary);
+  }
+  async function performProjectAutosave(){
+    if(!state.currentProjectId||!state.dirty||state.autosaveConflict||state.autosaveRunning)return;
+    const token=state.projectEditToken;
+    state.autosaveRunning=true;
+    $('ncDirty').textContent='Guardando…';
+    try{
+      const payload=await exportProject();
+      const result=await api('/api/projects',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+      state.currentProjectId=result.project.id;
+      state.currentProjectTitle=result.project.title||state.currentProjectTitle;
+      state.currentProjectRevision=Number(result.project.revision)||null;
+      if(token===state.projectEditToken){
+        state.dirty=false;$('ncDirty').textContent='Guardado automáticamente';$('ncDirty').style.color='#6e879c';
+      }else{
+        state.dirty=true;$('ncDirty').textContent='● Cambios pendientes';$('ncDirty').style.color='#e7bb72';
+      }
+    }catch(error){
+      if(error.status===409||/cambiado en otro dispositivo/i.test(error.message)){
+        state.autosaveConflict=true;
+        $('ncDirty').textContent='Conflicto de versión';$('ncDirty').style.color='#d46a62';
+        toast('Este proyecto se ha modificado en otro dispositivo. Tus cambios no se han sobrescrito: abre la última versión desde Aula antes de continuar.',true);
+      }else{
+        $('ncDirty').textContent='Sin conexión · pendiente';$('ncDirty').style.color='#d7a45e';
+      }
+    }finally{
+      state.autosaveRunning=false;
+      if(state.dirty&&!state.autosaveConflict&&token!==state.projectEditToken)scheduleProjectAutosave(500);
+    }
+  }
+  function scheduleProjectAutosave(delay=1600){
+    clearTimeout(state.autosaveTimer);
+    if(!state.currentProjectId||!state.dirty||state.autosaveConflict)return;
+    state.autosaveTimer=setTimeout(performProjectAutosave,delay);
+  }
+  async function flushAutosave(){
+    clearTimeout(state.autosaveTimer);
+    if(state.autosaveRunning){
+      while(state.autosaveRunning)await new Promise(resolve=>setTimeout(resolve,40));
+    }
+    if(state.dirty&&!state.autosaveConflict&&state.currentProjectId)await performProjectAutosave();
+    return !state.dirty;
   }
   async function exportProject(){
     const content=$('ncCode').value;
@@ -1660,6 +1719,7 @@
     getCurrentMode:()=>state.lastMode||'nc',
     getCurrentProjectId:()=>state.currentProjectId,
     getCurrentProjectTitle:()=>state.currentProjectTitle,
+    flushAutosave,
     exportProject,
     loadProject,
     projectSaved:(project)=>{state.currentProjectId=project.id;state.currentProjectTitle=project.title||state.currentProjectTitle;state.currentProjectRevision=Number(project.revision)||null;setDirty(false);},
