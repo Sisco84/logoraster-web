@@ -140,7 +140,9 @@ def detect_closed_negative_spaces(mask, depth_map, step_mm, tool_angle,
     edge_set = set(int(value) for value in edge_ids)
     gap_dist = distance_transform_edt(white, sampling=(step_y, step_x))
     gap_width = 2.0 * gap_dist
-    half_cell_diagonal = 0.5 * math.hypot(step_y, step_x)
+    # Keep the historical half-pitch warning tolerance without inflating it
+    # on rectangular cells; the swept-cone boundary uses the stricter diagonal.
+    half_cell_pitch = 0.5 * min(step_y, step_x)
     tan_half = math.tan(math.radians(angle / 2.0))
     lost = np.zeros_like(target)
 
@@ -157,7 +159,7 @@ def detect_closed_negative_spaces(mask, depth_map, step_mm, tool_angle,
         opening = tip + 2.0 * local_depth * tan_half
         if diameter is not None:
             opening = min(opening, diameter)
-        lost |= cavity & (gap_width <= opening + half_cell_diagonal)
+        lost |= cavity & (gap_width <= opening + half_cell_pitch)
 
     return lost
 
