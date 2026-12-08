@@ -722,6 +722,28 @@ def save_project(payload: ProjectPayload, user: User = Depends(current_user), db
                     filename=Path(payload.filename.replace("\\", "/")).name[:255], content=payload.content)
         db.add(p)
     else:
+        expected_revision = payload.revision if payload.revision is not None else p.revision
+        if expected_revision != p.revision:
+            raise HTTPException(409, {
+                "message": "El proyecto ha cambiado en otro dispositivo.",
+                "current_revision": p.revision,
+                "submitted_revision": expected_revision,
+            })
+        claimed = db.execute(
+            update(Project)
+            .where(Project.id == p.id, Project.owner_id == user.id, Project.revision == expected_revision)
+            .values(revision=Project.revision + 1, updated_at=utcnow())
+            .execution_options(synchronize_session=False)
+        )
+        if claimed.rowcount != 1:
+            db.rollback()
+            current_revision = db.scalar(select(Project.revision).where(Project.id == p.id, Project.owner_id == user.id))
+            raise HTTPException(409, {
+                "message": "El proyecto ha cambiado en otro dispositivo.",
+                "current_revision": current_revision,
+                "submitted_revision": expected_revision,
+            })
+        p.revision = expected_revision + 1
         p.title = payload.title.strip()
         p.mode = payload.mode
         p.filename = Path(payload.filename.replace("\\", "/")).name[:255]
@@ -745,7 +767,7 @@ def save_project(payload: ProjectPayload, user: User = Depends(current_user), db
     db.commit()
     return {"ok": True, "project": {"id": p.id, "title": p.title, "mode": p.mode, "filename": p.filename,
                                     "has_snapshot": bool(p.snapshot_json), "has_source_image": p.source_image is not None,
-                                    "source_image_sha256": p.source_image_sha256}}
+                                    "source_image_sha256": p.source_image_sha256, "revision": p.revision}}
 
 
 @router.get("/projects/{project_id}")
@@ -758,7 +780,7 @@ def get_project(project_id: str, user: User = Depends(current_user), db: Session
     except (ValueError, TypeError):
         snapshot = {}
     return {"id": p.id, "title": p.title, "mode": p.mode, "filename": p.filename, "content": p.content,
-            "snapshot": snapshot,
+            "snapshot": snapshot, "revision": p.revision,
             "source_image_base64": base64.b64encode(p.source_image).decode("ascii") if p.source_image is not None else None,
             "source_image_mime_type": p.source_image_mime_type,
             "source_image_name": p.source_image_name, "source_image_sha256": p.source_image_sha256}
