@@ -102,7 +102,7 @@
     function pushTri(pos,norm,col,a,b,c,n,color){for(const v of [a,b,c]){pos.push(v[0],v[1],v[2]);norm.push(n[0],n[1],n[2]);col.push(color[0],color[1],color[2]);}}
     function buildStockUnsafe(data){
       const [ny,nx]=data.heightfield_shape, frame=data.heightfield_frame, stats=data.stats;
-      const raw=atob(data.heightfield), bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+      let raw=atob(data.heightfield);const bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);raw=null;
       const hmap=new Float32Array(bytes.buffer,bytes.byteOffset,Math.floor(bytes.byteLength/4));
       if(hmap.length!==nx*ny)throw new Error('La malla de alturas tiene dimensiones incoherentes.');
       const maxDim=Math.max(frame.width,frame.height,stats.stock_thickness,1);modelScale=maxDim;
@@ -288,8 +288,9 @@
     }
     function buildSoftwareStock(data) {
       const [ny,nx]=data.heightfield_shape, frame=data.heightfield_frame, stats=data.stats;
-      const raw=atob(data.heightfield), bytes=new Uint8Array(raw.length);
+      let raw=atob(data.heightfield);const bytes=new Uint8Array(raw.length);
       for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+      raw=null;
       if(bytes.byteLength%4)throw new Error('El mapa de alturas no está alineado a float32.');
       const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
       const hmap=new Float32Array(bytes.byteLength/4);
