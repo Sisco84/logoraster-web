@@ -31,7 +31,7 @@ Estado real en main (auditoría 2026-12-08):
 - Los proyectos privados admiten instantánea versionada, imagen original y restauración. La biblioteca de herramientas se sincroniza manualmente entre dispositivos. Los proyectos ya guardados se autosalvan; IndexedDB conserva borradores locales por cuenta y el servidor impide sobrescrituras con revisiones obsoletas. Pendiente: interfaz para comparar y resolver conflictos de edición.
 - Z-Depth web admite V-bit, fresa plana y fresa esférica; el tipo elegido se transmite al generador y se incorpora a los metadatos NC.
 - NC Studio obtiene la geometría de herramienta de los metadatos o de una selección explícita; la simulación 2.5D muestra V-bit, plana y esférica. No equivale a simulación volumétrica.
-- La biblioteca de herramientas conserva modelos y perfiles por material en el almacenamiento local del navegador; todavía no sincroniza la biblioteca entre dispositivos/cuentas.
+- La biblioteca de herramientas conserva modelos y perfiles por material en el almacenamiento local y admite sincronización manual por cuenta entre dispositivos.
 - WebGL2 representa el material mediante campo de alturas 2.5D; no resuelve socavados ni colisiones con mordazas, fijaciones y portaherramientas.
 - La interfaz Aether incorpora navegación, vistas y controles mejorados, pero el rediseño completo por Ribbon y el gestor contextual persistente entre modos siguen pendientes.
 - Hay migraciones aditivas propias para cambios de esquema, pero todavía no un flujo Alembic completo. También faltan recuperación de cuenta y verificación de correo.
@@ -54,6 +54,7 @@ Estado real en main (auditoría 2026-12-08):
 - [x] Añadir autosalvado cloud con indicador de estado para proyectos existentes.
 - [x] Añadir recuperación local IndexedDB por cuenta tras interrupciones, incluidas imágenes y parámetros previos a la generación NC.
 - [x] Añadir revisiones optimistas y bloqueo de escrituras obsoletas (HTTP 409).
+- [x] Mostrar en NC Studio cuándo los parámetros/origen CAM requieren regenerar el NC.
 - [ ] Añadir interfaz de comparación/recuperación asistida para resolver conflictos.
 - [x] Vincular el proyecto CAM completo a actividades y entregas de Aula, con historial inmutable y revisión por el profesor.
 - [ ] Diseñar almacenamiento externo y versionado de objetos antes de superar de forma razonable la capacidad de PostgreSQL.

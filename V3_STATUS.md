@@ -7,7 +7,7 @@
 - main es la rama de producción y Render despliega automáticamente desde ella.
 - Las mejoras se integran mediante Pull Request y GitHub Actions; no se anuncia una versión como publicada hasta que Render confirma el estado live.
 - El estado histórico de la rama v3.0-dev no sustituye la inspección de main.
-- PRs recientes integradas: #106–#115 (contraste de controles, mejoras de memoria CAM, simulación y entregas CAM/NC versionadas en Aula); #116 documentación de entregas; #117 biblioteca de herramientas sincronizada por cuenta; #118 contraste de interruptores en tema claro; #119 documentación; #120 revisiones de proyectos y protección de conflictos; #121 autosalvado cloud; #122 recuperación local IndexedDB; #123 actualización de hoja de ruta; #124 recuperación previa a la generación NC; #125 buffers tipados preasignados para la simulación WebGL.
+- PRs recientes integradas: #106–#115 (contraste de controles, mejoras de memoria CAM, simulación y entregas CAM/NC versionadas en Aula); #116 documentación de entregas; #117 biblioteca de herramientas sincronizada por cuenta; #118 contraste de interruptores en tema claro; #119 documentación; #120 revisiones de proyectos y protección de conflictos; #121 autosalvado cloud; #122 recuperación local IndexedDB; #123 actualización de hoja de ruta; #124 recuperación previa a la generación NC; #125 buffers tipados preasignados para la simulación WebGL; #126 documentación de estado; #127 indicador visible de NC pendiente de regeneración.
 - Las PR #106–#115 completaron CI con éxito. El commit `59d2ba3` (#115) está confirmado `live` en Render; servicio activo y evento `deploy_ended` succeeded.
 
 ## Funcionalidades completadas en main
@@ -17,7 +17,7 @@
 - NC Studio: análisis modal de G-code, reproducción sincronizada, velocidades ajustables, trayectoria 2D/3D y simulación de retirada de material 2.5D.
 - Simulación de material con control de herramienta, dimensiones del bruto, resolución, cámara navegable y reproducción a partir de checkpoints.
 - Biblioteca local de herramientas y perfiles de corte por material; su aplicación a CAM es explícita y no reescribe el NC automáticamente.
-- Proyectos con snapshot versionado, parámetros, origen, G-code e imagen fuente opcional; restauración, aislamiento por propietario, revisión optimista y rechazo de escrituras obsoletas (HTTP 409). Los proyectos ya guardados se autosalvan tras cambios; los borradores locales se guardan en IndexedDB por cuenta y pueden recuperarse tras una interrupción.
+- Proyectos con snapshot versionado, parámetros, origen, G-code e imagen fuente opcional; restauración, aislamiento por propietario, revisión optimista y rechazo de escrituras obsoletas (HTTP 409). Los proyectos ya guardados se autosalvan tras cambios; los borradores locales se guardan en IndexedDB por cuenta y pueden recuperarse tras una interrupción. NC Studio muestra una advertencia visible cuando parámetros u origen CAM requieren regenerar el programa.
 - Aula con cuentas, roles, clases, actividades y entregas CAM/NC versionadas, con historial inmutable y revisión del profesor. Biblioteca de herramientas sincronizable entre dispositivos con subida/restauración explícita y control de conflictos.
 - Mejoras de rendimiento en buffers WebGL, memoria de barridos y codificación de checkpoints; cancelación de cálculos obsoletos.
 - Controles de modo claro reforzados, incluidos los toggles de Mantener proporción y Recortar márgenes.
