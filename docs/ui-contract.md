@@ -330,3 +330,7 @@ La lista es el inventario de IDs estáticos del HTML en el momento de la generac
 - `modalBackdrop`
 - `closeModal`
 - `modalOk`
+
+- `ncToolCloudStatus`
+- `ncToolCloudPush`
+- `ncToolCloudPull`

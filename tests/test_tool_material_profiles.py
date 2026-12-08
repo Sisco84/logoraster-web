@@ -37,3 +37,16 @@ def test_tool_material_change_saves_current_profile_before_loading_next():
 
     assert "captureMaterialParams();selectedMaterial=$('ncToolMaterial').value;loadMaterialParams();" in library
     assert "Object.keys(t.cutProfiles||{}).length" in library
+
+
+
+def test_tool_library_sync_controls_are_present_and_local_library_remains_available():
+    library = Path("web/nc-library.js").read_text(encoding="utf-8")
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    assert "logoraster.nc.tools.v1" in library
+    assert "async function pushToolLibrary()" in library
+    assert "async function pullToolLibrary()" in library
+    assert 'id="ncToolCloudPush"' in html
+    assert 'id="ncToolCloudPull"' in html
+    assert "Restaurar desde mi cuenta" in html
+    assert "Subir a mi cuenta" in html

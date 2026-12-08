@@ -192,7 +192,63 @@
     if(filtered.length){if(!filtered.some(item=>item.index===selectedCode))selectedCode=filtered[0].index;showCode(entries[selectedCode]);}
     if(!filtered.length)$('ncLibraryDetail').innerHTML='<p class="muted">Selecciona otra categoría o modifica la búsqueda.</p>';
   }
-  function persist(){try{localStorage.setItem(key,JSON.stringify(tools));}catch(_){alert('No se pudo guardar la biblioteca en este navegador. Comprueba el almacenamiento disponible.');}}
+  const cloudMetaKey='logoraster.nc.tools.cloud.v1';
+  function setCloudStatus(message,kind='info'){
+    const status=$('ncToolCloudStatus');
+    if(status){status.textContent=message;status.dataset.state=kind;}
+  }
+  function readCsrfCookie(){
+    const match=document.cookie.split(';').map(part=>part.trim()).find(part=>part.startsWith('lr_csrf='));
+    return match?decodeURIComponent(match.slice('lr_csrf='.length)):'';
+  }
+  async function cloudRequest(method='GET',body=null){
+    const headers={Accept:'application/json'};
+    if(body!==null){headers['Content-Type']='application/json';headers['X-CSRF-Token']=readCsrfCookie();}
+    const response=await fetch('/api/tool-library',{method,credentials:'same-origin',headers,body:body===null?undefined:JSON.stringify(body)});
+    const result=await response.json().catch(()=>({detail:'Respuesta no válida del servidor.'}));
+    if(!response.ok)throw new Error(typeof result.detail==='string'?result.detail:(response.status===401?'Inicia sesión con una cuenta para sincronizar.':'No se pudo sincronizar la biblioteca.'));
+    return result;
+  }
+  function persist(){
+    try{
+      localStorage.setItem(key,JSON.stringify(tools));
+      setCloudStatus('Cambios guardados en este navegador. Aún no se han enviado a tu cuenta.','pending');
+    }catch(_){alert('No se pudo guardar la biblioteca en este navegador. Comprueba el almacenamiento disponible.');}
+  }
+  async function pushToolLibrary(){
+    const button=$('ncToolCloudPush'),pullButton=$('ncToolCloudPull');
+    button.disabled=true;pullButton.disabled=true;setCloudStatus('Comprobando la revisión de tu cuenta…');
+    try{
+      const remote=await cloudRequest('GET');
+      if(remote.revision>0&&!window.confirm('La cuenta ya tiene una biblioteca (revisión '+remote.revision+'). ¿Quieres sustituirla por la biblioteca de este dispositivo?')){
+        setCloudStatus('No se han realizado cambios. La biblioteca de la cuenta sigue intacta.','info');
+        return;
+      }
+      const saved=await cloudRequest('PUT',{revision:remote.revision,tools});
+      localStorage.setItem(cloudMetaKey,JSON.stringify({revision:saved.revision,tools:saved.tools}));
+      setCloudStatus('Biblioteca subida a tu cuenta · revisión '+saved.revision+' · '+saved.tools.length+' herramientas.','success');
+    }catch(error){setCloudStatus(error.message,'error');}
+    finally{button.disabled=false;pullButton.disabled=false;}
+  }
+  async function pullToolLibrary(){
+    const button=$('ncToolCloudPush'),pullButton=$('ncToolCloudPull');
+    button.disabled=true;pullButton.disabled=true;setCloudStatus('Descargando la biblioteca de tu cuenta…');
+    try{
+      const remote=await cloudRequest('GET');
+      if(remote.revision===0){setCloudStatus('Tu cuenta todavía no tiene una biblioteca sincronizada. Sube primero la de este dispositivo.','pending');return;}
+      if(!window.confirm('Se reemplazará la biblioteca de este dispositivo por la revisión '+remote.revision+' de tu cuenta. ¿Continuar?')){
+        setCloudStatus('No se han realizado cambios. La biblioteca local sigue intacta.','info');
+        return;
+      }
+      tools=remote.tools.map(tool=>({...tool,cutProfiles:tool.cutProfiles||{}}));
+      selectedTool=tools.some(tool=>tool.id===selectedTool)?selectedTool:(tools[0]?.id||null);
+      localStorage.setItem(key,JSON.stringify(tools));
+      localStorage.setItem(cloudMetaKey,JSON.stringify({revision:remote.revision,tools:remote.tools}));
+      renderTools();loadToolForm();
+      setCloudStatus('Biblioteca restaurada desde tu cuenta · revisión '+remote.revision+' · '+tools.length+' herramientas.','success');
+    }catch(error){setCloudStatus(error.message,'error');}
+    finally{button.disabled=false;pullButton.disabled=false;}
+  }
   function renderTools(){
     $('ncToolLibraryList').innerHTML=tools.map(t=>'<button type="button" class="nc-tool-row'+(t.id===selectedTool?' selected':'')+'" data-id="'+esc(t.id)+'"><b>'+esc(t.name)+'</b><small>'+esc(({ 'V-bit':'Fresa en V','flat':'Plana','ball':'Esférica'}[t.type]||t.type))+' · Ø '+esc(t.diameter)+' mm · '+Object.keys(t.cutProfiles||{}).length+' perfiles de material</small></button>').join('')||'<p class="muted">Todavía no hay herramientas guardadas.</p>';
     $('ncToolLibraryList').querySelectorAll('[data-id]').forEach(el=>el.addEventListener('click',()=>{selectedTool=el.dataset.id;loadToolForm();renderTools();}));
@@ -261,6 +317,8 @@
   $('ncToolMaterial').addEventListener('change',()=>{
     captureMaterialParams();selectedMaterial=$('ncToolMaterial').value;loadMaterialParams();
   });
+  $('ncToolCloudPush').addEventListener('click',pushToolLibrary);
+  $('ncToolCloudPull').addEventListener('click',pullToolLibrary);
   $('ncToolNew').addEventListener('click',()=>{selectedTool=null;loadToolForm();$('ncToolName').focus();});
   $('ncToolSave').addEventListener('click',()=>{
     const name=$('ncToolName').value.trim(),diameter=Number($('ncToolDiameter').value),cutLength=Number($('ncToolCutLib').value);
@@ -298,6 +356,6 @@
     if(window.toast)window.toast('Herramienta aplicada a la simulación NC. Comprueba que coincide con la herramienta física.');
   });
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('ncLibraryBackdrop').hidden)close();});
-  window.LogoRasterNCLibrary={open,entries,tools:()=>tools.map(t=>({...t,cutProfiles:{...(t.cutProfiles||{})}}))};
+  window.LogoRasterNCLibrary={open,entries,tools:()=>tools.map(t=>({...t,cutProfiles:{...(t.cutProfiles||{})}})),pushToolLibrary,pullToolLibrary};
   renderCodes();loadToolForm();renderExercise();
 })();

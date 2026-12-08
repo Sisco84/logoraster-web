@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0a0f1b" />
   <title>LogoRaster Web 3.1 · Aether</title>
-  <link rel="stylesheet" href="/assets/style.css?v=stock-calculation-live-1" />
+  <link rel="stylesheet" href="/assets/style.css?v=tool-cloud-sync-1" />
   <link rel="stylesheet" href="/assets/ui-aether.css?v=nc-light-switches-4" />
   <link rel="stylesheet" href="/assets/cam-mobile-fixes.css" />
 </head>
@@ -322,6 +322,10 @@
             <p class="nc-library-footnote">Los ejemplos son didácticos y se cargan en el editor para simulación. No están certificados para ejecutar directamente en una máquina: adapta origen, herramienta, alturas, avances, límites y dialecto; realiza siempre una prueba en vacío.</p>
           </div>
           <div id="ncToolsPane" class="nc-library-pane" hidden>
+            <div class="nc-tool-cloud-actions">
+              <div><b>Biblioteca de cuenta</b><small id="ncToolCloudStatus" role="status">La biblioteca local sigue funcionando sin conexión. Puedes sincronizarla manualmente con tu cuenta.</small></div>
+              <div><button class="btn secondary" id="ncToolCloudPush" type="button">Subir a mi cuenta</button><button class="btn secondary" id="ncToolCloudPull" type="button">Restaurar desde mi cuenta</button></div>
+            </div>
             <div class="nc-tool-library-layout">
               <div><div class="nc-library-list nc-tool-list" id="ncToolLibraryList"></div><div class="nc-tool-list-actions"><button class="btn secondary" id="ncToolNew" type="button">Nueva herramienta</button><button class="btn secondary" id="ncToolDelete" type="button">Eliminar</button></div></div>
               <div class="nc-tool-form">
@@ -348,7 +352,7 @@
                   </div>
                   <p class="nc-library-footnote">Estos datos son referencias configuradas por el usuario. LogoRaster no aplica perfiles automáticamente: utiliza «Aplicar perfil a CAM», revisa los campos y genera el NC cuando estés conforme. Contrasta siempre los datos con el fabricante, material, montaje y límites reales de la máquina.</p>
                 </section>
-                <p class="nc-library-footnote">La biblioteca guarda los perfiles en el almacenamiento de este navegador. La geometría se aplica a la simulación de material 3D; no modifica el G-code ni sustituye la verificación física de la herramienta y su montaje.</p>
+                <p class="nc-library-footnote">La biblioteca se conserva localmente y también puede subirse/restaurarse manualmente en tu cuenta. Las revisiones protegen los cambios realizados desde otros dispositivos. La geometría se aplica a la simulación de material 3D; no modifica el G-code ni sustituye la verificación física de la herramienta y su montaje.</p>
                 <div class="nc-tool-form-actions"><button class="btn secondary" id="ncToolSave" type="button">Guardar herramienta</button><button class="btn secondary" id="ncToolApplyCam" type="button">Aplicar perfil a CAM</button><button class="btn primary" id="ncToolApply" type="button">Aplicar a NC Studio</button></div>
               </div>
             </div>
@@ -362,7 +366,7 @@
   <script src="/assets/stock3d.js?v=stock-y-sign-fix-3"></script>
   <script src="/assets/account.js"></script>
   <script src="/assets/playback-core.js?v=stock-playback-live-1"></script>
-  <script src="/assets/nc-library.js"></script>
+  <script src="/assets/nc-library.js?v=tool-cloud-sync-1"></script>
   <script src="/assets/nc-tutorials.js"></script>
   <script src="/assets/app.js?v=stock-calculation-live-1"></script>
   <script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>
