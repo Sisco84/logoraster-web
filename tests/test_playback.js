@@ -79,3 +79,33 @@ test('returns no dirty region for identical checkpoints and rejects invalid dime
   assert.equal(unionFrameDirtyBounds(bounds, 1, 2, 2, 2), null);
   await assert.rejects(() => buildFrameDirtyBounds(frames, 5, 2, 3), RangeError);
 });
+
+
+
+test('cancels dirty-bound indexing when its playback request becomes stale', async () => {
+  const frames = new Uint16Array(4 * 40);
+  let checks = 0;
+  const result = await buildFrameDirtyBounds(
+    frames, 4, 2, 40,
+    () => ++checks >= 4
+  );
+  assert.equal(result, null);
+  assert.equal(checks, 4);
+});
+
+
+test('checks cancellation again after yielding during a large dirty-bound scan', async () => {
+  const frames = new Uint16Array(4 * 40);
+  let cancelled = false;
+  let checks = 0;
+  const result = await buildFrameDirtyBounds(
+    frames, 4, 2, 40,
+    () => {
+      checks++;
+      if (checks === 10) cancelled = true;
+      return cancelled;
+    }
+  );
+  assert.equal(result, null);
+  assert.ok(checks >= 10);
+});
