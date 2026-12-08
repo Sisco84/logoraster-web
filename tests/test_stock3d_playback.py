@@ -281,3 +281,15 @@ def test_stock_playback_frames_are_compressed_incrementally_as_float16_le(monkey
 
     assert decoded.dtype == np.dtype("<f2")
     assert np.array_equal(decoded, expected)
+
+
+def test_webgl_stock_side_geometry_uses_preallocated_typed_buffers():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+
+    assert "const sideQuadCount=2*(nx-1)+2*(ny-1)+1" in renderer
+    assert "const sideP=new Float32Array(sideVertexCount*3)" in renderer
+    assert "const sideN=new Float32Array(sideVertexCount*3)" in renderer
+    assert "const sideC=new Float32Array(sideVertexCount*3)" in renderer
+    assert "if(sideOffset!==sideP.length)" in renderer
+    assert "const sideP=[],sideN=[],sideC=[]" not in renderer
+    assert "raw=null;" in renderer
