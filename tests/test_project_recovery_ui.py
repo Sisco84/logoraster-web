@@ -19,3 +19,8 @@ def test_project_recovery_uses_account_scoped_indexeddb_and_safe_cloud_revision_
     assert "Number(cloud.revision) !== Number(draft.revision)" in account
     assert "project.title = `Recuperación de ${draft.title || 'proyecto'}`" in account
     assert 'src="/assets/project-recovery.js?v=project-recovery-1"' in html
+
+    assert "allowEmpty=true" in app
+    assert "requires_regeneration:!!state.camNeedsGeneration" in app
+    assert "state.camNeedsGeneration" in app
+    assert "Genera de nuevo el NC antes de mecanizar" in app
