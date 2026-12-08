@@ -28,7 +28,7 @@ La base actual ya contiene:
 - Pruebas pytest de motores, API, cuentas, roles y aula.
 
 Estado real en main (auditoría 2026-12-08):
-- Los proyectos privados ya admiten instantánea versionada de parámetros CAM, imagen original y restauración. El Aula conserva entregas CAM/NC versionadas con NC, modo, parámetros, orígenes e imagen opcional. La biblioteca de herramientas ya se sincroniza manualmente entre dispositivos con control de revisiones. Pendientes: autosalvado recuperable, conflictos de edición de proyectos y comparación entre versiones.
+- Los proyectos privados admiten instantánea versionada, imagen original y restauración. La biblioteca de herramientas se sincroniza manualmente entre dispositivos. Los proyectos ya guardados se autosalvan; IndexedDB conserva borradores locales por cuenta y el servidor impide sobrescrituras con revisiones obsoletas. Pendiente: interfaz para comparar y resolver conflictos de edición.
 - Z-Depth web admite V-bit, fresa plana y fresa esférica; el tipo elegido se transmite al generador y se incorpora a los metadatos NC.
 - NC Studio obtiene la geometría de herramienta de los metadatos o de una selección explícita; la simulación 2.5D muestra V-bit, plana y esférica. No equivale a simulación volumétrica.
 - La biblioteca de herramientas conserva modelos y perfiles por material en el almacenamiento local del navegador; todavía no sincroniza la biblioteca entre dispositivos/cuentas.
@@ -51,7 +51,10 @@ Estado real en main (auditoría 2026-12-08):
 - [x] Guardar, listar, abrir y borrar proyectos con aislamiento por propietario y cuotas.
 - [x] Restaurar la imagen y los controles CAM al abrir un proyecto V-Carve/Z-Depth.
 - [x] Mantener compatibilidad con proyectos NC sin imagen y con clientes API antiguos.
-- [ ] Añadir autosalvado recuperable, indicador de estado y control de conflictos.
+- [x] Añadir autosalvado cloud con indicador de estado para proyectos existentes.
+- [x] Añadir recuperación local IndexedDB por cuenta tras interrupciones.
+- [x] Añadir revisiones optimistas y bloqueo de escrituras obsoletas (HTTP 409).
+- [ ] Añadir interfaz de comparación/recuperación asistida para resolver conflictos.
 - [x] Vincular el proyecto CAM completo a actividades y entregas de Aula, con historial inmutable y revisión por el profesor.
 - [ ] Diseñar almacenamiento externo y versionado de objetos antes de superar de forma razonable la capacidad de PostgreSQL.
 
@@ -61,7 +64,8 @@ Estado real en main (auditoría 2026-12-08):
 - [x] Z-Depth expone las tres familias y transmite la herramienta seleccionada al motor.
 - [x] NC Studio interpreta metadatos y permite seleccionar herramienta para la simulación.
 - [x] Perfiles de corte por material aplicables expresamente a los campos que existen en cada modo, informando de los omitidos.
-- [ ] Sincronizar la biblioteca por cuenta/dispositivo y convertirla en un gestor persistente contextual entre modos.
+- [x] Sincronizar la biblioteca por cuenta/dispositivo con subida/restauración explícita y control de revisiones.
+- [ ] Convertirla en un gestor persistente contextual entre modos.
 - [ ] Ampliar perfiles de máquina/material con datos trazables y límites físicos reales; no inventar avances ni profundidades.
 
 ### Fase 3 · NC Studio y simulación
