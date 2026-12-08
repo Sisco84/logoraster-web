@@ -3,7 +3,9 @@ from pathlib import Path
 import numpy as np
 
 from types import SimpleNamespace
+import zlib
 
+import app as web_app
 import gcode_simulator as G
 from gcode_simulator import Move, _move_sample_count, _playback_checkpoint_targets
 
@@ -16,7 +18,8 @@ def test_live_stock_snapshots_are_connected_to_webgl_playback():
     assert "frame_count=240" in backend
     assert "GS.frame_elapsed_seconds(" in backend
     assert "frame_elapsed_times=result.frame_elapsed_times" in backend
-    assert "zlib.compress(playback_array.tobytes(order=\"C\"), level=3)" in backend
+    assert "_encode_stock_playback_frames(result.frames)" in backend
+    assert "np.stack(result.frames)" not in backend
     assert "new DecompressionStream('deflate')" in renderer
     assert "if(Math.abs(nextHeight-heights[k])<1e-9)continue;" in renderer
     assert "normalMinI=Math.max(0,minI-1)" in renderer
@@ -257,3 +260,24 @@ def test_stock_sweep_chunking_does_not_change_the_removed_material(monkeypatch):
 
     assert np.array_equal(normal_chunks, single_sample_chunks)
     assert np.any(normal_chunks < 0.0)
+
+
+
+def test_stock_playback_frames_are_compressed_incrementally_as_float16_le(monkeypatch):
+    frames = [
+        np.array([[0.0, -0.125], [-1.25, -2.5]], dtype=np.float32),
+        np.array([[0.0, -0.25], [-1.5, -3.0]], dtype=np.float32),
+        np.array([[0.0, -0.5], [-2.0, -4.0]], dtype=np.float32),
+    ]
+    expected = np.stack(frames).astype("<f2", copy=False)
+
+    def reject_full_stack(*_args, **_kwargs):
+        raise AssertionError("El codificador no debe apilar todos los checkpoints.")
+
+    monkeypatch.setattr(web_app.np, "stack", reject_full_stack)
+    payload = web_app._encode_stock_playback_frames(frames)
+    decoded = np.frombuffer(zlib.decompress(payload), dtype="<f2")
+    decoded = decoded.reshape(expected.shape)
+
+    assert decoded.dtype == np.dtype("<f2")
+    assert np.array_equal(decoded, expected)

@@ -73,6 +73,23 @@ async def csrf_guard(request: Request, call_next):
 app.mount("/assets", StaticFiles(directory=WEB), name="assets")
 
 
+def _encode_stock_playback_frames(frames) -> bytes:
+    """Compress float16 stock checkpoints incrementally.
+
+    Avoid stacking every float32 frame into one large array and then creating
+    a second full-size float16 copy. Each frame is converted and fed to the
+    same zlib stream independently, keeping temporary conversion memory to a
+    single checkpoint while preserving the browser's zlib-float16-le format.
+    """
+    compressor = zlib.compressobj(level=3)
+    compressed = bytearray()
+    for frame in frames:
+        frame16 = np.asarray(frame, dtype="<f2")
+        compressed.extend(compressor.compress(frame16.tobytes(order="C")))
+    compressed.extend(compressor.flush())
+    return bytes(compressed)
+
+
 def _image_b64(image) -> str:
     buf = io.BytesIO()
     image.save(buf, format="PNG", optimize=True)
@@ -597,8 +614,7 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
         height_bytes = np.ascontiguousarray(result.surface, dtype="<f4").tobytes(order="C")
         height_b64 = base64.b64encode(height_bytes).decode("ascii")
         # Physical checkpoints from the same cutter kernel, compressed for browser playback.
-        playback_array = np.stack(result.frames).astype("<f2", copy=False)
-        playback_bytes = zlib.compress(playback_array.tobytes(order="C"), level=3)
+        playback_bytes = _encode_stock_playback_frames(result.frames)
         playback_b64 = base64.b64encode(playback_bytes).decode("ascii")
         playback_times = GS.frame_elapsed_seconds(
             parsed.moves, result.frame_move_indices,
