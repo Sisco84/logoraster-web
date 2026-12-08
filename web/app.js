@@ -757,12 +757,13 @@
     state.dirty=dirty;
     if(dirty){
       state.projectEditToken++;
-      $('ncDirty').textContent=state.currentProjectId?'● Pendiente de guardar':'● Sin guardar';
-      $('ncDirty').style.color='#e7bb72';
+      $('ncDirty').textContent=state.camNeedsGeneration?'⚠ NC pendiente de regenerar':(state.currentProjectId?'● Pendiente de guardar':'● Sin guardar');
+      $('ncDirty').style.color=state.camNeedsGeneration?'#c47a28':'#e7bb72';
+      $('ncDirty').title=state.camNeedsGeneration?'Los parámetros u origen CAM han cambiado. Genera de nuevo el NC antes de mecanizar.':'';
       scheduleLocalRecovery();scheduleProjectAutosave();
     }else{
       clearTimeout(state.autosaveTimer);clearTimeout(state.recoveryTimer);state.autosaveConflict=false;
-      $('ncDirty').textContent='Guardado';$('ncDirty').style.color='#6e879c';
+      $('ncDirty').textContent='Guardado';$('ncDirty').style.color='#6e879c';$('ncDirty').title='';
     }
   }
   window.addEventListener('online',()=>{
