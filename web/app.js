@@ -1564,13 +1564,13 @@
     clearTimeout(state.recoveryTimer);
     if(!window.LogoRasterRecovery||!$('ncCode').value.trim())return;
     state.recoveryTimer=setTimeout(async()=>{
-      try{const payload=await exportProject();await window.LogoRasterRecovery.save(payload);}
+      try{const payload=await exportProject();await window.LogoRasterRecovery.save(payload,window.LogoRasterAccount?.user?.id);}
       catch(error){console.warn('No se pudo guardar el borrador local de LogoRaster:',error);}
     },delay);
   }
   async function clearLocalRecovery(projectId){
     if(!window.LogoRasterRecovery)return;
-    try{await window.LogoRasterRecovery.remove(projectId||'workspace');}
+    try{await window.LogoRasterRecovery.remove(projectId||'workspace',window.LogoRasterAccount?.user?.id);}
     catch(error){console.warn('No se pudo limpiar el borrador local de LogoRaster:',error);}
   }
   async function performProjectAutosave(){
