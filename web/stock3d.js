@@ -102,7 +102,7 @@
     function pushTri(pos,norm,col,a,b,c,n,color){for(const v of [a,b,c]){pos.push(v[0],v[1],v[2]);norm.push(n[0],n[1],n[2]);col.push(color[0],color[1],color[2]);}}
     function buildStockUnsafe(data){
       const [ny,nx]=data.heightfield_shape, frame=data.heightfield_frame, stats=data.stats;
-      const raw=atob(data.heightfield), bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+      let raw=atob(data.heightfield);const bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);raw=null;
       const hmap=new Float32Array(bytes.buffer,bytes.byteOffset,Math.floor(bytes.byteLength/4));
       if(hmap.length!==nx*ny)throw new Error('La malla de alturas tiene dimensiones incoherentes.');
       const maxDim=Math.max(frame.width,frame.height,stats.stock_thickness,1);modelScale=maxDim;
@@ -130,9 +130,26 @@
       }
       const top=makeMesh(pos,norm,col,idx);
       // Four stock walls and the underside make the raw blank visibly solid.
-      const sideP=[],sideN=[],sideC=[];const bottom=-stats.stock_thickness/maxDim*verticalScale;
+      // Preallocate typed buffers: growing three JS number arrays with push()
+      // creates a large transient heap spike on high-resolution heightfields.
+      const sideQuadCount=2*(nx-1)+2*(ny-1)+1;
+      const sideVertexCount=sideQuadCount*6;
+      const sideP=new Float32Array(sideVertexCount*3);
+      const sideN=new Float32Array(sideVertexCount*3);
+      const sideC=new Float32Array(sideVertexCount*3);
+      let sideOffset=0;
+      const bottom=-stats.stock_thickness/maxDim*verticalScale;
       const sideColor=[.12,.28,.39];
-      function quad(a,b,c,d,n){pushTri(sideP,sideN,sideC,a,b,c,n,sideColor);pushTri(sideP,sideN,sideC,a,c,d,n,sideColor);}
+      function sideTri(a,b,c,n){
+        for(let vertex=0;vertex<3;vertex++){
+          const point=vertex===0?a:vertex===1?b:c;
+          sideP[sideOffset]=point[0];sideP[sideOffset+1]=point[1];sideP[sideOffset+2]=point[2];
+          sideN[sideOffset]=n[0];sideN[sideOffset+1]=n[1];sideN[sideOffset+2]=n[2];
+          sideC[sideOffset]=sideColor[0];sideC[sideOffset+1]=sideColor[1];sideC[sideOffset+2]=sideColor[2];
+          sideOffset+=3;
+        }
+      }
+      function quad(a,b,c,d,n){sideTri(a,b,c,n);sideTri(a,c,d,n);}
       for(let i=0;i<nx-1;i++){
         const x0=xvals[i],x1=xvals[i+1],z0=zvals[0],z1=zvals[ny-1];
         quad([x0,heights[i],z0],[x1,heights[i+1],z0],[x1,bottom,z0],[x0,bottom,z0],[0,0,-1]);
@@ -147,6 +164,7 @@
       }
       // dark bottom plate
       quad([xvals[0],bottom,zvals[0]],[xvals[nx-1],bottom,zvals[0]],[xvals[nx-1],bottom,zvals[ny-1]],[xvals[0],bottom,zvals[ny-1]],[0,-1,0]);
+      if(sideOffset!==sideP.length)throw new Error('La geometría lateral del bruto tiene un tamaño incoherente.');
       const sides=makeMesh(sideP,sideN,sideC,null);
       // Cutter geometry in local coordinates: cutting tip/contact plane at y=0,
       // cutter body extends upward. The selected family is the same one used by
@@ -270,8 +288,9 @@
     }
     function buildSoftwareStock(data) {
       const [ny,nx]=data.heightfield_shape, frame=data.heightfield_frame, stats=data.stats;
-      const raw=atob(data.heightfield), bytes=new Uint8Array(raw.length);
+      let raw=atob(data.heightfield);const bytes=new Uint8Array(raw.length);
       for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);
+      raw=null;
       if(bytes.byteLength%4)throw new Error('El mapa de alturas no está alineado a float32.');
       const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
       const hmap=new Float32Array(bytes.byteLength/4);
