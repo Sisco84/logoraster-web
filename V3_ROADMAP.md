@@ -52,7 +52,7 @@ Estado real en main (auditoría 2026-12-08):
 - [x] Restaurar la imagen y los controles CAM al abrir un proyecto V-Carve/Z-Depth.
 - [x] Mantener compatibilidad con proyectos NC sin imagen y con clientes API antiguos.
 - [x] Añadir autosalvado cloud con indicador de estado para proyectos existentes.
-- [x] Añadir recuperación local IndexedDB por cuenta tras interrupciones.
+- [x] Añadir recuperación local IndexedDB por cuenta tras interrupciones, incluidas imágenes y parámetros previos a la generación NC.
 - [x] Añadir revisiones optimistas y bloqueo de escrituras obsoletas (HTTP 409).
 - [ ] Añadir interfaz de comparación/recuperación asistida para resolver conflictos.
 - [x] Vincular el proyecto CAM completo a actividades y entregas de Aula, con historial inmutable y revisión por el profesor.
