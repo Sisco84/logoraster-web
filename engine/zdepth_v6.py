@@ -716,21 +716,33 @@ def _link_swept_height_is_safe(x0, y0, z0, x1, y1, z1, zmap,
     if not np.any(patch > threshold):
         return True
 
-    local_rows, local_cols = np.nonzero(patch > threshold)
-    sample_rows = local_rows + row_min
-    sample_cols = local_cols + col_min
-    cx = x_left + (sample_cols.astype(np.float64) + 0.5) * step_x
-    cy = y_top - (sample_rows.astype(np.float64) + 0.5) * step_y
-
     vx, vy = x1 - x0, y1 - y0
     length_sq = vx * vx + vy * vy
-    if length_sq > 1e-18:
-        fractions = np.clip(((cx - x0) * vx + (cy - y0) * vy) / length_sq, 0.0, 1.0)
-        qx, qy = x0 + fractions * vx, y0 + fractions * vy
-    else:
-        qx, qy = x0, y0
-    distance_sq = (cx - qx) ** 2 + (cy - qy) ** 2
-    return not bool(np.any(distance_sq <= reach * reach + 1e-12))
+    # Process bounded row blocks. A large cutter/long link can create a very
+    # wide candidate patch; flattening the whole patch with np.nonzero would
+    # allocate two coordinate arrays proportional to every active cell.
+    max_candidate_cells = 65_536
+    chunk_rows = max(1, min(64, max_candidate_cells // max(1, patch.shape[1])))
+    collision_limit_sq = reach * reach + 1e-12
+    patch_width = patch.shape[1]
+    for row_offset in range(0, patch.shape[0], chunk_rows):
+        block = patch[row_offset:row_offset + chunk_rows]
+        flat_indices = np.flatnonzero(block > threshold)
+        if flat_indices.size == 0:
+            continue
+        sample_rows = row_min + row_offset + flat_indices // patch_width
+        sample_cols = col_min + flat_indices % patch_width
+        cx = x_left + (sample_cols.astype(np.float64) + 0.5) * step_x
+        cy = y_top - (sample_rows.astype(np.float64) + 0.5) * step_y
+        if length_sq > 1e-18:
+            fractions = np.clip(((cx - x0) * vx + (cy - y0) * vy) / length_sq, 0.0, 1.0)
+            qx, qy = x0 + fractions * vx, y0 + fractions * vy
+        else:
+            qx, qy = x0, y0
+        distance_sq = (cx - qx) ** 2 + (cy - qy) ** 2
+        if np.any(distance_sq <= collision_limit_sq):
+            return False
+    return True
 
 def _safe_link_points(current, start, active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None, tool_radius_mm=0.0):
     """Return intermediate surface-following points only if the whole link is active."""
