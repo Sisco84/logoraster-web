@@ -690,7 +690,7 @@ def list_projects(user: User = Depends(current_user), db: Session = Depends(get_
     rows = db.scalars(select(Project).where(Project.owner_id == user.id).order_by(Project.updated_at.desc()).limit(200)).all()
     return {"projects": [{"id": p.id, "title": p.title, "mode": p.mode, "filename": p.filename,
                            "has_snapshot": bool(p.snapshot_json), "has_source_image": p.source_image is not None,
-                           "updated_at": p.updated_at.isoformat()} for p in rows]}
+                           "revision": p.revision, "updated_at": p.updated_at.isoformat()} for p in rows]}
 
 
 @router.post("/projects")
