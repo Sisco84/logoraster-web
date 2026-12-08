@@ -7,7 +7,7 @@
 - main es la rama de producción y Render despliega automáticamente desde ella.
 - Las mejoras se integran mediante Pull Request y GitHub Actions; no se anuncia una versión como publicada hasta que Render confirma el estado live.
 - El estado histórico de la rama v3.0-dev no sustituye la inspección de main.
-- PRs recientes integradas: #106 contraste de interruptores en modo claro; #107 lotes adaptativos del barrido de material; #108 compresión incremental de checkpoints; #109–#112 recortes y mediciones CAM con menos memoria; #113 comprobación de holgura Z-Depth por bloques; #114 barrera anticipada para esqueletos Centerline densos; #115 entregas CAM/NC versionadas en Aula.
+- PRs recientes integradas: #106–#115 (contraste de controles, mejoras de memoria CAM, simulación y entregas CAM/NC versionadas en Aula); #116 documentación de entregas; #117 biblioteca de herramientas sincronizada por cuenta con control de revisiones; #118 interruptores de vista previa más visibles en tema claro.
 - Las PR #106–#115 completaron CI con éxito. El commit `59d2ba3` (#115) está confirmado `live` en Render; servicio activo y evento `deploy_ended` succeeded.
 
 ## Funcionalidades completadas en main
@@ -18,7 +18,7 @@
 - Simulación de material con control de herramienta, dimensiones del bruto, resolución, cámara navegable y reproducción a partir de checkpoints.
 - Biblioteca local de herramientas y perfiles de corte por material; su aplicación a CAM es explícita y no reescribe el NC automáticamente.
 - Proyectos con snapshot versionado, parámetros, origen, G-code e imagen fuente opcional; restauración y aislamiento por propietario.
-- Aula con cuentas, roles, clases, actividades y entregas CAM/NC versionadas, con historial inmutable y revisión del profesor.
+- Aula con cuentas, roles, clases, actividades y entregas CAM/NC versionadas, con historial inmutable y revisión del profesor. Biblioteca de herramientas sincronizable entre dispositivos con subida/restauración explícita y control de conflictos.
 - Mejoras de rendimiento en buffers WebGL, memoria de barridos y codificación de checkpoints; cancelación de cálculos obsoletos.
 - Controles de modo claro reforzados, incluidos los toggles de Mantener proporción y Recortar márgenes.
 
@@ -37,8 +37,7 @@
 1. Finalizar la ronda de pruebas funcionales de interfaz, incluidos los dos interruptores del modo claro.
 2. Consolidar el gestor Ribbon y el panel contextual de herramientas sin retirar controles avanzados.
 3. Mejorar la fluidez de WebGL y la carga/reproducción de checkpoints en equipos modestos.
-4. Sincronizar la biblioteca de herramientas por cuenta y dispositivo.
-5. Añadir autosalvado y recuperación de proyectos con control de conflictos.
+4. Añadir autosalvado y recuperación de proyectos con control de conflictos.
 6. Incorporar comparación de versiones, rúbricas configurables y progreso de Aula.
 7. Introducir Alembic y ensayar backup/restore de PostgreSQL; preparar almacenamiento externo para imágenes.
 8. Completar recuperación de cuenta y verificación de correo antes de despliegue institucional.

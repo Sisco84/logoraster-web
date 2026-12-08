@@ -28,7 +28,7 @@ La base actual ya contiene:
 - Pruebas pytest de motores, API, cuentas, roles y aula.
 
 Estado real en main (auditoría 2026-12-08):
-- Los proyectos privados ya admiten instantánea versionada de parámetros CAM, imagen original y restauración. El Aula también conserva entregas CAM/NC versionadas con NC, modo, parámetros, orígenes e imagen opcional; quedan pendientes autosalvado recuperable, conflictos de edición y herramientas de comparación entre versiones.
+- Los proyectos privados ya admiten instantánea versionada de parámetros CAM, imagen original y restauración. El Aula conserva entregas CAM/NC versionadas con NC, modo, parámetros, orígenes e imagen opcional. La biblioteca de herramientas ya se sincroniza manualmente entre dispositivos con control de revisiones. Pendientes: autosalvado recuperable, conflictos de edición de proyectos y comparación entre versiones.
 - Z-Depth web admite V-bit, fresa plana y fresa esférica; el tipo elegido se transmite al generador y se incorpora a los metadatos NC.
 - NC Studio obtiene la geometría de herramienta de los metadatos o de una selección explícita; la simulación 2.5D muestra V-bit, plana y esférica. No equivale a simulación volumétrica.
 - La biblioteca de herramientas conserva modelos y perfiles por material en el almacenamiento local del navegador; todavía no sincroniza la biblioteca entre dispositivos/cuentas.
