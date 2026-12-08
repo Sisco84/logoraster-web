@@ -868,14 +868,32 @@ def put_tool_library(payload: ToolLibraryPayload, user: User = Depends(current_u
     if payload.revision != current_revision:
         raise HTTPException(409, f"La biblioteca de la cuenta ha cambiado (revisión {current_revision}). Descárgala antes de volver a subir cambios.")
     now = utcnow()
-    if record is None:
-        record = UserToolLibrary(user_id=user.id, tools_json=serialized, revision=1, updated_at=now)
-        db.add(record)
-    else:
-        record.tools_json = serialized
-        record.revision = current_revision + 1
-        record.updated_at = now
+    next_revision = current_revision + 1
     try:
+        if record is None:
+            if payload.revision != 0:
+                raise HTTPException(409, "La biblioteca de la cuenta ha cambiado. Descárgala antes de volver a subir cambios.")
+            record = UserToolLibrary(user_id=user.id, tools_json=serialized, revision=1, updated_at=now)
+            db.add(record)
+            db.flush()
+        else:
+            # Compare-and-swap at the database layer: two devices cannot both
+            # overwrite the same revision after reading it concurrently.
+            result = db.execute(
+                update(UserToolLibrary)
+                .where(
+                    UserToolLibrary.user_id == user.id,
+                    UserToolLibrary.revision == payload.revision,
+                )
+                .values(tools_json=serialized, revision=next_revision, updated_at=now)
+            )
+            if result.rowcount != 1:
+                db.rollback()
+                latest = db.get(UserToolLibrary, user.id)
+                revision = int(latest.revision) if latest is not None else 0
+                raise HTTPException(409, f"Conflicto al sincronizar la biblioteca (revisión actual {revision}). Descárgala y vuelve a intentarlo.")
+            db.expire_all()
+            record = db.get(UserToolLibrary, user.id)
         db.commit()
     except IntegrityError:
         db.rollback()
