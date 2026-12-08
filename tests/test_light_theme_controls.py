@@ -10,3 +10,22 @@ def test_light_theme_inactive_controls_have_visible_surface_and_text():
     assert 'border:1px solid #b8c8d7!important' in css
     assert 'color:#29465e!important' in css
     assert 'outline:2px solid #087f85' in css
+
+
+
+def test_light_theme_preview_switches_show_distinct_checked_and_unchecked_states():
+    root = Path(__file__).parents[1]
+    css = (root / "web" / "ui-aether.css").read_text(encoding="utf-8")
+    html = (root / "web" / "index.html").read_text(encoding="utf-8")
+    aether = (root / "web" / "ui-aether.js").read_text(encoding="utf-8")
+
+    assert 'id="vKeepRatio"' in html
+    assert 'id="vCrop"' in html
+    assert "input.classList.add('aether-switch-input')" in aether
+    assert 'body[data-theme="aula"] .toggle-line input.aether-switch-input:checked' in css
+    assert 'background:#078b87!important' in css
+    assert 'background:#dce4ec!important' in css
+    assert 'border-color:#075e61!important' in css
+    assert 'box-shadow:0 1px 3px rgba(0,35,35,.30)!important' in css
+    assert 'outline:3px solid #087f85!important' in css
+    assert 'nc-light-switches-4' in html
