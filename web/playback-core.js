@@ -35,17 +35,20 @@
     return Math.max(minDuration, length / safeFeed * 60);
   }
 
-  async function buildFrameDirtyBounds(frames, frameSize, width, frameCount) {
+  async function buildFrameDirtyBounds(frames, frameSize, width, frameCount, shouldCancel = null) {
     const size = Math.max(0, Math.floor(Number(frameSize) || 0));
     const columns = Math.max(1, Math.floor(Number(width) || 1));
     const count = Math.max(0, Math.floor(Number(frameCount) || 0));
     if (!size || !count || size % columns !== 0 || !frames || frames.length < size * count) {
       throw new RangeError('Invalid playback frame dimensions.');
     }
+    const cancelled = () => typeof shouldCancel === 'function' && shouldCancel();
+    if (cancelled()) return null;
     const rows = size / columns;
     const bounds = new Int32Array(count * 4);
     bounds.fill(-1);
     for (let frame = 1; frame < count; frame++) {
+      if (cancelled()) return null;
       const previousOffset = (frame - 1) * size;
       const currentOffset = frame * size;
       let minI = columns, minJ = rows, maxI = -1, maxJ = -1;
@@ -66,7 +69,10 @@
       }
       // Yield periodically: a large 240-frame stock must not block the UI
       // while the per-checkpoint dirty regions are being indexed.
-      if (frame % 8 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+      if (frame % 8 === 0) {
+        await new Promise(resolve => setTimeout(resolve, 0));
+        if (cancelled()) return null;
+      }
     }
     return bounds;
   }
