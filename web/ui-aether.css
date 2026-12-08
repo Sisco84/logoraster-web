@@ -1397,3 +1397,60 @@ body[data-theme="aula"] .auth-tab:focus-visible {
   outline:2px solid #087f85;
   outline-offset:2px;
 }
+
+
+/* Light theme: preserve the real checked state of the custom preview switches.
+   The generic light-theme input rule above must not turn a checked switch white. */
+body[data-theme="aula"] .toggle-line input.aether-switch-input,
+body[data-theme="aula"] .follow-label input.aether-switch-input {
+  appearance:none!important;
+  -webkit-appearance:none!important;
+  width:38px!important;
+  min-width:38px!important;
+  height:22px!important;
+  flex:0 0 38px;
+  margin:0 4px 0 0!important;
+  padding:0!important;
+  border:1px solid #71869a!important;
+  border-radius:999px!important;
+  background:#dce4ec!important;
+  box-shadow:inset 0 1px 2px rgba(20,40,60,.18)!important;
+  color-scheme:light;
+}
+body[data-theme="aula"] .toggle-line input.aether-switch-input::before,
+body[data-theme="aula"] .follow-label input.aether-switch-input::before {
+  background:#fff!important;
+  border:1px solid #64798e!important;
+  box-shadow:0 1px 3px rgba(20,40,60,.28)!important;
+}
+body[data-theme="aula"] .toggle-line input.aether-switch-input:checked,
+body[data-theme="aula"] .follow-label input.aether-switch-input:checked {
+  border-color:#075e61!important;
+  background:#078b87!important;
+  box-shadow:inset 0 1px 2px rgba(0,40,40,.22),0 0 0 1px rgba(7,139,135,.10)!important;
+}
+body[data-theme="aula"] .toggle-line input.aether-switch-input:checked::before,
+body[data-theme="aula"] .follow-label input.aether-switch-input:checked::before {
+  background:#fff!important;
+  border-color:#fff!important;
+  box-shadow:0 1px 3px rgba(0,35,35,.30)!important;
+}
+body[data-theme="aula"] .toggle-line input.aether-switch-input:not(:checked):hover,
+body[data-theme="aula"] .follow-label input.aether-switch-input:not(:checked):hover {
+  border-color:#42647e!important;
+  background:#cbd8e4!important;
+}
+body[data-theme="aula"] .toggle-line input.aether-switch-input:checked:hover,
+body[data-theme="aula"] .follow-label input.aether-switch-input:checked:hover {
+  border-color:#064c50!important;
+  background:#066e6c!important;
+}
+body[data-theme="aula"] .toggle-line input.aether-switch-input:focus-visible,
+body[data-theme="aula"] .follow-label input.aether-switch-input:focus-visible {
+  outline:3px solid #087f85!important;
+  outline-offset:3px!important;
+}
+body[data-theme="aula"] .toggle-line label,
+body[data-theme="aula"] .follow-label {
+  color:#30465c!important;
+}
