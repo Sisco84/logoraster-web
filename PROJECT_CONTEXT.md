@@ -2,7 +2,7 @@
 
 > Documento vivo para que cualquier asistente o colaborador pueda retomar el trabajo sin depender del historial de un chat. Actualizarlo cuando cambien arquitectura, decisiones, estado de producción o prioridades.
 >
-> Última revisión: 2026-12-05
+> Última revisión: 2026-12-08
 
 ## 1. Identidad y objetivo
 
@@ -15,15 +15,17 @@
 
 No asumir que `logoraster.onrender.com` es el dominio operativo: la URL pública confirmada es `https://logoraster-web.onrender.com`.
 
-## 2. Estado actual verificado
+## 2. Estado actual verificado (2026-12-08)
 
-- La PR #31 está integrada en `main`: https://github.com/Sisco84/logoraster-web/pull/31
-- Commit integrado de PR #31: `111021032bae8112023babba020e0a08e28a4a7f`.
-- Render deploy asociado: `dep-dc9s4568bjmc738jfgkg`, estado `live`; compilación y arranque finalizados.
-- PR #30 está integrada: https://github.com/Sisco84/logoraster-web/pull/30. Incluye presets de resolución de malla 3D y feedback del paso efectivo.
-- PR #16 sigue abierta y NO está integrada: https://github.com/Sisco84/logoraster-web/pull/16. Mantiene visible el botón Guardar proyecto en el encabezado móvil. Revisar CI/diff antes de decidir integrarla.
-- Las mejoras #28 y #29 aparecen en el historial de despliegues: superposición de trayectoria V-Carve y gestos táctiles de paneo/zoom en el visor de material 3D.
-- Confirmar siempre el estado actual en GitHub y Render antes de afirmar que algo está publicado. Un merge no equivale por sí solo a un despliegue Live.
+- main contiene el desarrollo de V3 integrado mediante PR; no tratar el estado histórico de la rama v3.0-dev como fuente de verdad.
+- Producción usa https://logoraster-web.onrender.com y el servicio Render srv-dc8v4mt9el5s739cievg. Comprobar siempre el commit y estado live antes de afirmar que una entrega está publicada.
+- Últimas PR integradas y con CI correcta: #106 contraste de interruptores en modo claro; #107 lotes adaptativos en el barrido de retirada; #108 codificación incremental de checkpoints; #109 recorte V-Carve con menor memoria; #110 eliminación de imagen fuente antigua cuando un proyecto se actualiza explícitamente como NC-only.
+- Los proyectos admiten snapshot de parámetros/orígenes, G-code e imagen fuente opcional con validación, hash y cuotas. Al restaurar se recuperan controles e imagen.
+- Z-Depth admite V-bit, plana y esférica; NC Studio usa metadatos o selección explícita para la geometría de simulación.
+- La biblioteca de herramientas y perfiles de corte es local al navegador, no sincronizada entre dispositivos.
+- La simulación de material sigue siendo 2.5D y no detecta socavados ni colisiones.
+- El Aula permite entregar NC, pero todavía no se asocia a cada entrega el proyecto CAM completo con imagen y snapshot.
+- Existen migraciones aditivas propias; todavía no Alembic completo ni un procedimiento de backup/restore ensayado.
 
 ## 3. Funcionalidades incorporadas (referencia histórica)
 
@@ -118,16 +120,15 @@ No asumir que `logoraster.onrender.com` es el dominio operativo: la URL pública
 
 ## 8. Prioridades pendientes / próximas líneas de trabajo
 
-Estas son líneas de trabajo, no promesas de que ya estén implementadas:
-1. Revisar PR #16 (guardar proyecto visible en móvil): estado de CI, compatibilidad con el main actual y decidir si se integra o se cierra.
-2. Validar manualmente en móvil: zoom/paneo 2D, zoom/orbitación 3D, controles de reproducción, botón Guardar, modales y formularios.
-3. Mejorar ergonomía móvil en vertical: reducir scroll innecesario, mantener visibles controles esenciales y aprovechar altura de pantalla.
-4. Mejorar el visor 3D de material: paneo intuitivo, zoom inicial apropiado, resolución adaptable y respuesta fluida en dispositivos modestos.
-5. Mejorar visibilidad de la estimación de tiempo CAM: que el cálculo no cambie de menú ni oculte el resultado.
-6. Mejorar generación/optimización de recorridos con pruebas geométricas y métricas comparables; no sacrificar fidelidad por velocidad.
-7. Ampliar el núcleo de fresado ISO con arcos G18/G19, modos de avance y herramientas/offsets solo cuando existan datos suficientes y pruebas de geometría.
-8. Profundizar la fase de tutoriales: secuencias de mecanizado, actividades con objetivos y criterios de evaluación, y seguimiento de progreso ligado a cuentas/aulas (el progreso actual es local al navegador).
-9. Añadir más dialectos de control, ciclos y compensaciones con validación por versión; no presentar ISO 6983 como dialecto universal.
+1. Pruebas visuales reales de los flujos principales, incluidos estados activo/inactivo de toggles en modo claro y uso móvil/tablet.
+2. Completar la interfaz Ribbon de V-Carve, Z-Depth y NC Studio, con gestor contextual/persistente de herramientas sin retirar las funciones avanzadas.
+3. Seguir optimizando la carga, memoria y fluidez de la simulación WebGL en equipos modestos, sin reducir fidelidad ni superar límites de memoria.
+4. Vincular proyectos CAM completos (NC, imagen, parámetros, herramienta y origen) a actividades y entregas del Aula con historial de versiones.
+5. Sincronizar biblioteca de herramientas y perfiles por usuario/dispositivo, manteniendo el almacenamiento local como fallback.
+6. Implementar autosalvado recuperable y control de conflictos en proyectos.
+7. Completar Alembic, estrategia de copias de seguridad y restauración ensayada, y almacenamiento externo duradero para archivos.
+8. Completar recuperación de cuenta y verificación de correo antes de un uso institucional.
+9. Ampliar dialectos/ciclos NC solo con documentación y pruebas geométricas por control; no asumir compatibilidad ISO universal.
 
 ## 9. Cómo retomar el proyecto en una sesión nueva
 
