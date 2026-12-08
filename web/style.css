@@ -657,3 +657,13 @@ body:not([data-theme="aula"]) .nav-item:hover,body:not([data-theme="aula"]) .nav
 .submission-artifact-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:5px 0}
 .submission-artifact-actions select{max-width:100%;min-width:0;background:#091522;border:1px solid #30485f;border-radius:4px;color:#dce9f3;padding:6px;font:9px var(--sans)}
 .submission-artifact-actions .btn{font-size:8px;padding:6px 8px}
+
+.nc-tool-cloud-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--panel-border,#30485f);border-radius:8px;background:rgba(30,65,84,.18)}
+.nc-tool-cloud-actions>div:first-child{display:flex;flex-direction:column;gap:4px;min-width:0}
+.nc-tool-cloud-actions b{font-size:11px;color:var(--text-strong,#e3edf6)}
+.nc-tool-cloud-actions small{font-size:9px;color:var(--muted,#8da5b9);line-height:1.45}
+.nc-tool-cloud-actions>div:last-child{display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap}
+#ncToolCloudStatus[data-state="success"]{color:#168b78}
+#ncToolCloudStatus[data-state="error"]{color:#c24d59}
+#ncToolCloudStatus[data-state="pending"]{color:#a8792b}
+@media(max-width:620px){.nc-tool-cloud-actions{align-items:stretch;flex-direction:column}.nc-tool-cloud-actions>div:last-child{display:grid;grid-template-columns:1fr 1fr}.nc-tool-cloud-actions .btn{min-width:0;padding:7px 8px;font-size:9px}}
