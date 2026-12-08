@@ -204,3 +204,18 @@ def test_stock_playback_async_load_cannot_overwrite_a_newer_nc_simulation():
     assert stock_load.index("playbackLoadToken++;") < stock_load.index(
         "playbackSurfaceFrames=null;"
     )
+
+
+
+def test_stock_playback_rejects_malformed_checkpoint_metadata_before_publishing_frames():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    loader = renderer.split("async function loadPlaybackFrames(data){", 1)[1].split(
+        "function updatePlayback(elapsed)", 1
+    )[0]
+    assert "data.playback_times.length!==count" in loader
+    assert "Number.isSafeInteger(nx)" in loader
+    assert "Number.isSafeInteger(ny)" in loader
+    assert "Number.isSafeInteger(count)" in loader
+    assert "Number.isFinite(playbackTimes[i])" in loader
+    assert "playbackTimes[i]<playbackTimes[i-1]" in loader
+    assert "playbackSurfaceTimes=playbackTimes" in loader
