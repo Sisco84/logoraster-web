@@ -22,7 +22,7 @@ def test_vcarve_overlay_reuses_the_same_nc_parser_as_nc_studio():
 
     assert "api('/api/nc/parse'" in app
     assert "Array.isArray(parsedOutput.moves)" in app
-    assert "openNcText(result.nc,result.filename,parsedOutput||result,false)" in app
+    assert "openNcText(result.nc,result.filename,parsedOutput||result,false,true)" in app
 
 
 def test_vcarve_overlay_is_invalidated_when_cutting_parameters_change():
