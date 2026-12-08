@@ -154,7 +154,7 @@
             const artifact = await req(`/api/submissions/${button.dataset.submissionArtifact}/artifact?version=${version}`);
             await window.LogoRasterApp?.loadProject(artifact);
             $('dashboardOverlay').hidden = true;
-            dashboardMessage(`Revisión v${version} abierta como copia de solo lectura del original entregado. Puedes guardarla como un proyecto propio.`);
+            dashboardMessage(`Revisión v${version} abierta como copia independiente; el original entregado permanece intacto.`);
           } catch (err) { dashboardMessage(err.message); }
         }));
         target.querySelectorAll('[data-feedback]').forEach(form => form.addEventListener('submit', async ev => { ev.preventDefault(); const f=new FormData(form); try { await req(`/api/submissions/${form.dataset.feedback}/feedback`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({feedback:f.get('feedback'),score:f.get('score') === '' ? null : Number(f.get('score'))})}); dashboardMessage('Devolución guardada.'); } catch(err){dashboardMessage(err.message);} }));
