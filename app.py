@@ -212,22 +212,46 @@ def _moves_json(parsed: GS.ParsedProgram, limit: int = 250_000) -> list[dict[str
 
 
 def _parse_summary(text: str) -> dict[str, Any]:
+    """Summarise an NC program in one pass without allocating move-sized lists.
+
+    NC Studio can receive programs with hundreds of thousands of segments. Keep
+    parsing memory proportional to the parser result itself instead of creating
+    additional cut, rapid and endpoint collections just to calculate statistics.
+    """
     parsed = GS.parse_gcode_text(text)
-    cut = [m for m in parsed.moves if m.cutting]
-    rapid = [m for m in parsed.moves if m.code == 0]
-    bounds_points = [p for m in cut for p in (m.start, m.end)]
+    cut_moves = rapid_moves = 0
+    cut_length = rapid_length = max_depth = 0.0
+    bounds_min = [float("inf"), float("inf"), float("inf")]
+    bounds_max = [float("-inf"), float("-inf"), float("-inf")]
+
+    for move in parsed.moves:
+        if move.code == 0:
+            rapid_moves += 1
+            rapid_length += move.length
+        if not move.cutting:
+            continue
+        cut_moves += 1
+        cut_length += move.length
+        max_depth = max(max_depth, 0.0, -min(move.start[2], move.end[2]))
+        for point in (move.start, move.end):
+            for axis in range(3):
+                value = point[axis]
+                if value < bounds_min[axis]:
+                    bounds_min[axis] = value
+                if value > bounds_max[axis]:
+                    bounds_max[axis] = value
+
     bounds = None
-    if bounds_points:
+    if cut_moves:
         bounds = {
-            "xmin": min(p[0] for p in bounds_points), "xmax": max(p[0] for p in bounds_points),
-            "ymin": min(p[1] for p in bounds_points), "ymax": max(p[1] for p in bounds_points),
-            "zmin": min(p[2] for p in bounds_points), "zmax": max(p[2] for p in bounds_points),
+            "xmin": bounds_min[0], "xmax": bounds_max[0],
+            "ymin": bounds_min[1], "ymax": bounds_max[1],
+            "zmin": bounds_min[2], "zmax": bounds_max[2],
         }
     stats = {
-        "moves": len(parsed.moves), "cut_moves": len(cut), "rapid_moves": len(rapid),
-        "cut_length_mm": sum(m.length for m in cut),
-        "rapid_length_mm": sum(m.length for m in rapid),
-        "max_depth_mm": max((max(0.0, -min(m.start[2], m.end[2])) for m in cut), default=0.0),
+        "moves": len(parsed.moves), "cut_moves": cut_moves, "rapid_moves": rapid_moves,
+        "cut_length_mm": cut_length, "rapid_length_mm": rapid_length,
+        "max_depth_mm": max_depth,
     }
     return {"parsed": parsed, "stats": stats, "bounds": bounds}
 
