@@ -96,6 +96,22 @@ def _image_b64(image) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
+def _mask_crop_bounds(mask: np.ndarray) -> tuple[int, int, int, int] | None:
+    """Find the bounding box of true mask cells with row/column reductions.
+
+    Unlike a full two-dimensional nonzero coordinate extraction, this avoids
+    allocating two image-sized index arrays. Memory stays proportional to
+    image width plus height rather than foreground-pixel count.
+    """
+    rows = np.flatnonzero(np.any(mask, axis=1))
+    if rows.size == 0:
+        return None
+    cols = np.flatnonzero(np.any(mask, axis=0))
+    if cols.size == 0:
+        return None
+    return (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)
+
+
 def _vcarve_aligned_color_preview(input_path: str, width: int, height: int,
                                 threshold: int, invert: bool, crop: bool,
                                 keep_ratio: bool) -> Image.Image:
@@ -117,9 +133,8 @@ def _vcarve_aligned_color_preview(input_path: str, width: int, height: int,
             source_mask = np.asarray(gray, dtype=np.uint8) < int(threshold)
             if invert:
                 source_mask = ~source_mask
-            ys, xs = np.nonzero(source_mask)
-            if xs.size:
-                bounds = (int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
+            bounds = _mask_crop_bounds(source_mask)
+            if bounds is not None:
                 color = color.crop(bounds)
     width, height = max(1, int(width)), max(1, int(height))
     if keep_ratio:
