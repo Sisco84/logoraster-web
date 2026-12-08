@@ -7,7 +7,7 @@
 - main es la rama de producción y Render despliega automáticamente desde ella.
 - Las mejoras se integran mediante Pull Request y GitHub Actions; no se anuncia una versión como publicada hasta que Render confirma el estado live.
 - El estado histórico de la rama v3.0-dev no sustituye la inspección de main.
-- PRs recientes integradas: #106–#115 (contraste de controles, mejoras de memoria CAM, simulación y entregas CAM/NC versionadas en Aula); #116 documentación de entregas; #117 biblioteca de herramientas sincronizada por cuenta; #118 contraste de interruptores en tema claro; #119 documentación; #120 revisiones de proyectos y protección de conflictos; #121 autosalvado cloud; #122 recuperación local IndexedDB.
+- PRs recientes integradas: #106–#115 (contraste de controles, mejoras de memoria CAM, simulación y entregas CAM/NC versionadas en Aula); #116 documentación de entregas; #117 biblioteca de herramientas sincronizada por cuenta; #118 contraste de interruptores en tema claro; #119 documentación; #120 revisiones de proyectos y protección de conflictos; #121 autosalvado cloud; #122 recuperación local IndexedDB; #123 actualización de hoja de ruta; #124 recuperación previa a la generación NC; #125 buffers tipados preasignados para la simulación WebGL.
 - Las PR #106–#115 completaron CI con éxito. El commit `59d2ba3` (#115) está confirmado `live` en Render; servicio activo y evento `deploy_ended` succeeded.
 
 ## Funcionalidades completadas en main
@@ -25,7 +25,7 @@
 ## Límites actuales
 
 - La simulación de material es 2.5D por campo de alturas. No representa socavados y no detecta colisiones con mordazas, fijaciones, husillo o máquina.
-- La recuperación local requiere que exista un programa NC generado; los estados de imagen/parámetros anteriores a la generación todavía no se capturan. Los borradores IndexedDB son por navegador y cuenta; no sustituyen la sincronización cloud.
+- La recuperación local guarda borradores de V-Carve/Z-Depth con imagen y parámetros incluso antes de generar NC, además de programas NC editados. Los borradores IndexedDB son por navegador y cuenta; no sustituyen la sincronización cloud. Los cambios de parámetros/origen marcan el NC como pendiente de regeneración y pausan el autosalvado cloud hasta que vuelva a generarse.
 - Las entregas CAM/NC completas ya se conservan por versión, con NC, modo, parámetros, origen e imagen fuente opcional. Siguen pendientes rúbricas configurables, comparación de versiones y progreso por alumno/clase.
 - El esquema de base de datos usa migraciones aditivas propias; falta incorporar Alembic de forma completa.
 - El autosalvado y la recuperación local de proyectos ya están integrados. Siguen pendientes la resolución interactiva de conflictos (comparar/mezclar versiones), verificación de correo y recuperación de cuenta.
