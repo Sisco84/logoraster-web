@@ -25,6 +25,8 @@ No asumir que `logoraster.onrender.com` es el dominio operativo: la URL pública
 - La biblioteca de herramientas y perfiles de corte es local al navegador, no sincronizada entre dispositivos.
 - La simulación de material sigue siendo 2.5D y no detecta socavados ni colisiones.
 - El Aula ya permite entregar proyectos CAM/NC completos; cada nueva entrega conserva la anterior y el profesor puede recuperar una versión con su NC, snapshot e imagen. Cuotas por alumno: 100 MB NC/parámetros y 100 MB imágenes; máximo 50 versiones por entrega.
+- La biblioteca NC de herramientas se sincroniza manualmente por cuenta con perfiles de corte por material, validación de geometría, revisiones atómicas y conflicto HTTP 409 ante versiones obsoletas; localStorage sigue como fallback sin conexión.
+- En el tema claro, los interruptores de vista previa de V-Carve se han reforzado con pista teal + marca ✓ cuando están activos, pista gris + guion cuando están inactivos y foco de teclado visible (PR #118).
 - Existen migraciones aditivas propias; todavía no Alembic completo ni un procedimiento de backup/restore ensayado.
 
 ## 3. Funcionalidades incorporadas (referencia histórica)
@@ -123,8 +125,7 @@ No asumir que `logoraster.onrender.com` es el dominio operativo: la URL pública
 1. Pruebas visuales reales de los flujos principales, incluidos estados activo/inactivo de toggles en modo claro y uso móvil/tablet.
 2. Completar la interfaz Ribbon de V-Carve, Z-Depth y NC Studio, con gestor contextual/persistente de herramientas sin retirar las funciones avanzadas.
 3. Seguir optimizando la carga, memoria y fluidez de la simulación WebGL en equipos modestos, sin reducir fidelidad ni superar límites de memoria.
-4. Sincronizar biblioteca de herramientas y perfiles por usuario/dispositivo, manteniendo el almacenamiento local como fallback.
-5. Implementar autosalvado recuperable y control de conflictos en proyectos.
+4. Implementar autosalvado recuperable y control de conflictos en proyectos.
 6. Añadir comparación de versiones, rúbricas configurables y progreso por alumno/clase en Aula.
 7. Completar Alembic, estrategia de copias de seguridad y restauración ensayada, y almacenamiento externo duradero para archivos.
 8. Completar recuperación de cuenta y verificación de correo antes de un uso institucional.
