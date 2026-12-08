@@ -126,6 +126,7 @@ class Project(Base):
     source_image_mime_type: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
     source_image_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     source_image_sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    revision: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -230,6 +231,7 @@ class ProjectPayload(BaseModel):
     filename: str = Field(default="programa.nc", max_length=255)
     content: str = Field(min_length=1, max_length=15_000_000)
     project_id: str | None = Field(default=None, max_length=36)
+    revision: int | None = Field(default=None, ge=1)
     snapshot: dict[str, Any] | None = None
     source_image_base64: str | None = Field(default=None, max_length=16_777_216)
     source_image_mime_type: str | None = Field(default=None, max_length=80)
@@ -346,6 +348,19 @@ def migrate_schema() -> None:
             conn.execute(
                 text("INSERT INTO schema_migrations (version) VALUES (:version)"),
                 {"version": "003_user_tool_libraries"},
+            )
+
+        applied = conn.execute(
+            text("SELECT version FROM schema_migrations WHERE version=:version"),
+            {"version": "004_project_revisions"},
+        ).first()
+        if not applied:
+            existing = {column["name"] for column in inspect(conn).get_columns("projects")}
+            if "revision" not in existing:
+                conn.execute(text('ALTER TABLE projects ADD COLUMN "revision" INTEGER NOT NULL DEFAULT 1'))
+            conn.execute(
+                text("INSERT INTO schema_migrations (version) VALUES (:version)"),
+                {"version": "004_project_revisions"},
             )
 
 
@@ -675,7 +690,7 @@ def list_projects(user: User = Depends(current_user), db: Session = Depends(get_
     rows = db.scalars(select(Project).where(Project.owner_id == user.id).order_by(Project.updated_at.desc()).limit(200)).all()
     return {"projects": [{"id": p.id, "title": p.title, "mode": p.mode, "filename": p.filename,
                            "has_snapshot": bool(p.snapshot_json), "has_source_image": p.source_image is not None,
-                           "updated_at": p.updated_at.isoformat()} for p in rows]}
+                           "revision": p.revision, "updated_at": p.updated_at.isoformat()} for p in rows]}
 
 
 @router.post("/projects")
@@ -707,6 +722,28 @@ def save_project(payload: ProjectPayload, user: User = Depends(current_user), db
                     filename=Path(payload.filename.replace("\\", "/")).name[:255], content=payload.content)
         db.add(p)
     else:
+        expected_revision = payload.revision if payload.revision is not None else p.revision
+        if expected_revision != p.revision:
+            raise HTTPException(409, {
+                "message": "El proyecto ha cambiado en otro dispositivo.",
+                "current_revision": p.revision,
+                "submitted_revision": expected_revision,
+            })
+        claimed = db.execute(
+            update(Project)
+            .where(Project.id == p.id, Project.owner_id == user.id, Project.revision == expected_revision)
+            .values(revision=Project.revision + 1, updated_at=utcnow())
+            .execution_options(synchronize_session=False)
+        )
+        if claimed.rowcount != 1:
+            db.rollback()
+            current_revision = db.scalar(select(Project.revision).where(Project.id == p.id, Project.owner_id == user.id))
+            raise HTTPException(409, {
+                "message": "El proyecto ha cambiado en otro dispositivo.",
+                "current_revision": current_revision,
+                "submitted_revision": expected_revision,
+            })
+        p.revision = expected_revision + 1
         p.title = payload.title.strip()
         p.mode = payload.mode
         p.filename = Path(payload.filename.replace("\\", "/")).name[:255]
@@ -730,7 +767,7 @@ def save_project(payload: ProjectPayload, user: User = Depends(current_user), db
     db.commit()
     return {"ok": True, "project": {"id": p.id, "title": p.title, "mode": p.mode, "filename": p.filename,
                                     "has_snapshot": bool(p.snapshot_json), "has_source_image": p.source_image is not None,
-                                    "source_image_sha256": p.source_image_sha256}}
+                                    "source_image_sha256": p.source_image_sha256, "revision": p.revision}}
 
 
 @router.get("/projects/{project_id}")
@@ -743,7 +780,7 @@ def get_project(project_id: str, user: User = Depends(current_user), db: Session
     except (ValueError, TypeError):
         snapshot = {}
     return {"id": p.id, "title": p.title, "mode": p.mode, "filename": p.filename, "content": p.content,
-            "snapshot": snapshot,
+            "snapshot": snapshot, "revision": p.revision,
             "source_image_base64": base64.b64encode(p.source_image).decode("ascii") if p.source_image is not None else None,
             "source_image_mime_type": p.source_image_mime_type,
             "source_image_name": p.source_image_name, "source_image_sha256": p.source_image_sha256}

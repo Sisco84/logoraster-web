@@ -14,7 +14,7 @@
     if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && csrf()) headers.set('X-CSRF-Token', csrf());
     const response = await fetch(url, { ...options, headers });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.detail || `Error HTTP ${response.status}`);
+    if (!response.ok) { const detail=data.detail; throw new Error(typeof detail==='string'?detail:(detail?.message||`Error HTTP ${response.status}`)); }
     return data;
   }
   function escapeHtml(value) {

@@ -14,7 +14,7 @@
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1, panX: 0, panY: 0 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
     cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [], stockTimelineMoves:null, stockTimeline:null,
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
-    undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '',
+    undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '', currentProjectRevision: null,
     vGeometryToken: 0, vGeometryTimer: null,
     stockRequestToken: 0, stockRequests: 0,
   };
@@ -754,7 +754,7 @@
   function setDirty(dirty){state.dirty=dirty;$('ncDirty').textContent=dirty?'● Sin guardar':'Guardado';$('ncDirty').style.color=dirty?'#e7bb72':'#6e879c';}
   function openNcText(text,name,parsedResult=null,dirty=false){
     invalidateStockCalculation();
-    stopPlayback();state.currentProjectId=null;state.currentProjectTitle='';
+    stopPlayback();state.currentProjectId=null;state.currentProjectTitle='';state.currentProjectRevision=null;
     state.ncText=text;state.ncName=name||'programa.nc';state.lastMode='nc';state.currentMove=0;state.currentSourceLine=0;state.analysis=null;state.moveElapsed=0;state.hasPlaybackTime=false;
     $('ncCode').value=text;$('ncCode').setSelectionRange(0,0);$('ncCode').scrollTop=0;
     $('ncGutter').scrollTop=0;$('ncHighlight').scrollTop=0;
@@ -1556,7 +1556,7 @@
       metrics:state.lastNcResult?.metrics||null,
       saved_at:new Date().toISOString()
     };
-    return {project_id:state.currentProjectId||null,mode,filename:state.ncName||'programa.nc',
+    return {project_id:state.currentProjectId||null,revision:state.currentProjectRevision||null,mode,filename:state.ncName||'programa.nc',
       title:state.currentProjectTitle||((state.ncName||'programa.nc').replace(/\\.nc$/i,'')),
       content,snapshot,source_image_base64:imageBase64,source_image_mime_type:image?.type||null,
       source_image_name:image?.name||null};
@@ -1595,7 +1595,7 @@
     }
     openNcText(project.content,project.filename||'programa.nc',null,false);
     state.lastOutput=project.content;state.lastMode=project.mode||'nc';
-    state.currentProjectId=project.id||null;state.currentProjectTitle=project.title||'';
+    state.currentProjectId=project.id||null;state.currentProjectTitle=project.title||'';state.currentProjectRevision=Number(project.revision)||null;
     setMode(state.lastMode);
     state.currentProjectTitle=project.title||'';
     toast('Proyecto CAM restaurado. Revisa herramienta, material y origen antes de mecanizar.');
@@ -1662,7 +1662,7 @@
     getCurrentProjectTitle:()=>state.currentProjectTitle,
     exportProject,
     loadProject,
-    projectSaved:(project)=>{state.currentProjectId=project.id;state.currentProjectTitle=project.title||state.currentProjectTitle;setDirty(false);},
+    projectSaved:(project)=>{state.currentProjectId=project.id;state.currentProjectTitle=project.title||state.currentProjectTitle;state.currentProjectRevision=Number(project.revision)||null;setDirty(false);},
     loadNc:(text,name='programa.nc')=>{openNcText(text,name,null,false);state.currentProjectId=null;state.currentProjectTitle='';setMode('nc');},
     setMode:(mode)=>setMode(mode),
   };
