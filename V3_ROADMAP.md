@@ -1,6 +1,6 @@
 # LogoRaster Web 3.0 · Plan de evolución
 
-Estado: diseño y desarrollo en la rama `v3.0-dev`. La rama `main` y el servicio publicado se mantienen intactos hasta que una entrega supere las comprobaciones y sea aprobada.
+Estado: evolución integrada progresivamente en main mediante PR y CI. Varias fases de V3 ya están en producción; este documento describe la arquitectura objetivo y las tareas todavía pendientes. No asumir que una fase completa implica que todos sus criterios de aceptación estén satisfechos.
 
 ## Objetivo
 
@@ -27,14 +27,15 @@ La base actual ya contiene:
 - Parser/análisis NC, trayectoria UGS y vista de retirada de material con WebGL2.
 - Pruebas pytest de motores, API, cuentas, roles y aula.
 
-Limitaciones documentadas o confirmadas en el código:
-- Los proyectos guardan actualmente el texto NC, nombre y modo; no guardan todavía una instantánea completa del espacio CAM ni la imagen fuente y sus parámetros.
-- Z-Depth en la API web fuerza actualmente herramienta V-bit, aunque el motor Z-Depth ya contempla fresa plana y esférica.
-- La simulación NC web fuerza actualmente V-bit, aunque el kernel de huella tiene parte de la geometría plana/esférica implementada.
-- La vista WebGL2 representa el material mediante campo de alturas 2.5D; no resuelve socavados ni colisiones con mordazas, fijaciones y portaherramientas.
-- La interfaz contiene panel Inspector, controles duplicados y áreas separadas que deben reorganizarse sin perder herramientas didácticas.
-- No hay todavía migraciones versionadas de base de datos ni flujo completo de recuperación de cuenta/verificación de correo.
-- El plan PostgreSQL gratuito utilizado para la primera puesta en marcha tiene caducidad; producción necesita una estrategia de persistencia y copias de seguridad independiente del plan temporal.
+Estado real en main (auditoría 2026-12-08):
+- Los proyectos ya admiten instantánea versionada de parámetros CAM, imagen original y restauración de V-Carve/Z-Depth. Continúan pendientes el autosalvado recuperable, conflictos de edición e integración del proyecto completo en actividades/entregas del Aula.
+- Z-Depth web admite V-bit, fresa plana y fresa esférica; el tipo elegido se transmite al generador y se incorpora a los metadatos NC.
+- NC Studio obtiene la geometría de herramienta de los metadatos o de una selección explícita; la simulación 2.5D muestra V-bit, plana y esférica. No equivale a simulación volumétrica.
+- La biblioteca de herramientas conserva modelos y perfiles por material en el almacenamiento local del navegador; todavía no sincroniza la biblioteca entre dispositivos/cuentas.
+- WebGL2 representa el material mediante campo de alturas 2.5D; no resuelve socavados ni colisiones con mordazas, fijaciones y portaherramientas.
+- La interfaz Aether incorpora navegación, vistas y controles mejorados, pero el rediseño completo por Ribbon y el gestor contextual persistente entre modos siguen pendientes.
+- Hay migraciones aditivas propias para cambios de esquema, pero todavía no un flujo Alembic completo. También faltan recuperación de cuenta y verificación de correo.
+- El despliegue actual usa Render y PostgreSQL; siguen pendientes una estrategia propia de backups/restauración ensayada y almacenamiento externo de archivos para crecer con seguridad.
 
 ## Fases de trabajo
 
@@ -46,27 +47,31 @@ Limitaciones documentadas o confirmadas en el código:
 - Documentar copia de seguridad, restauración y verificación de salud.
 
 ### Fase 1 · Proyecto CAM persistente
-- Definir un formato de proyecto versionado: modo, fuente, parámetros CAM, herramienta, bruto, origen, estrategia, NC generado, métricas y miniaturas.
-- Guardar y restaurar el estado de V-Carve, Z-Depth y NC Studio; reabrir sin perder las opciones de cálculo.
-- Añadir guardado explícito fiable y autosalvado recuperable con indicador de estado y control de conflictos.
-- Diseñar almacenamiento de imágenes/archivos con cuotas, hashes, validación de tipo y límites; usar PostgreSQL solo para metadatos/objetos pequeños cuando corresponda.
-- Mantener la compatibilidad con los proyectos NC actuales.
+- [x] Instantánea de parámetros y orígenes, G-code, imagen fuente opcional y metadatos de imagen con validación y hash.
+- [x] Guardar, listar, abrir y borrar proyectos con aislamiento por propietario y cuotas.
+- [x] Restaurar la imagen y los controles CAM al abrir un proyecto V-Carve/Z-Depth.
+- [x] Mantener compatibilidad con proyectos NC sin imagen y con clientes API antiguos.
+- [ ] Añadir autosalvado recuperable, indicador de estado y control de conflictos.
+- [ ] Vincular el proyecto CAM completo a actividades y entregas de Aula.
+- [ ] Diseñar almacenamiento externo y versionado de objetos antes de superar de forma razonable la capacidad de PostgreSQL.
 
 ### Fase 2 · Herramientas y CAM completo
-- Gestor de herramientas compartido con geometría y parámetros explícitos: V-bit (ángulo, punta, diámetro y longitud útil), fresa cilíndrica plana y fresa esférica.
-- V-Carve conserva la V-bit como herramienta específica del proceso.
-- Z-Depth expone las tres familias y pasa exactamente la herramienta seleccionada al motor de compensación, generación y simulación.
-- Metadatos de herramienta y bruto inequívocos en el G-code.
-- Biblioteca de herramientas reutilizable por usuario y perfiles de máquina/material configurables, sin imponer límites de profundidad ajenos a la herramienta o a la máquina.
+- [x] Biblioteca local con V-bit, plana y esférica y geometría explícita.
+- [x] V-Carve mantiene V-bit como herramienta específica.
+- [x] Z-Depth expone las tres familias y transmite la herramienta seleccionada al motor.
+- [x] NC Studio interpreta metadatos y permite seleccionar herramienta para la simulación.
+- [x] Perfiles de corte por material aplicables expresamente a los campos que existen en cada modo, informando de los omitidos.
+- [ ] Sincronizar la biblioteca por cuenta/dispositivo y convertirla en un gestor persistente contextual entre modos.
+- [ ] Ampliar perfiles de máquina/material con datos trazables y límites físicos reales; no inventar avances ni profundidades.
 
 ### Fase 3 · NC Studio y simulación
-- Editor grande con virtualización, búsqueda, diagnósticos y análisis modal por línea.
-- Sincronización de línea NC y movimiento: seguimiento suave durante la reproducción; al pausar, el usuario puede desplazarse manualmente; seguimiento vuelve al reanudar.
-- Control de velocidad continuo, estable y ajustable; transporte reproducible: play, pause, paso anterior/siguiente y timeline.
-- Simulación de trayectoria estilo UGS y retirada de material con herramienta identificable por sus metadatos.
-- Geometría correcta de V-bit, plana y esférica; avisos claros cuando un NC declara parámetros insuficientes o códigos no soportados.
-- Aumentar calidad de malla y mejorar navegación, cámara, iluminación, dimensiones y lectura del material.
-- Separar con claridad 2.5D, simulación volumétrica futura y comprobaciones de colisión; nunca ocultar sus límites.
+- [x] Editor, búsqueda/diagnóstico, análisis modal y línea fuente de movimientos.
+- [x] Seguimiento de línea durante reproducción y control manual al pausar.
+- [x] Reproducción continua, pasos, timeline y velocidad ajustable.
+- [x] Trayectoria 2D/3D y retirada de material 2.5D mediante WebGL2, con cámara navegable y control de calidad de malla.
+- [x] Geometría de herramienta V-bit, plana y esférica cuando hay parámetros suficientes; avisos explícitos cuando faltan.
+- [ ] Seguir mejorando fidelidad visual, rendimiento y adaptación de resolución, conservando el límite de memoria.
+- [ ] Mantener diferenciadas la simulación 2.5D, la futura simulación volumétrica y la comprobación de colisiones.
 
 ### Fase 4 · Experiencia de taller
 - Interfaz moderna por áreas/ribbon de trabajo: V-Carve, Z-Depth y NC Studio.
