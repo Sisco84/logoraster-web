@@ -1341,3 +1341,65 @@ body[data-theme="aula"] input[type="radio"] {
 body[data-theme="aula"] .aether-switch-input:checked {
   accent-color:#087f85!important;
 }
+
+
+/* Light theme: inactive segmented controls must remain visibly interactive. */
+body[data-theme="aula"] .nav-item:not(.active),
+body[data-theme="aula"] .trajectory-view-btn:not(.active),
+body[data-theme="aula"] .sim-tab:not(.active),
+body[data-theme="aula"] .inspector-tab:not(.active),
+body[data-theme="aula"] .angle-pills button:not(.selected),
+body[data-theme="aula"] .editor-tools button:not(:disabled),
+body[data-theme="aula"] .auth-tab:not(.active),
+body[data-theme="aula"] .nc-tool-list button:not(.active),
+body[data-theme="aula"] .nc-library-list button:not(.active),
+body[data-theme="aula"] .aether-layout-choice:not(.active),
+body[data-theme="aula"] .aether-focus-toggle:not(.active),
+body[data-theme="aula"] .aether-cam-step:not(.active),
+body[data-theme="aula"] .aether-view-preset:not(.active),
+body[data-theme="aula"] .aether-bottom-item:not(.active),
+body[data-theme="aula"] .mode-view button[aria-pressed="false"] {
+  background:#f0f4f8!important;
+  border:1px solid #b8c8d7!important;
+  color:#29465e!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9);
+}
+body[data-theme="aula"] .nav-item:not(.active) {
+  background:transparent!important;
+  border:1px solid transparent!important;
+  color:#526d83!important;
+  box-shadow:none;
+}
+body[data-theme="aula"] .trajectory-view-btn:not(.active):hover,
+body[data-theme="aula"] .sim-tab:not(.active):hover,
+body[data-theme="aula"] .inspector-tab:not(.active):hover,
+body[data-theme="aula"] .angle-pills button:not(.selected):hover,
+body[data-theme="aula"] .editor-tools button:not(:disabled):hover,
+body[data-theme="aula"] .auth-tab:not(.active):hover,
+body[data-theme="aula"] .nc-tool-list button:not(.active):hover,
+body[data-theme="aula"] .nc-library-list button:not(.active):hover,
+body[data-theme="aula"] .aether-layout-choice:not(.active):hover,
+body[data-theme="aula"] .aether-focus-toggle:not(.active):hover,
+body[data-theme="aula"] .aether-cam-step:not(.active):hover,
+body[data-theme="aula"] .aether-view-preset:not(.active):hover,
+body[data-theme="aula"] .aether-bottom-item:not(.active):hover,
+body[data-theme="aula"] .mode-view button[aria-pressed="false"]:hover {
+  background:#e2ebf3!important;
+  border-color:#829db4!important;
+  color:#173b53!important;
+}
+body[data-theme="aula"] .nav-item:not(.active):hover,
+body[data-theme="aula"] .nav-item:not(.active):focus-visible {
+  background:#e5edf5!important;
+  border-color:#c5d3df!important;
+  color:#17364e!important;
+}
+body[data-theme="aula"] .trajectory-view-btn:focus-visible,
+body[data-theme="aula"] .sim-tab:focus-visible,
+body[data-theme="aula"] .inspector-tab:focus-visible,
+body[data-theme="aula"] .angle-pills button:focus-visible,
+body[data-theme="aula"] .editor-tools button:focus-visible,
+body[data-theme="aula"] .auth-tab:focus-visible {
+  outline:2px solid #087f85;
+  outline-offset:2px;
+}
