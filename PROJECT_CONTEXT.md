@@ -19,12 +19,12 @@ No asumir que `logoraster.onrender.com` es el dominio operativo: la URL pública
 
 - main contiene el desarrollo de V3 integrado mediante PR; no tratar el estado histórico de la rama v3.0-dev como fuente de verdad.
 - Producción usa https://logoraster-web.onrender.com y el servicio Render srv-dc8v4mt9el5s739cievg. Comprobar siempre el commit y estado live antes de afirmar que una entrega está publicada.
-- Últimas PR integradas y con CI correcta: #106 contraste de interruptores en modo claro; #107 lotes adaptativos en el barrido de retirada; #108 codificación incremental de checkpoints; #109 recorte V-Carve con menor memoria; #110 eliminación de imagen fuente antigua cuando un proyecto se actualiza explícitamente como NC-only.
+- PRs recientes integradas y con CI correcta: #106 contraste de interruptores en modo claro; #107 lotes adaptativos en el barrido; #108 codificación incremental de checkpoints; #109–#112 recortes/métricas CAM con menos memoria; #113 chequeo de holgura Z-Depth por bloques; #114 límite anticipado de memoria Centerline; #115 entregas CAM/NC versionadas en Aula.
 - Los proyectos admiten snapshot de parámetros/orígenes, G-code e imagen fuente opcional con validación, hash y cuotas. Al restaurar se recuperan controles e imagen.
 - Z-Depth admite V-bit, plana y esférica; NC Studio usa metadatos o selección explícita para la geometría de simulación.
 - La biblioteca de herramientas y perfiles de corte es local al navegador, no sincronizada entre dispositivos.
 - La simulación de material sigue siendo 2.5D y no detecta socavados ni colisiones.
-- El Aula permite entregar NC, pero todavía no se asocia a cada entrega el proyecto CAM completo con imagen y snapshot.
+- El Aula ya permite entregar proyectos CAM/NC completos; cada nueva entrega conserva la anterior y el profesor puede recuperar una versión con su NC, snapshot e imagen. Cuotas por alumno: 100 MB NC/parámetros y 100 MB imágenes; máximo 50 versiones por entrega.
 - Existen migraciones aditivas propias; todavía no Alembic completo ni un procedimiento de backup/restore ensayado.
 
 ## 3. Funcionalidades incorporadas (referencia histórica)
@@ -123,9 +123,9 @@ No asumir que `logoraster.onrender.com` es el dominio operativo: la URL pública
 1. Pruebas visuales reales de los flujos principales, incluidos estados activo/inactivo de toggles en modo claro y uso móvil/tablet.
 2. Completar la interfaz Ribbon de V-Carve, Z-Depth y NC Studio, con gestor contextual/persistente de herramientas sin retirar las funciones avanzadas.
 3. Seguir optimizando la carga, memoria y fluidez de la simulación WebGL en equipos modestos, sin reducir fidelidad ni superar límites de memoria.
-4. Vincular proyectos CAM completos (NC, imagen, parámetros, herramienta y origen) a actividades y entregas del Aula con historial de versiones.
-5. Sincronizar biblioteca de herramientas y perfiles por usuario/dispositivo, manteniendo el almacenamiento local como fallback.
-6. Implementar autosalvado recuperable y control de conflictos en proyectos.
+4. Sincronizar biblioteca de herramientas y perfiles por usuario/dispositivo, manteniendo el almacenamiento local como fallback.
+5. Implementar autosalvado recuperable y control de conflictos en proyectos.
+6. Añadir comparación de versiones, rúbricas configurables y progreso por alumno/clase en Aula.
 7. Completar Alembic, estrategia de copias de seguridad y restauración ensayada, y almacenamiento externo duradero para archivos.
 8. Completar recuperación de cuenta y verificación de correo antes de un uso institucional.
 9. Ampliar dialectos/ciclos NC solo con documentación y pruebas geométricas por control; no asumir compatibilidad ISO universal.
