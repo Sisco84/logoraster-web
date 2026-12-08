@@ -1,6 +1,6 @@
-# LogoRaster Web V2.0 · Aether
+# LogoRaster Web 3.1 · Aether
 
-Aplicación CAM web multiusuario basada en los motores Python de **LogoRaster V8.6.0**. Incluye V-Carve, Z-Depth, NC Studio, sesiones de usuario y espacios de trabajo separados para profesorado y alumnado.
+Aplicación CAM web multiusuario basada en los motores Python de **LogoRaster V8.7.0** (API 3.1.0). Incluye V-Carve, Z-Depth, NC Studio, sesiones de usuario y espacios de trabajo separados para profesorado y alumnado.
 
 ## Qué incorpora esta versión
 
@@ -8,7 +8,7 @@ Aplicación CAM web multiusuario basada en los motores Python de **LogoRaster V8
 - **Roles:** `teacher` y `student`. La primera cuenta de profesor se crea mediante el bootstrap del servidor (producción) o el asistente de primera ejecución (modo local). Un administrador puede emitir invitaciones de un solo uso para otros profesores.
 - **Clases:** el profesor crea clases y comparte un código. El alumno crea su cuenta usando ese código o se incorpora después desde el panel.
 - **Actividades:** el profesor publica instrucciones y un NC inicial; el alumno entrega su G-code; el profesor revisa la entrega y añade nota y devolución.
-- **Proyectos:** cada usuario puede guardar, abrir y borrar sus programas NC. Los proyectos están aislados por propietario.
+- **Proyectos CAM:** cada usuario puede guardar, abrir y borrar proyectos aislados por propietario. Un proyecto conserva el NC, el modo, una instantánea versionada de parámetros y origen y, para V-Carve/Z-Depth, la imagen fuente cuando se adjunta y cumple los límites.
 - **Motores CAM:** los endpoints V-Carve, Z-Depth y NC Studio requieren una sesión válida. Los cálculos CAM se limitan a dos procesos concurrentes por instancia, configurable con `MAX_PARALLEL_CAM`.
 - **Seguridad web:** cookies de sesión `HttpOnly`, `SameSite=Strict`, `Secure` en producción, token CSRF ligado a la sesión, Argon2id, limitación de intentos de login por IP/cuenta y de altas por IP, invitaciones de profesor de un solo uso y límites de almacenamiento por usuario.
 - **Despliegue público:** Docker, PostgreSQL y Caddy con HTTPS automático.
@@ -128,8 +128,8 @@ Guarda las copias fuera del propio VPS y prueba periódicamente que se pueden re
 
 ## Límites actuales y advertencias
 
-- Los archivos de imagen subidos para generar V-Carve/Z-Depth se procesan temporalmente en el servidor y no se guardan automáticamente. Los proyectos guardados actualmente contienen el programa NC, nombre, modo y fecha; no conservan todavía la imagen fuente ni todos los parámetros editables CAM.
-- Un usuario puede guardar hasta 200 proyectos y 100 MB acumulados de texto NC. Los archivos de imagen tienen un límite de 25 MB; el texto NC, 15 millones de caracteres.
+- Los archivos de imagen subidos para generar V-Carve/Z-Depth se procesan temporalmente durante el cálculo. Al guardar explícitamente un proyecto CAM, se puede conservar también la imagen original, el modo, los parámetros editables, los orígenes y métricas de referencia; al reabrirlo se restauran los controles y la imagen. Los proyectos NC externos pueden guardarse sin imagen.
+- Límites de proyectos por cuenta: 200 proyectos, 100 MB acumulados de texto NC y 100 MB acumulados de imágenes fuente. Cada imagen de proyecto admite hasta 12 MB y 64 megapíxeles; la instantánea de parámetros admite hasta 1 MB. Los archivos de imagen para generación CAM admiten hasta 25 MB y el texto NC, 15 millones de caracteres.
 - Los ejercicios se asignan a una clase completa. El profesor ve las entregas y puede añadir una devolución y una nota de 0 a 100.
 - El registro público de alumnos está cerrado por defecto: hace falta un código de clase. Puede abrirse con `ALLOW_OPEN_STUDENT_REGISTRATION=true`, pero no se recomienda en un servidor público sin controles adicionales.
 - El registro limita a 12 altas por IP y hora; el inicio de sesión limita a 10 intentos por combinación de IP/correo cada 15 minutos. Las invitaciones para profesores caducan a los 7 días y se consumen una sola vez.
