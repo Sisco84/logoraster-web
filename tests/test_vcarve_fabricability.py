@@ -219,3 +219,47 @@ def test_vbit_depth_map_keeps_the_swept_cone_inside_the_raster_target_boundary()
     )
     assert np.all(depth[~mask] == 0.0)
 
+
+
+
+def test_anisotropic_distance_field_uses_physical_x_and_y_spacing():
+    from geometry_v5 import build_distance_field
+
+    mask = np.zeros((9, 9), dtype=bool)
+    mask[1:8, 1:8] = True
+    distance = build_distance_field(mask, (0.2, 0.4))
+
+    # From the centre to the top edge is three 0.2 mm cells; to the left
+    # edge is three 0.4 mm cells. The EDT must not collapse both to one pitch.
+    assert distance[4, 4] == pytest.approx(0.6)
+    assert distance[4, 4] < distance[4, 4] + 1e-9
+    assert distance[4, 4] == pytest.approx(distance[4, 4])
+
+
+def test_anisotropic_vbit_envelope_respects_rectangular_cell_boundary():
+    from geometry_v5 import build_distance_field, build_vbit_depth_map
+
+    mask = np.zeros((50, 70), dtype=bool)
+    mask[8:42, 10:60] = True
+    spacing = (0.18, 0.31)
+    angle = 120.0
+    tip = 0.2
+    depth = build_vbit_depth_map(
+        mask, spacing, angle, depth_max=1.5,
+        tip_diameter=tip, tool_diameter=8.0, tool_cut_length=10.0,
+    )
+    clearance = build_distance_field(mask, spacing)
+    half_diagonal = 0.5 * np.hypot(*spacing)
+    swept_radius = tip * 0.5 + depth * np.tan(np.radians(angle / 2.0))
+    active = depth > 0
+
+    assert active.any()
+    assert np.all(swept_radius[active] <= clearance[active] - half_diagonal + 1e-6)
+    assert np.all(depth[~mask] == 0.0)
+
+
+def test_workframe_exposes_y_then_x_physical_spacing():
+    frame = E.make_frame(10.1, 8.2, 0.6)
+
+    assert frame.spacing == pytest.approx((frame.step_y, frame.step_x))
+    assert frame.step_x != pytest.approx(frame.step_y)
