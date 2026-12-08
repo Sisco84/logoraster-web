@@ -176,6 +176,7 @@
       if (!title) return;
       const button=$('saveProjectTop');button.disabled=true;
       try {
+        if(window.LogoRasterApp?.flushAutosave && !await window.LogoRasterApp.flushAutosave())throw new Error('No se pudo completar el guardado automático. Comprueba el estado del proyecto antes de guardar manualmente.');
         const payload=await window.LogoRasterApp?.exportProject();
         if(!payload)throw new Error('No se pudo preparar el proyecto para guardarlo.');
         payload.title=title.trim();
