@@ -380,6 +380,7 @@
         if(previousAlignedUrl)URL.revokeObjectURL(previousAlignedUrl);
         if(previousEffectiveUrl)URL.revokeObjectURL(previousEffectiveUrl);
         if(prefix==='v')scheduleVGeometryRefresh(0);
+        setDirty(true);
         resolve(true);
       };
       img.onerror=()=>{URL.revokeObjectURL(url);img.onload=null;img.onerror=null;toast('No se pudo abrir la imagen.',true);resolve(false);};
