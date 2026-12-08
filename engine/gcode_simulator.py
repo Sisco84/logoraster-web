@@ -880,6 +880,20 @@ def _playback_checkpoint_targets(moves: Iterable[Move], step: float,
                        dtype=np.float64)[1:-1]
 
 
+# Keep the broadcasted cutter-sweep working set bounded. Large cutters on
+# fine grids can have thousands of footprint cells, so a fixed path chunk
+# multiplies into unexpectedly large temporary rr/cc/valid/cut arrays.
+_STOCK_SWEEP_MAX_CHUNK_SAMPLES = 256
+_STOCK_SWEEP_MAX_TEMP_ELEMENTS = 262_144
+
+
+def _stock_sweep_chunk_size(footprint_cells: int) -> int:
+    """Return a path chunk whose sample × footprint matrix stays bounded."""
+    footprint = max(1, int(footprint_cells))
+    return max(1, min(_STOCK_SWEEP_MAX_CHUNK_SAMPLES,
+                      _STOCK_SWEEP_MAX_TEMP_ELEMENTS // footprint))
+
+
 def _apply_move_sample_range(surface: np.ndarray, result: StockResult, move: Move,
                              offsets: tuple[np.ndarray, np.ndarray, np.ndarray],
                              first_sample: int, last_sample: int) -> None:
@@ -899,9 +913,10 @@ def _apply_move_sample_range(surface: np.ndarray, result: StockResult, move: Mov
     x0, y0, z0 = move.start
     x1, y1, z1 = move.end
     ny, nx = surface.shape
-    # 256 path samples × cutter footprint is a bounded working set even for
-    # dense V-bit masks; no full path-by-tool matrix is allocated.
-    chunk_size = 256
+    # Adapt the path batch to the actual cutter footprint. This preserves the
+    # fast 256-sample path for normal tools while bounding temporary broadcast
+    # matrices for large cutters and fine simulation grids.
+    chunk_size = _stock_sweep_chunk_size(len(oy))
     for start in range(first, last + 1, chunk_size):
         js = np.arange(start, min(last + 1, start + chunk_size), dtype=np.float64)
         t = js / float(samples)
