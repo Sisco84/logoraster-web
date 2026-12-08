@@ -2,6 +2,9 @@ from pathlib import Path
 
 import numpy as np
 
+from types import SimpleNamespace
+
+import gcode_simulator as G
 from gcode_simulator import Move, _move_sample_count, _playback_checkpoint_targets
 
 
@@ -219,3 +222,38 @@ def test_stock_playback_rejects_malformed_checkpoint_metadata_before_publishing_
     assert "Number.isFinite(playbackTimes[i])" in loader
     assert "playbackTimes[i]<playbackTimes[i-1]" in loader
     assert "playbackSurfaceTimes=playbackTimes" in loader
+
+
+
+def test_stock_sweep_chunk_size_scales_with_tool_footprint():
+    assert G._stock_sweep_chunk_size(16) == 256
+    assert G._stock_sweep_chunk_size(1024) == 256
+    assert G._stock_sweep_chunk_size(4096) == 64
+    assert G._stock_sweep_chunk_size(262_144) == 1
+    assert G._stock_sweep_chunk_size(0) == 256
+
+
+def test_stock_sweep_chunking_does_not_change_the_removed_material(monkeypatch):
+    result = SimpleNamespace(
+        step=0.25,
+        depth_sign=-1,
+        x_min=0.0,
+        y_min=0.0,
+        height=64.0,
+        width=64.0,
+        tool_max_depth=8.0,
+        stock_thickness_mm=8.0,
+    )
+    move = Move(0, 1, 1, (1.0, 1.0, -2.0), (62.0, 62.0, -2.0), 900.0, True)
+    offsets = G._tool_offsets(0.25, "flat", 2.0, 120.0, 0.2)
+    samples = _move_sample_count(move, result.step)
+
+    normal_chunks = np.zeros((257, 257), dtype=np.float32)
+    G._apply_move_sample_range(normal_chunks, result, move, offsets, 0, samples)
+
+    monkeypatch.setattr(G, "_stock_sweep_chunk_size", lambda _footprint: 1)
+    single_sample_chunks = np.zeros_like(normal_chunks)
+    G._apply_move_sample_range(single_sample_chunks, result, move, offsets, 0, samples)
+
+    assert np.array_equal(normal_chunks, single_sample_chunks)
+    assert np.any(normal_chunks < 0.0)
