@@ -3,6 +3,7 @@
   const $ = (id) => document.getElementById(id);
   let me = null;
   let activeTeacherExercise = null;
+  let recoveryOffered = false;
 
   function csrf() {
     const item = document.cookie.split('; ').find(x => x.startsWith('lr_csrf='));
@@ -52,9 +53,43 @@
     const passwordSection = $('changePasswordForm')?.closest('.password-section');
     if (passwordSection) passwordSection.hidden = guest;
     if (guest) return;
-    loadDashboard().catch(err => dashboardMessage(err.message));
+    loadDashboard().then(offerLocalRecovery).catch(err => dashboardMessage(err.message));
   }
   function dashboardMessage(message) { $('dashboardFeedback').textContent = message; }
+  async function offerLocalRecovery() {
+    if (recoveryOffered || !me || me.role === 'guest' || !window.LogoRasterRecovery) return;
+    recoveryOffered = true;
+    try {
+      const draft = await window.LogoRasterRecovery.latest(me.id);
+      if (!draft?.payload) return;
+      const savedAt = draft.updated_at ? new Date(draft.updated_at).toLocaleString('es-ES') : 'fecha desconocida';
+      if (!window.confirm(`Se ha encontrado un borrador local de «${draft.title}» guardado el ${savedAt}. ¿Quieres recuperarlo?`)) return;
+
+      const project = { ...draft.payload, id: draft.project_id || null, revision: draft.revision || null };
+      let independentCopy = false;
+      if (project.id) {
+        try {
+          const cloud = await req(`/api/projects/${encodeURIComponent(project.id)}`);
+          if (Number(cloud.revision) !== Number(draft.revision)) independentCopy = true;
+        } catch (_) {
+          independentCopy = true;
+        }
+      }
+      if (independentCopy) {
+        project.id = null;
+        project.project_id = null;
+        project.revision = null;
+        project.title = `Recuperación de ${draft.title || 'proyecto'}`;
+      }
+      await window.LogoRasterApp?.loadProject(project);
+      window.LogoRasterApp?.markProjectDirty?.();
+      dashboardMessage(independentCopy
+        ? 'Borrador recuperado como copia independiente: la versión de la nube había cambiado o no se pudo comprobar. Guarda la copia con otro nombre.'
+        : 'Borrador local recuperado. Se volverá a sincronizar con tu proyecto.');
+    } catch (error) {
+      dashboardMessage(`No se pudo recuperar el borrador local: ${error.message}`);
+    }
+  }
   async function loadDashboard() {
     if (!me) return;
     const [projects, classes, exercises] = await Promise.all([
