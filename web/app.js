@@ -761,7 +761,7 @@
       $('ncDirty').style.color='#e7bb72';
       scheduleLocalRecovery();scheduleProjectAutosave();
     }else{
-      clearTimeout(state.autosaveTimer);state.autosaveConflict=false;
+      clearTimeout(state.autosaveTimer);clearTimeout(state.recoveryTimer);state.autosaveConflict=false;
       $('ncDirty').textContent='Guardado';$('ncDirty').style.color='#6e879c';
     }
   }
