@@ -322,6 +322,10 @@
             <p class="nc-library-footnote">Los ejemplos son didácticos y se cargan en el editor para simulación. No están certificados para ejecutar directamente en una máquina: adapta origen, herramienta, alturas, avances, límites y dialecto; realiza siempre una prueba en vacío.</p>
           </div>
           <div id="ncToolsPane" class="nc-library-pane" hidden>
+            <div class="nc-tool-cloud-actions">
+              <div><b>Biblioteca de cuenta</b><small id="ncToolCloudStatus" role="status">La biblioteca local sigue funcionando sin conexión. Puedes sincronizarla manualmente con tu cuenta.</small></div>
+              <div><button class="btn secondary" id="ncToolCloudPush" type="button">Subir a mi cuenta</button><button class="btn secondary" id="ncToolCloudPull" type="button">Restaurar desde mi cuenta</button></div>
+            </div>
             <div class="nc-tool-library-layout">
               <div><div class="nc-library-list nc-tool-list" id="ncToolLibraryList"></div><div class="nc-tool-list-actions"><button class="btn secondary" id="ncToolNew" type="button">Nueva herramienta</button><button class="btn secondary" id="ncToolDelete" type="button">Eliminar</button></div></div>
               <div class="nc-tool-form">
