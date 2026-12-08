@@ -986,7 +986,6 @@ def get_submission_artifact(submission_id: str, version: int | None = None,
         "source_image_mime_type": artifact.source_image_mime_type,
         "source_image_name": artifact.source_image_name,
         "source_image_sha256": artifact.source_image_sha256,
-        "read_only_copy": True,
     }
 
 
