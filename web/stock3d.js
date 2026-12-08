@@ -547,7 +547,9 @@
         playbackSurfaceFrames=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);playbackSurfaceTimes=data.playback_times.map(Number);
         const playbackCore=window.LogoRasterPlayback;
         const dirtyBounds=playbackCore&&playbackCore.buildFrameDirtyBounds
-          ?await playbackCore.buildFrameDirtyBounds(playbackSurfaceFrames,frameSize,nx,count):null;
+          ?await playbackCore.buildFrameDirtyBounds(
+            playbackSurfaceFrames,frameSize,nx,count,()=>loadToken!==playbackLoadToken
+          ):null;
         if(loadToken!==playbackLoadToken)return false;
         playbackSurfaceDirtyBounds=dirtyBounds;
         lastPlaybackFrame=-1;return true;
