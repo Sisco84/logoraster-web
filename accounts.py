@@ -625,11 +625,19 @@ def save_project(payload: ProjectPayload, user: User = Depends(current_user), db
         p.updated_at = utcnow()
 
     p.snapshot_json = snapshot_json
-    if image_bytes is not None:
-        p.source_image = image_bytes
-        p.source_image_mime_type = image_mime
-        p.source_image_name = Path((payload.source_image_name or payload.filename).replace("\\", "/")).name[:255]
-        p.source_image_sha256 = hashlib.sha256(image_bytes).hexdigest()
+    # Distinguish an omitted field (legacy client: preserve the existing image)
+    # from an explicit null (current client: clear the image for an NC-only project).
+    if "source_image_base64" in payload.model_fields_set:
+        if image_bytes is None:
+            p.source_image = None
+            p.source_image_mime_type = None
+            p.source_image_name = None
+            p.source_image_sha256 = None
+        else:
+            p.source_image = image_bytes
+            p.source_image_mime_type = image_mime
+            p.source_image_name = Path((payload.source_image_name or payload.filename).replace("\\", "/")).name[:255]
+            p.source_image_sha256 = hashlib.sha256(image_bytes).hexdigest()
     db.commit()
     return {"ok": True, "project": {"id": p.id, "title": p.title, "mode": p.mode, "filename": p.filename,
                                     "has_snapshot": bool(p.snapshot_json), "has_source_image": p.source_image is not None,
