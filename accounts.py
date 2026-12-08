@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import io
+import math
 import os
 import re
 import secrets
@@ -102,6 +103,14 @@ class TeacherInvite(Base):
     used_by: Mapped[Optional[str]] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class UserToolLibrary(Base):
+    __tablename__ = "user_tool_libraries"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    tools_json: Mapped[str] = mapped_column(Text, default="[]")
+    revision: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
 class Project(Base):
@@ -227,6 +236,11 @@ class ProjectPayload(BaseModel):
     source_image_name: str | None = Field(default=None, max_length=255)
 
 
+class ToolLibraryPayload(BaseModel):
+    revision: int = Field(ge=0)
+    tools: list[dict[str, Any]] = Field(max_length=100)
+
+
 class ClassroomPayload(BaseModel):
     name: str = Field(min_length=2, max_length=120)
 
@@ -320,6 +334,18 @@ def migrate_schema() -> None:
             conn.execute(
                 text("INSERT INTO schema_migrations (version) VALUES (:version)"),
                 {"version": "002_submission_cam_artifacts"},
+            )
+
+        applied = conn.execute(
+            text("SELECT version FROM schema_migrations WHERE version=:version"),
+            {"version": "003_user_tool_libraries"},
+        ).first()
+        if not applied:
+            # Base.metadata.create_all creates the table before these additive
+            # migration records are applied on both fresh and existing installs.
+            conn.execute(
+                text("INSERT INTO schema_migrations (version) VALUES (:version)"),
+                {"version": "003_user_tool_libraries"},
             )
 
 
@@ -730,6 +756,134 @@ def delete_project(project_id: str, user: User = Depends(current_user), db: Sess
         raise HTTPException(404, "Proyecto no encontrado.")
     db.delete(p); db.commit()
     return {"ok": True}
+
+
+TOOL_LIBRARY_MATERIALS = {
+    "birch-plywood", "solid-hardwood", "solid-softwood", "mdf",
+    "plastics", "aluminium", "custom",
+}
+
+
+def _tool_number(value: Any, label: str, minimum: float, maximum: float) -> float:
+    if isinstance(value, bool):
+        raise HTTPException(422, f"El valor {label} no es numérico.")
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError):
+        raise HTTPException(422, f"El valor {label} no es numérico.")
+    if not math.isfinite(numeric) or numeric < minimum or numeric > maximum:
+        raise HTTPException(422, f"El valor {label} debe estar entre {minimum:g} y {maximum:g}.")
+    return numeric
+
+
+def _normalize_tool_library(raw_tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if len(raw_tools) > 100:
+        raise HTTPException(413, "La biblioteca admite como máximo 100 herramientas.")
+    normalized: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for index, raw in enumerate(raw_tools):
+        if not isinstance(raw, dict):
+            raise HTTPException(422, f"La herramienta {index + 1} no es un objeto válido.")
+        tool_id = str(raw.get("id") or "").strip()
+        name = str(raw.get("name") or "").strip()
+        tool_type = str(raw.get("type") or "")
+        if not tool_id or len(tool_id) > 80 or tool_id in seen_ids:
+            raise HTTPException(422, f"El identificador de la herramienta {index + 1} está vacío, repetido o es demasiado largo.")
+        if not name or len(name) > 80:
+            raise HTTPException(422, f"El nombre de la herramienta {index + 1} debe tener entre 1 y 80 caracteres.")
+        if tool_type not in {"V-bit", "flat", "ball"}:
+            raise HTTPException(422, f"La geometría de la herramienta {name} no está admitida.")
+        seen_ids.add(tool_id)
+
+        diameter = _tool_number(raw.get("diameter"), f"diámetro de {name}", 0.05, 100)
+        angle = _tool_number(raw.get("angle", 90), f"ángulo de {name}", 1, 179)
+        tip = _tool_number(raw.get("tip", 0), f"punta de {name}", 0, diameter)
+        cut_length = _tool_number(raw.get("cutLength"), f"longitud de corte de {name}", 0.1, 500)
+        shank = _tool_number(raw.get("shank", diameter), f"mango de {name}", 0.05, 100)
+        total_length = _tool_number(raw.get("totalLength", cut_length), f"longitud total de {name}", 0.1, 500)
+        if total_length < cut_length:
+            raise HTTPException(422, f"La longitud total de {name} no puede ser menor que la longitud de corte.")
+
+        profiles_raw = raw.get("cutProfiles") or {}
+        if not isinstance(profiles_raw, dict) or len(profiles_raw) > len(TOOL_LIBRARY_MATERIALS):
+            raise HTTPException(422, f"Los perfiles de material de {name} no son válidos.")
+        profiles: dict[str, dict[str, Any]] = {}
+        for material, profile_raw in profiles_raw.items():
+            if material not in TOOL_LIBRARY_MATERIALS or not isinstance(profile_raw, dict):
+                raise HTTPException(422, f"El perfil de material {material} de {name} no está admitido.")
+            profile: dict[str, Any] = {}
+            for key, value in profile_raw.items():
+                if key == "source":
+                    source = str(value or "").strip()
+                    if len(source) > 160:
+                        raise HTTPException(422, f"La referencia del perfil {name}/{material} supera 160 caracteres.")
+                    if source:
+                        profile["source"] = source
+                elif key in {"spindleRpm", "feedXY", "plunge", "stepDown", "stepOver"}:
+                    maximum = 100_000 if key in {"spindleRpm", "feedXY", "plunge"} else 500
+                    profile[key] = _tool_number(value, f"{key} de {name}/{material}", 0.001, maximum)
+                else:
+                    raise HTTPException(422, f"El campo {key} del perfil {name}/{material} no está admitido.")
+            profiles[material] = profile
+
+        normalized.append({
+            "id": tool_id, "name": name, "type": tool_type,
+            "diameter": diameter, "angle": angle, "tip": tip,
+            "cutLength": cut_length, "shank": shank,
+            "totalLength": total_length, "cutProfiles": profiles,
+        })
+    serialized = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    if len(serialized.encode("utf-8")) > 1_000_000:
+        raise HTTPException(413, "La biblioteca supera el límite de 1 MB.")
+    return normalized
+
+
+def _require_registered_tool_library_user(user: User) -> None:
+    if user.role not in {"teacher", "student"}:
+        raise HTTPException(403, "La sincronización de herramientas requiere una cuenta de alumno o profesor.")
+
+
+@router.get("/tool-library")
+def get_tool_library(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _require_registered_tool_library_user(user)
+    record = db.get(UserToolLibrary, user.id)
+    if record is None:
+        return {"tools": [], "revision": 0, "updated_at": None}
+    try:
+        tools = json.loads(record.tools_json or "[]")
+    except (ValueError, TypeError):
+        raise HTTPException(500, "La biblioteca sincronizada no se puede leer. Conserva la copia local y contacta con soporte.")
+    if not isinstance(tools, list):
+        raise HTTPException(500, "La biblioteca sincronizada contiene un formato no válido.")
+    return {"tools": tools, "revision": int(record.revision), "updated_at": record.updated_at.isoformat() if record.updated_at else None}
+
+
+@router.put("/tool-library")
+def put_tool_library(payload: ToolLibraryPayload, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _require_registered_tool_library_user(user)
+    normalized = _normalize_tool_library(payload.tools)
+    serialized = json.dumps(normalized, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    record = db.get(UserToolLibrary, user.id)
+    current_revision = int(record.revision) if record is not None else 0
+    if payload.revision != current_revision:
+        raise HTTPException(409, f"La biblioteca de la cuenta ha cambiado (revisión {current_revision}). Descárgala antes de volver a subir cambios.")
+    now = utcnow()
+    if record is None:
+        record = UserToolLibrary(user_id=user.id, tools_json=serialized, revision=1, updated_at=now)
+        db.add(record)
+    else:
+        record.tools_json = serialized
+        record.revision = current_revision + 1
+        record.updated_at = now
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        latest = db.get(UserToolLibrary, user.id)
+        revision = int(latest.revision) if latest is not None else 0
+        raise HTTPException(409, f"Conflicto al sincronizar la biblioteca (revisión actual {revision}). Descárgala y vuelve a intentarlo.")
+    return {"ok": True, "tools": normalized, "revision": int(record.revision),
+            "updated_at": record.updated_at.isoformat() if record.updated_at else None}
 
 
 @router.post("/admin/teacher-invites")
