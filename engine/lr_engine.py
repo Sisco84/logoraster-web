@@ -310,16 +310,25 @@ def _check_threshold(threshold):
     return threshold
 
 
+def _mask_crop_bounds(mask):
+    """Bounding box of true mask cells without full-image coordinate arrays."""
+    rows = np.flatnonzero(np.any(mask, axis=1))
+    if rows.size == 0:
+        return None
+    cols = np.flatnonzero(np.any(mask, axis=0))
+    if cols.size == 0:
+        return None
+    return (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)
+
+
 def _cropped(im, threshold, invert, crop):
     if not crop:
         return im
     source_mask = np.asarray(im, dtype=np.uint8) < threshold
     if invert:
         source_mask = ~source_mask
-    ys, xs = np.nonzero(source_mask)
-    if xs.size:
-        return im.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
-    return im
+    bounds = _mask_crop_bounds(source_mask)
+    return im.crop(bounds) if bounds is not None else im
 
 
 def effective_vcarve_image(input_file, threshold=128, invert=False, crop=True, gray=None):
