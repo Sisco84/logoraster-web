@@ -14,7 +14,7 @@
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1, panX: 0, panY: 0 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
     cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [], stockTimelineMoves:null, stockTimeline:null,
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
-    undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '', currentProjectRevision: null, projectEditToken: 0, autosaveTimer: null, autosaveRunning: false, autosaveConflict: false,
+    undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '', currentProjectRevision: null, projectEditToken: 0, autosaveTimer: null, autosaveRunning: false, autosaveConflict: false, recoveryTimer: null,
     vGeometryToken: 0, vGeometryTimer: null,
     stockRequestToken: 0, stockRequests: 0,
   };
@@ -757,7 +757,7 @@
       state.projectEditToken++;
       $('ncDirty').textContent=state.currentProjectId?'● Pendiente de guardar':'● Sin guardar';
       $('ncDirty').style.color='#e7bb72';
-      scheduleProjectAutosave();
+      scheduleLocalRecovery();scheduleProjectAutosave();
     }else{
       clearTimeout(state.autosaveTimer);state.autosaveConflict=false;
       $('ncDirty').textContent='Guardado';$('ncDirty').style.color='#6e879c';
@@ -1560,6 +1560,19 @@
     for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));
     return btoa(binary);
   }
+  function scheduleLocalRecovery(delay=850){
+    clearTimeout(state.recoveryTimer);
+    if(!window.LogoRasterRecovery||!$('ncCode').value.trim())return;
+    state.recoveryTimer=setTimeout(async()=>{
+      try{const payload=await exportProject();await window.LogoRasterRecovery.save(payload);}
+      catch(error){console.warn('No se pudo guardar el borrador local de LogoRaster:',error);}
+    },delay);
+  }
+  async function clearLocalRecovery(projectId){
+    if(!window.LogoRasterRecovery)return;
+    try{await window.LogoRasterRecovery.remove(projectId||'workspace');}
+    catch(error){console.warn('No se pudo limpiar el borrador local de LogoRaster:',error);}
+  }
   async function performProjectAutosave(){
     if(!state.currentProjectId||!state.dirty||state.autosaveConflict||state.autosaveRunning)return;
     const token=state.projectEditToken;
@@ -1571,6 +1584,7 @@
       state.currentProjectId=result.project.id;
       state.currentProjectTitle=result.project.title||state.currentProjectTitle;
       state.currentProjectRevision=Number(result.project.revision)||null;
+      await clearLocalRecovery(state.currentProjectId);await clearLocalRecovery('workspace');
       if(token===state.projectEditToken){
         state.dirty=false;$('ncDirty').textContent='Guardado automáticamente';$('ncDirty').style.color='#6e879c';
       }else{
@@ -1721,9 +1735,10 @@
     getCurrentProjectId:()=>state.currentProjectId,
     getCurrentProjectTitle:()=>state.currentProjectTitle,
     flushAutosave,
+    markProjectDirty:()=>setDirty(true),
     exportProject,
     loadProject,
-    projectSaved:(project)=>{state.currentProjectId=project.id;state.currentProjectTitle=project.title||state.currentProjectTitle;state.currentProjectRevision=Number(project.revision)||null;setDirty(false);},
+    projectSaved:(project)=>{state.currentProjectId=project.id;state.currentProjectTitle=project.title||state.currentProjectTitle;state.currentProjectRevision=Number(project.revision)||null;setDirty(false);clearLocalRecovery('workspace');clearLocalRecovery(project.id);},
     loadNc:(text,name='programa.nc')=>{openNcText(text,name,null,false);state.currentProjectId=null;state.currentProjectTitle='';setMode('nc');},
     setMode:(mode)=>setMode(mode),
   };
