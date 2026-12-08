@@ -107,25 +107,56 @@
   function renderExercises(rows) {
     const host = $('exerciseList');
     if (!rows.length) { host.innerHTML = '<p class="muted">No hay actividades disponibles todavía.</p>'; return; }
-    host.innerHTML = rows.map(e => `<div class="dash-item"><div class="dash-item-main"><strong>${escapeHtml(e.title)}</strong><small>${escapeHtml(e.classroom_name)}${e.due_date ? ' · Fecha límite: ' + escapeHtml(e.due_date) : ''}${me.role === 'student' && e.submitted ? ' · ENTREGADA' : ''}</small><small>${escapeHtml(e.instructions || 'Sin instrucciones adicionales.')}</small>${me.role==='student' && e.feedback ? `<small class="class-code">Devolución: ${escapeHtml(e.feedback)}${e.score !== null ? ` · Nota ${e.score}/100` : ''}</small>` : ''}</div><div class="dash-item-actions">${me.role === 'student' ? `<button class="btn primary small" data-exercise-open="${escapeHtml(e.id)}">${e.starter_nc ? 'Abrir ejercicio' : 'Preparar entrega'}</button><button class="btn secondary small" data-exercise-submit="${escapeHtml(e.id)}">Entregar NC actual</button>` : `<button class="btn secondary small" data-submissions="${escapeHtml(e.id)}">Ver entregas</button>`}</div></div>${me.role === 'teacher' ? `<div class="dash-list" data-submission-list="${escapeHtml(e.id)}"></div>` : ''}`).join('');
+    host.innerHTML = rows.map(e => `<div class="dash-item"><div class="dash-item-main"><strong>${escapeHtml(e.title)}</strong><small>${escapeHtml(e.classroom_name)}${e.due_date ? ' · Fecha límite: ' + escapeHtml(e.due_date) : ''}${me.role === 'student' && e.submitted ? ' · ENTREGADA' : ''}</small><small>${escapeHtml(e.instructions || 'Sin instrucciones adicionales.')}</small>${me.role==='student' && e.feedback ? `<small class="class-code">Devolución: ${escapeHtml(e.feedback)}${e.score !== null ? ` · Nota ${e.score}/100` : ''}</small>` : ''}</div><div class="dash-item-actions">${me.role === 'student' ? `<button class="btn primary small" data-exercise-open="${escapeHtml(e.id)}">${e.starter_nc ? 'Abrir ejercicio' : 'Preparar entrega'}</button><button class="btn secondary small" data-exercise-submit="${escapeHtml(e.id)}">Entregar CAM/NC actual</button>` : `<button class="btn secondary small" data-submissions="${escapeHtml(e.id)}">Ver entregas</button>`}</div></div>${me.role === 'teacher' ? `<div class="dash-list" data-submission-list="${escapeHtml(e.id)}"></div>` : ''}`).join('');
     host.querySelectorAll('[data-exercise-open]').forEach(btn => btn.addEventListener('click', () => {
       const e = rows.find(x => x.id === btn.dataset.exerciseOpen);
       window.LogoRasterApp?.loadNc(e?.starter_nc || '', `${(e?.title || 'ejercicio').replace(/[^\w.-]+/g,'_')}.nc`);
       $('dashboardOverlay').hidden = true;
     }));
     host.querySelectorAll('[data-exercise-submit]').forEach(btn => btn.addEventListener('click', async () => {
-      const text = window.LogoRasterApp?.getCurrentNc() || '';
+      const app = window.LogoRasterApp;
+      const text = app?.getCurrentNc?.() || '';
       if (!text.trim()) { dashboardMessage('Abre o escribe un programa en NC Studio antes de entregar.'); return; }
-      try { await req(`/api/exercises/${btn.dataset.exerciseSubmit}/submit`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({nc_text:text}) }); dashboardMessage('Entrega enviada correctamente.'); await loadDashboard(); }
-      catch (e) { dashboardMessage(e.message); }
+      try {
+        const artifact = await app.exportProject();
+        const payload = {
+          nc_text: artifact.content || text,
+          mode: artifact.mode || 'nc',
+          filename: artifact.filename || app.getCurrentFilename?.() || 'programa.nc',
+          project_title: artifact.title || '',
+          snapshot: artifact.snapshot || null,
+          source_image_base64: artifact.source_image_base64 || null,
+          source_image_mime_type: artifact.source_image_mime_type || null,
+          source_image_name: artifact.source_image_name || null
+        };
+        const result = await req(`/api/exercises/${btn.dataset.exerciseSubmit}/submit`, {
+          method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+        });
+        dashboardMessage(result.message || 'Entrega CAM/NC enviada correctamente.');
+        await loadDashboard();
+      } catch (e) { dashboardMessage(e.message); }
     }));
     host.querySelectorAll('[data-submissions]').forEach(btn => btn.addEventListener('click', async () => {
       const target = host.querySelector(`[data-submission-list="${btn.dataset.submissions}"]`);
       if (target.dataset.loaded === '1') { target.hidden = !target.hidden; return; }
       try {
         const result = await req(`/api/exercises/${btn.dataset.submissions}/submissions`);
-        target.innerHTML = result.submissions.length ? result.submissions.map(s => `<div class="dash-item submission-item"><div class="dash-item-main"><strong>${escapeHtml(s.student.name)} · ${escapeHtml(s.student.email)}</strong><small>${new Date(s.submitted_at).toLocaleString('es-ES')}</small><pre class="submission-code">${escapeHtml(s.nc_text.slice(0,100000))}</pre><form class="dash-feedback-form" data-feedback="${escapeHtml(s.id)}"><textarea name="feedback" placeholder="Devolución para el alumno">${escapeHtml(s.feedback)}</textarea><input name="score" type="number" min="0" max="100" placeholder="Nota" value="${s.score ?? ''}"><button class="btn primary small">Guardar</button></form></div></div>`).join('') : '<p class="muted">Todavía no hay entregas.</p>';
+        target.innerHTML = result.submissions.length ? result.submissions.map(s => {
+          const versions = (s.versions || []).slice().sort((a,b)=>b.version-a.version);
+          const choices = versions.map(v => `<option value="${v.version}" ${v.current?'selected':''}>v${v.version} · ${v.mode==='vcarve'?'V-Carve':v.mode==='zdepth'?'Z-Depth':'NC'} · ${escapeHtml(v.filename||'programa.nc')}${v.has_source_image?' · imagen':''}</option>`).join('');
+          return `<div class="dash-item submission-item"><div class="dash-item-main"><strong>${escapeHtml(s.student.name)} · ${escapeHtml(s.student.email)}</strong><small>${new Date(s.submitted_at).toLocaleString('es-ES')} · versión actual v${s.version} · ${s.mode==='vcarve'?'V-Carve':s.mode==='zdepth'?'Z-Depth':'NC'} · ${escapeHtml(s.filename||'programa.nc')}</small><div class="submission-artifact-actions"><select aria-label="Versión de entrega" data-submission-version="${escapeHtml(s.id)}">${choices}</select><button class="btn secondary small" type="button" data-submission-artifact="${escapeHtml(s.id)}">Abrir versión CAM/NC</button></div><pre class="submission-code">${escapeHtml(s.nc_text.slice(0,100000))}</pre><form class="dash-feedback-form" data-feedback="${escapeHtml(s.id)}"><textarea name="feedback" placeholder="Devolución para el alumno">${escapeHtml(s.feedback)}</textarea><input name="score" type="number" min="0" max="100" placeholder="Nota" value="${s.score ?? ''}"><button class="btn primary small">Guardar</button></form></div></div>`;
+        }).join('') : '<p class="muted">Todavía no hay entregas.</p>';
         target.dataset.loaded = '1';
+        target.querySelectorAll('[data-submission-artifact]').forEach(button => button.addEventListener('click', async () => {
+          const select = target.querySelector(`[data-submission-version="${button.dataset.submissionArtifact}"]`);
+          const version = Number(select?.value || 0);
+          try {
+            const artifact = await req(`/api/submissions/${button.dataset.submissionArtifact}/artifact?version=${version}`);
+            await window.LogoRasterApp?.loadProject(artifact);
+            $('dashboardOverlay').hidden = true;
+            dashboardMessage(`Revisión v${version} abierta como copia independiente; el original entregado permanece intacto.`);
+          } catch (err) { dashboardMessage(err.message); }
+        }));
         target.querySelectorAll('[data-feedback]').forEach(form => form.addEventListener('submit', async ev => { ev.preventDefault(); const f=new FormData(form); try { await req(`/api/submissions/${form.dataset.feedback}/feedback`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({feedback:f.get('feedback'),score:f.get('score') === '' ? null : Number(f.get('score'))})}); dashboardMessage('Devolución guardada.'); } catch(err){dashboardMessage(err.message);} }));
       } catch (e) { dashboardMessage(e.message); }
     }));

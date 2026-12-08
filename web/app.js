@@ -1557,6 +1557,7 @@
       saved_at:new Date().toISOString()
     };
     return {project_id:state.currentProjectId||null,mode,filename:state.ncName||'programa.nc',
+      title:state.currentProjectTitle||((state.ncName||'programa.nc').replace(/\\.nc$/i,'')),
       content,snapshot,source_image_base64:imageBase64,source_image_mime_type:image?.type||null,
       source_image_name:image?.name||null};
   }

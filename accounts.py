@@ -160,7 +160,34 @@ class Submission(Base):
     nc_text: Mapped[str] = mapped_column(Text)
     feedback: Mapped[str] = mapped_column(Text, default="")
     score: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    project_mode: Mapped[str] = mapped_column(String(20), default="nc")
+    project_filename: Mapped[str] = mapped_column(String(255), default="programa.nc")
+    project_title: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    project_snapshot_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_image: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
+    source_image_mime_type: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    source_image_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    source_image_sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     submitted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class SubmissionVersion(Base):
+    __tablename__ = "submission_versions"
+    __table_args__ = (UniqueConstraint("submission_id", "version", name="uq_submission_version"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid4()))
+    submission_id: Mapped[str] = mapped_column(ForeignKey("submissions.id", ondelete="CASCADE"), index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    nc_text: Mapped[str] = mapped_column(Text)
+    project_mode: Mapped[str] = mapped_column(String(20), default="nc")
+    project_filename: Mapped[str] = mapped_column(String(255), default="programa.nc")
+    project_title: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    project_snapshot_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_image: Mapped[Optional[bytes]] = mapped_column(LargeBinary, nullable=True)
+    source_image_mime_type: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    source_image_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    source_image_sha256: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class RegisterPayload(BaseModel):
@@ -217,6 +244,13 @@ class ExercisePayload(BaseModel):
 
 class SubmissionPayload(BaseModel):
     nc_text: str = Field(min_length=1, max_length=15_000_000)
+    mode: str = Field(default="nc", pattern="^(vcarve|zdepth|nc)$")
+    filename: str = Field(default="programa.nc", max_length=255)
+    project_title: str | None = Field(default=None, max_length=160)
+    snapshot: dict[str, Any] | None = None
+    source_image_base64: str | None = Field(default=None, max_length=16_777_216)
+    source_image_mime_type: str | None = Field(default=None, max_length=80)
+    source_image_name: str | None = Field(default=None, max_length=255)
 
 
 class FeedbackPayload(BaseModel):
@@ -260,6 +294,32 @@ def migrate_schema() -> None:
             conn.execute(
                 text("INSERT INTO schema_migrations (version) VALUES (:version)"),
                 {"version": "001_project_snapshots"},
+            )
+
+        applied = conn.execute(
+            text("SELECT version FROM schema_migrations WHERE version=:version"),
+            {"version": "002_submission_cam_artifacts"},
+        ).first()
+        if not applied:
+            existing = {column["name"] for column in inspect(conn).get_columns("submissions")}
+            binary_type = str(LargeBinary().compile(dialect=conn.dialect))
+            columns = (
+                ("version", "INTEGER NOT NULL DEFAULT 1"),
+                ("project_mode", "VARCHAR(20) NOT NULL DEFAULT 'nc'"),
+                ("project_filename", "VARCHAR(255) NOT NULL DEFAULT 'programa.nc'"),
+                ("project_title", "VARCHAR(160)"),
+                ("project_snapshot_json", "TEXT"),
+                ("source_image", binary_type),
+                ("source_image_mime_type", "VARCHAR(80)"),
+                ("source_image_name", "VARCHAR(255)"),
+                ("source_image_sha256", "VARCHAR(64)"),
+            )
+            for name, sql_type in columns:
+                if name not in existing:
+                    conn.execute(text(f'ALTER TABLE submissions ADD COLUMN "{name}" {sql_type}'))
+            conn.execute(
+                text("INSERT INTO schema_migrations (version) VALUES (:version)"),
+                {"version": "002_submission_cam_artifacts"},
             )
 
 
@@ -542,6 +602,9 @@ def me(user: User = Depends(current_user)):
 
 MAX_PROJECT_IMAGE_BYTES = 12 * 1024 * 1024
 MAX_ACCOUNT_IMAGE_BYTES = 100 * 1024 * 1024
+MAX_SUBMISSION_VERSIONS = 50
+MAX_SUBMISSION_IMAGE_BYTES = 100 * 1024 * 1024
+MAX_SUBMISSION_TEXT_BYTES = 100 * 1024 * 1024
 _PROJECT_IMAGE_SIGNATURES = {
     "image/png": lambda data: data.startswith(bytes((137, 80, 78, 71, 13, 10, 26, 10))),
     "image/jpeg": lambda data: data.startswith(bytes((255, 216, 255))),
@@ -776,14 +839,86 @@ def submit_exercise(exercise_id: str, payload: SubmissionPayload, student: User 
                                                        ClassroomMember.student_id == student.id))
     if not member:
         raise HTTPException(403, "No perteneces a la clase asignada a este ejercicio.")
-    existing = db.scalar(select(Submission).where(Submission.exercise_id == exercise_id, Submission.student_id == student.id))
+
+    image_bytes, image_mime = _decode_project_image(payload.source_image_base64, payload.source_image_mime_type)
+    snapshot_json = (json.dumps(payload.snapshot, ensure_ascii=False, separators=(",", ":"))
+                     if payload.snapshot is not None else None)
+    if snapshot_json is not None and len(snapshot_json.encode("utf-8")) > 1_000_000:
+        raise HTTPException(413, "Los parámetros CAM de la entrega superan el límite de 1 MB.")
+    if payload.snapshot and payload.snapshot.get("mode") not in (None, payload.mode):
+        raise HTTPException(422, "El modo de la instantánea CAM no coincide con el modo de la entrega.")
+
+    existing = db.scalar(select(Submission).where(
+        Submission.exercise_id == exercise_id, Submission.student_id == student.id
+    ))
+    stored_text = (
+        (db.scalar(select(func.coalesce(func.sum(func.length(Submission.nc_text)), 0))
+                   .where(Submission.student_id == student.id)) or 0)
+        + (db.scalar(select(func.coalesce(func.sum(func.length(Submission.project_snapshot_json)), 0))
+                     .where(Submission.student_id == student.id)) or 0)
+        + (db.scalar(select(func.coalesce(func.sum(func.length(SubmissionVersion.nc_text)), 0))
+                     .join(Submission, Submission.id == SubmissionVersion.submission_id)
+                     .where(Submission.student_id == student.id)) or 0)
+        + (db.scalar(select(func.coalesce(func.sum(func.length(SubmissionVersion.project_snapshot_json)), 0))
+                     .join(Submission, Submission.id == SubmissionVersion.submission_id)
+                     .where(Submission.student_id == student.id)) or 0)
+    )
+    if stored_text + len(payload.nc_text) + len(snapshot_json or "") > MAX_SUBMISSION_TEXT_BYTES:
+        raise HTTPException(413, "El espacio de entregas de esta cuenta está lleno (100 MB de NC y parámetros CAM).")
+
+    stored_images = (
+        (db.scalar(select(func.coalesce(func.sum(func.length(Submission.source_image)), 0))
+                   .where(Submission.student_id == student.id)) or 0)
+        + (db.scalar(select(func.coalesce(func.sum(func.length(SubmissionVersion.source_image)), 0))
+                     .join(Submission, Submission.id == SubmissionVersion.submission_id)
+                     .where(Submission.student_id == student.id)) or 0)
+    )
+    if image_bytes is not None and stored_images + len(image_bytes) > MAX_SUBMISSION_IMAGE_BYTES:
+        raise HTTPException(413, "El espacio de imágenes de las entregas está lleno (100 MB).")
+
+    clean_filename = Path(payload.filename.replace("\\", "/")).name[:255] or "programa.nc"
+    clean_title = (payload.project_title or clean_filename).strip()[:160]
+    now = utcnow()
     if existing:
-        existing.nc_text = payload.nc_text; existing.submitted_at = utcnow()
-        existing.feedback = ""; existing.score = None
+        current_version = int(existing.version or 1)
+        if current_version >= MAX_SUBMISSION_VERSIONS:
+            raise HTTPException(409, f"Esta entrega ha alcanzado el límite de {MAX_SUBMISSION_VERSIONS} versiones.")
+        db.add(SubmissionVersion(
+            submission_id=existing.id, version=current_version, nc_text=existing.nc_text,
+            project_mode=existing.project_mode or "nc", project_filename=existing.project_filename or "programa.nc",
+            project_title=existing.project_title, project_snapshot_json=existing.project_snapshot_json,
+            source_image=existing.source_image, source_image_mime_type=existing.source_image_mime_type,
+            source_image_name=existing.source_image_name, source_image_sha256=existing.source_image_sha256,
+            submitted_at=existing.submitted_at,
+        ))
+        existing.version = current_version + 1
+        existing.nc_text = payload.nc_text
+        existing.project_mode = payload.mode
+        existing.project_filename = clean_filename
+        existing.project_title = clean_title
+        existing.project_snapshot_json = snapshot_json
+        existing.source_image = image_bytes
+        existing.source_image_mime_type = image_mime
+        existing.source_image_name = Path((payload.source_image_name or clean_filename).replace("\\", "/")).name[:255] if image_bytes is not None else None
+        existing.source_image_sha256 = hashlib.sha256(image_bytes).hexdigest() if image_bytes is not None else None
+        existing.submitted_at = now
+        existing.feedback = ""
+        existing.score = None
+        version_number = existing.version
     else:
-        db.add(Submission(exercise_id=exercise_id, student_id=student.id, nc_text=payload.nc_text))
+        submission = Submission(
+            exercise_id=exercise_id, student_id=student.id, nc_text=payload.nc_text,
+            project_mode=payload.mode, project_filename=clean_filename, project_title=clean_title,
+            project_snapshot_json=snapshot_json, source_image=image_bytes, source_image_mime_type=image_mime,
+            source_image_name=Path((payload.source_image_name or clean_filename).replace("\\", "/")).name[:255] if image_bytes is not None else None,
+            source_image_sha256=hashlib.sha256(image_bytes).hexdigest() if image_bytes is not None else None,
+            version=1, submitted_at=now,
+        )
+        db.add(submission)
+        version_number = 1
     db.commit()
-    return {"ok": True, "message": "Entrega registrada correctamente."}
+    return {"ok": True, "version": version_number,
+            "message": f"Entrega CAM/NC registrada correctamente (versión {version_number})."}
 
 
 @router.get("/exercises/{exercise_id}/submissions")
@@ -792,9 +927,66 @@ def list_submissions(exercise_id: str, teacher: User = Depends(require_teacher),
     if not exercise or exercise.teacher_id != teacher.id:
         raise HTTPException(404, "Ejercicio no encontrado.")
     rows = db.scalars(select(Submission).where(Submission.exercise_id == exercise_id).order_by(Submission.submitted_at.desc())).all()
-    return {"submissions": [{"id": s.id, "student": user_public(db.get(User, s.student_id)),
-                             "submitted_at": s.submitted_at.isoformat(), "nc_text": s.nc_text,
-                             "feedback": s.feedback, "score": s.score} for s in rows]}
+    result = []
+    for submission in rows:
+        previous = db.scalars(select(SubmissionVersion).where(
+            SubmissionVersion.submission_id == submission.id
+        ).order_by(SubmissionVersion.version.asc())).all()
+        def version_summary(item, current=False):
+            return {
+                "version": item.version, "current": current,
+                "mode": item.project_mode or "nc", "filename": item.project_filename or "programa.nc",
+                "title": item.project_title or "", "has_snapshot": bool(item.project_snapshot_json),
+                "has_source_image": item.source_image is not None,
+                "submitted_at": item.submitted_at.isoformat() if item.submitted_at else None,
+            }
+        result.append({
+            "id": submission.id, "student": user_public(db.get(User, submission.student_id)),
+            "submitted_at": submission.submitted_at.isoformat(), "nc_text": submission.nc_text,
+            "feedback": submission.feedback, "score": submission.score, "version": submission.version or 1,
+            "mode": submission.project_mode or "nc", "filename": submission.project_filename or "programa.nc",
+            "title": submission.project_title or "", "has_snapshot": bool(submission.project_snapshot_json),
+            "has_source_image": submission.source_image is not None,
+            "versions": [version_summary(item) for item in previous] + [version_summary(submission, True)],
+        })
+    return {"submissions": result}
+
+
+@router.get("/submissions/{submission_id}/artifact")
+def get_submission_artifact(submission_id: str, version: int | None = None,
+                            teacher: User = Depends(require_teacher), db: Session = Depends(get_db)):
+    submission = db.get(Submission, submission_id)
+    if not submission:
+        raise HTTPException(404, "Entrega no encontrada.")
+    exercise = db.get(Exercise, submission.exercise_id)
+    if not exercise or exercise.teacher_id != teacher.id:
+        raise HTTPException(404, "Entrega no encontrada.")
+    requested_version = int(version or submission.version or 1)
+    if requested_version == int(submission.version or 1):
+        artifact = submission
+    else:
+        artifact = db.scalar(select(SubmissionVersion).where(
+            SubmissionVersion.submission_id == submission.id,
+            SubmissionVersion.version == requested_version,
+        ))
+    if artifact is None:
+        raise HTTPException(404, "No existe esa versión de la entrega.")
+    try:
+        snapshot = json.loads(artifact.project_snapshot_json) if artifact.project_snapshot_json else {}
+    except (ValueError, TypeError):
+        snapshot = {}
+    return {
+        "id": None,
+        "title": f"Entrega · {exercise.title} · v{requested_version}",
+        "mode": artifact.project_mode or "nc",
+        "filename": artifact.project_filename or "programa.nc",
+        "content": artifact.nc_text,
+        "snapshot": snapshot,
+        "source_image_base64": base64.b64encode(artifact.source_image).decode("ascii") if artifact.source_image is not None else None,
+        "source_image_mime_type": artifact.source_image_mime_type,
+        "source_image_name": artifact.source_image_name,
+        "source_image_sha256": artifact.source_image_sha256,
+    }
 
 
 @router.post("/submissions/{submission_id}/feedback")
