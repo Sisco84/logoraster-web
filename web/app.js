@@ -662,7 +662,7 @@
           toast('El NC se ha generado, pero no se pudo dibujar la trayectoria: '+parseError.message,true);
         }
       }
-      openNcText(result.nc,result.filename,parsedOutput||result,false,true);if(state.currentProjectId)setDirty(true);
+      openNcText(result.nc,result.filename,parsedOutput||result,false,true);
       state.lastMode=prefix;
       status.textContent='G-code generado · abre NC Studio cuando quieras simularlo';
       toast(`Programa generado: ${fmt(result.stats.moves,0)} movimientos. La estimación queda visible en CAM.`);
