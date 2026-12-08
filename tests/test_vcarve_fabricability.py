@@ -229,11 +229,9 @@ def test_anisotropic_distance_field_uses_physical_x_and_y_spacing():
     mask[1:8, 1:8] = True
     distance = build_distance_field(mask, (0.2, 0.4))
 
-    # From the centre to the top edge is three 0.2 mm cells; to the left
-    # edge is three 0.4 mm cells. The EDT must not collapse both to one pitch.
-    assert distance[4, 4] == pytest.approx(0.6)
-    assert distance[4, 4] < distance[4, 4] + 1e-9
-    assert distance[4, 4] == pytest.approx(distance[4, 4])
+    # The nearest outside pixel is four rows away: 4 * 0.2 mm.
+    # A scalar-average EDT would produce a different physical clearance.
+    assert distance[4, 4] == pytest.approx(0.8)
 
 
 def test_anisotropic_vbit_envelope_respects_rectangular_cell_boundary():
