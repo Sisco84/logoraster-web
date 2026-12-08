@@ -24,3 +24,5 @@ def test_project_recovery_uses_account_scoped_indexeddb_and_safe_cloud_revision_
     assert "requires_regeneration:!!state.camNeedsGeneration" in app
     assert "state.camNeedsGeneration" in app
     assert "Genera de nuevo el NC antes de mecanizar" in app
+    assert "project.content?null:{moves:[],bounds:null,metadata:{}}" in app
+    assert "state.camNeedsGeneration)return true" in app
