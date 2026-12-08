@@ -220,7 +220,10 @@
     button.disabled=true;pullButton.disabled=true;setCloudStatus('Comprobando la revisión de tu cuenta…');
     try{
       const remote=await cloudRequest('GET');
-      if(remote.revision>0&&!window.confirm('La cuenta ya tiene una biblioteca (revisión '+remote.revision+'). ¿Quieres sustituirla por la biblioteca de este dispositivo?'))return;
+      if(remote.revision>0&&!window.confirm('La cuenta ya tiene una biblioteca (revisión '+remote.revision+'). ¿Quieres sustituirla por la biblioteca de este dispositivo?')){
+        setCloudStatus('No se han realizado cambios. La biblioteca de la cuenta sigue intacta.','info');
+        return;
+      }
       const saved=await cloudRequest('PUT',{revision:remote.revision,tools});
       localStorage.setItem(cloudMetaKey,JSON.stringify({revision:saved.revision,tools:saved.tools}));
       setCloudStatus('Biblioteca subida a tu cuenta · revisión '+saved.revision+' · '+saved.tools.length+' herramientas.','success');
@@ -233,7 +236,10 @@
     try{
       const remote=await cloudRequest('GET');
       if(remote.revision===0){setCloudStatus('Tu cuenta todavía no tiene una biblioteca sincronizada. Sube primero la de este dispositivo.','pending');return;}
-      if(!window.confirm('Se reemplazará la biblioteca de este dispositivo por la revisión '+remote.revision+' de tu cuenta. ¿Continuar?'))return;
+      if(!window.confirm('Se reemplazará la biblioteca de este dispositivo por la revisión '+remote.revision+' de tu cuenta. ¿Continuar?')){
+        setCloudStatus('No se han realizado cambios. La biblioteca local sigue intacta.','info');
+        return;
+      }
       tools=remote.tools.map(tool=>({...tool,cutProfiles:tool.cutProfiles||{}}));
       selectedTool=tools.some(tool=>tool.id===selectedTool)?selectedTool:(tools[0]?.id||null);
       localStorage.setItem(key,JSON.stringify(tools));
