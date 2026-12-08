@@ -7,7 +7,7 @@ Aplicación CAM web multiusuario basada en los motores Python de **LogoRaster V8
 - **Cuentas y sesiones:** login, cierre de sesión, cambio de contraseña, sesiones persistentes con caducidad y contraseñas hash Argon2id (mínimo 12 caracteres en nuevos registros).
 - **Roles:** `teacher` y `student`. La primera cuenta de profesor se crea mediante el bootstrap del servidor (producción) o el asistente de primera ejecución (modo local). Un administrador puede emitir invitaciones de un solo uso para otros profesores.
 - **Clases:** el profesor crea clases y comparte un código. El alumno crea su cuenta usando ese código o se incorpora después desde el panel.
-- **Actividades:** el profesor publica instrucciones y un NC inicial; el alumno entrega su G-code; el profesor revisa la entrega y añade nota y devolución.
+- **Actividades y entregas CAM/NC:** el profesor publica instrucciones y un NC inicial; el alumno entrega el proyecto actual con NC, modo, parámetros, orígenes e imagen original opcional. Cada reentrega conserva versiones inmutables y el profesor puede abrir una revisión concreta y añadir nota y devolución.
 - **Proyectos CAM:** cada usuario puede guardar, abrir y borrar proyectos aislados por propietario. Un proyecto conserva el NC, el modo, una instantánea versionada de parámetros y origen y, para V-Carve/Z-Depth, la imagen fuente cuando se adjunta y cumple los límites.
 - **Motores CAM:** los endpoints V-Carve, Z-Depth y NC Studio requieren una sesión válida. Los cálculos CAM se limitan a dos procesos concurrentes por instancia, configurable con `MAX_PARALLEL_CAM`.
 - **Seguridad web:** cookies de sesión `HttpOnly`, `SameSite=Strict`, `Secure` en producción, token CSRF ligado a la sesión, Argon2id, limitación de intentos de login por IP/cuenta y de altas por IP, invitaciones de profesor de un solo uso y límites de almacenamiento por usuario.
@@ -85,7 +85,7 @@ La primera inicialización crea al profesor administrador si ese correo todavía
 3. El alumnado abre la misma URL, selecciona «Crear cuenta» y se registra con el código de su clase.
 4. Para incorporar otro profesor, el administrador genera una invitación de un solo uso desde «Administración de cuentas». El profesor utiliza ese código en el formulario de registro.
 5. El profesor crea actividades en una clase, añade instrucciones y opcionalmente pega un programa NC inicial.
-6. El alumno abre la actividad, prepara o modifica su NC y lo entrega desde el panel. El profesor revisa el código y devuelve comentarios y nota.
+6. El alumno abre la actividad, prepara el trabajo en cualquiera de los modos CAM o NC Studio y entrega el proyecto actual. El profesor puede revisar el NC o abrir cada versión CAM/NC con sus parámetros e imagen fuente, y devolver comentarios y nota.
 
 Los códigos de clase se pueden regenerar. Al hacerlo, el código anterior deja de admitir nuevas incorporaciones, pero los miembros existentes permanecen en la clase.
 
@@ -122,15 +122,15 @@ Guarda las copias fuera del propio VPS y prueba periódicamente que se pueden re
 | Compartir/regenerar código de clase | Sí | Sí | No |
 | Publicar actividades | Sí | Sí | No |
 | Ver entregas de su clase | Sí | Sí | No |
-| Entregar NC | No aplica | No aplica | Sí |
+| Entregar proyectos CAM/NC versionados | No aplica | No aplica | Sí |
 | Enviar devoluciones y notas | Sí | Sí | No |
 | Crear invitaciones de profesor | Sí | No | No |
 
 ## Límites actuales y advertencias
 
 - Los archivos de imagen subidos para generar V-Carve/Z-Depth se procesan temporalmente durante el cálculo. Al guardar explícitamente un proyecto CAM, se puede conservar también la imagen original, el modo, los parámetros editables, los orígenes y métricas de referencia; al reabrirlo se restauran los controles y la imagen. Los proyectos NC externos pueden guardarse sin imagen.
-- Límites de proyectos por cuenta: 200 proyectos, 100 MB acumulados de texto NC y 100 MB acumulados de imágenes fuente. Cada imagen de proyecto admite hasta 12 MB y 64 megapíxeles; la instantánea de parámetros admite hasta 1 MB. Los archivos de imagen para generación CAM admiten hasta 25 MB y el texto NC, 15 millones de caracteres.
-- Los ejercicios se asignan a una clase completa. El profesor ve las entregas y puede añadir una devolución y una nota de 0 a 100.
+- Límites de proyectos por cuenta: 200 proyectos, 100 MB acumulados de texto NC y 100 MB acumulados de imágenes fuente. Cada imagen de proyecto admite hasta 12 MB y 64 megapíxeles; la instantánea de parámetros admite hasta 1 MB. Las entregas del Aula tienen cuotas por alumno de 100 MB para NC/parámetros y 100 MB para imágenes; cada imagen se valida con los mismos límites de proyecto. Se conservan hasta 50 versiones por actividad y alumno. Los archivos para generación CAM admiten hasta 25 MB y el texto NC, 15 millones de caracteres.
+- Los ejercicios se asignan a una clase completa. El profesor ve las entregas, abre cualquier versión inmutable del proyecto CAM/NC y puede añadir una devolución y una nota de 0 a 100. Se conservan hasta 50 versiones por entrega.
 - El registro público de alumnos está cerrado por defecto: hace falta un código de clase. Puede abrirse con `ALLOW_OPEN_STUDENT_REGISTRATION=true`, pero no se recomienda en un servidor público sin controles adicionales.
 - El registro limita a 12 altas por IP y hora; el inicio de sesión limita a 10 intentos por combinación de IP/correo cada 15 minutos. Las invitaciones para profesores caducan a los 7 días y se consumen una sola vez.
 - Esta primera entrega no incluye verificación de correo, envío de correo, recuperación automática de contraseña, MFA, gestión avanzada de bajas ni política de privacidad/cookies. El cambio de contraseña sí está disponible dentro de la cuenta. Para un centro real, informa a los usuarios del tratamiento y conservación de sus datos y establece un procedimiento de soporte y recuperación antes de abrir el servicio a gran escala.
