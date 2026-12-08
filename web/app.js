@@ -14,7 +14,7 @@
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1, panX: 0, panY: 0 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
     cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [], stockTimelineMoves:null, stockTimeline:null,
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
-    undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '', currentProjectRevision: null, projectEditToken: 0, autosaveTimer: null, autosaveRunning: false, autosaveConflict: false, recoveryTimer: null,
+    undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '', currentProjectRevision: null, projectEditToken: 0, autosaveTimer: null, autosaveRunning: false, autosaveConflict: false, recoveryTimer: null, camNeedsGeneration: false,
     vGeometryToken: 0, vGeometryTimer: null,
     stockRequestToken: 0, stockRequests: 0,
   };
@@ -380,6 +380,7 @@
         if(previousAlignedUrl)URL.revokeObjectURL(previousAlignedUrl);
         if(previousEffectiveUrl)URL.revokeObjectURL(previousEffectiveUrl);
         if(prefix==='v')scheduleVGeometryRefresh(0);
+        state.camNeedsGeneration=true;
         setDirty(true);
         resolve(true);
       };
@@ -632,7 +633,7 @@
     $('calcTitle').textContent=prefix==='v'?'Calculando V-Carve…':'Calculando Z-Depth…';$('calcMessage').textContent='Analizando imagen, compensación de herramienta y optimización de trayectorias. Los cálculos pueden tardar según el detalle.';$('calcOverlay').hidden=false;await new Promise(requestAnimationFrame);
     try{
       const result=await api(prefix==='v'?'/api/vcarve':'/api/zdepth',{method:'POST',body:prefix==='v'?vForm():zForm()});
-      state.lastNcResult=result;state.lastOutput=result.nc;state.lastName=result.filename;state.lastMode=prefix;
+      state.lastNcResult=result;state.lastOutput=result.nc;state.lastName=result.filename;state.lastMode=prefix;state.camNeedsGeneration=false;
       setMetrics(prefix,result.metrics);updateWorkflowSteps();
       if(prefix==='v'){
         $('vCanvasInfo').textContent='Trayectoria calculada · NC disponible';
@@ -1581,7 +1582,7 @@
     catch(error){console.warn('No se pudo limpiar el borrador local de LogoRaster:',error);}
   }
   async function performProjectAutosave(){
-    if(!state.currentProjectId||!state.dirty||state.autosaveConflict||state.autosaveRunning||!$('ncCode').value.trim())return;
+    if(!state.currentProjectId||!state.dirty||state.autosaveConflict||state.autosaveRunning||state.camNeedsGeneration||!$('ncCode').value.trim())return;
     const token=state.projectEditToken;
     state.autosaveRunning=true;
     $('ncDirty').textContent='Guardando…';
@@ -1612,7 +1613,7 @@
   }
   function scheduleProjectAutosave(delay=1600){
     clearTimeout(state.autosaveTimer);
-    if(!state.currentProjectId||!state.dirty||state.autosaveConflict||!$('ncCode').value.trim())return;
+    if(!state.currentProjectId||!state.dirty||state.autosaveConflict||state.camNeedsGeneration||!$('ncCode').value.trim())return;
     state.autosaveTimer=setTimeout(performProjectAutosave,delay);
   }
   async function flushAutosave(){
@@ -1635,6 +1636,7 @@
       schema_version:1,mode,params:readProjectParams(),
       origins:{v:state.vOrigin.slice(),z:state.zOrigin.slice()},
       image_role:mode==='zdepth'?'heightmap':mode==='vcarve'?'design':'none',
+      requires_regeneration:!!state.camNeedsGeneration,
       metrics:state.lastNcResult?.metrics||null,
       saved_at:new Date().toISOString()
     };
@@ -1677,10 +1679,11 @@
     }
     openNcText(project.content||'',project.filename||'programa.nc',null,false);
     state.lastOutput=project.content||null;state.lastMode=project.mode||'nc';
+    state.camNeedsGeneration=!!snapshot.requires_regeneration||(!project.content&&project.mode!=='nc');
     state.currentProjectId=project.id||null;state.currentProjectTitle=project.title||'';state.currentProjectRevision=Number(project.revision)||null;
     setMode(state.lastMode);
     state.currentProjectTitle=project.title||'';
-    toast(project.content?'Proyecto CAM restaurado. Revisa herramienta, material y origen antes de mecanizar.':'Imagen y parámetros recuperados. Genera el NC para continuar.');
+    toast(state.camNeedsGeneration?'Imagen y parámetros recuperados. Genera de nuevo el NC antes de mecanizar.':'Proyecto CAM restaurado. Revisa herramienta, material y origen antes de mecanizar.');
     return true;
   }
   function applyCutProfileToCam(payload){
