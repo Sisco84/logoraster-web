@@ -24,12 +24,14 @@
     return databasePromise;
   }
 
-  async function save(payload) {
+  async function save(payload, ownerId) {
     if (!payload || !String(payload.content || '').trim()) return false;
     const db = await openDatabase();
-    const id = payload.project_id || 'workspace';
+    const draftKey = payload.project_id || 'workspace';
+    const id = String(ownerId || 'guest') + ':' + draftKey;
     const record = {
       id,
+      owner_id: ownerId || null,
       project_id: payload.project_id || null,
       revision: Number(payload.revision) || null,
       title: payload.title || payload.filename || 'Proyecto sin nombre',
@@ -47,13 +49,13 @@
     return true;
   }
 
-  async function latest() {
+  async function latest(ownerId) {
     const db = await openDatabase();
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readonly');
       const request = tx.objectStore(STORE).getAll();
       request.onsuccess = () => {
-        const records = request.result || [];
+        const records = (request.result || []).filter(record => (record.owner_id || null) === (ownerId || null));
         records.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
         resolve(records[0] || null);
       };
@@ -61,11 +63,11 @@
     });
   }
 
-  async function remove(id) {
+  async function remove(id, ownerId) {
     const db = await openDatabase();
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).delete(id || 'workspace');
+      tx.objectStore(STORE).delete(String(ownerId || 'guest') + ':' + (id || 'workspace'));
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error || new Error('No se pudo borrar el borrador recuperado.'));
       tx.onabort = () => reject(tx.error || new Error('Se canceló la limpieza del borrador.'));
