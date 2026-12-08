@@ -657,3 +657,74 @@ def test_black_margin_crop_uses_axis_reductions_without_full_pixel_coordinate_ar
     assert np.all(np.isfinite(depth))
     assert np.all(np.isfinite(zmap))
     assert np.max(depth) == pytest.approx(0.0)
+
+
+def _reference_link_swept_height_is_safe(x0, y0, z0, x1, y1, z1, zmap,
+                                          x_left, y_top, step_x, step_y, tool_radius_mm):
+    """Previous vectorized whole-patch implementation used as a parity oracle."""
+    radius = float(tool_radius_mm)
+    if radius <= 0:
+        return True
+    rows, cols = zmap.shape
+    reach = radius + 0.5 * np.hypot(step_x, step_y)
+    threshold = min(float(z0), float(z1)) + 1e-6
+    col_min = max(0, int(np.ceil((min(x0, x1) - reach - x_left) / step_x - 0.5)))
+    col_max = min(cols - 1, int(np.floor((max(x0, x1) + reach - x_left) / step_x - 0.5)))
+    row_min = max(0, int(np.ceil((y_top - max(y0, y1) - reach) / step_y - 0.5)))
+    row_max = min(rows - 1, int(np.floor((y_top - min(y0, y1) + reach) / step_y - 0.5)))
+    if row_min > row_max or col_min > col_max:
+        return True
+    patch = zmap[row_min:row_max + 1, col_min:col_max + 1]
+    local_rows, local_cols = np.nonzero(patch > threshold)
+    sample_rows = local_rows + row_min
+    sample_cols = local_cols + col_min
+    cx = x_left + (sample_cols.astype(np.float64) + 0.5) * step_x
+    cy = y_top - (sample_rows.astype(np.float64) + 0.5) * step_y
+    vx, vy = x1 - x0, y1 - y0
+    length_sq = vx * vx + vy * vy
+    if length_sq > 1e-18:
+        fractions = np.clip(((cx - x0) * vx + (cy - y0) * vy) / length_sq, 0.0, 1.0)
+        qx, qy = x0 + fractions * vx, y0 + fractions * vy
+    else:
+        qx, qy = x0, y0
+    return not bool(np.any((cx - qx) ** 2 + (cy - qy) ** 2 <= reach * reach + 1e-12))
+
+
+def test_link_swept_height_chunking_matches_previous_geometry_and_avoids_2d_nonzero(monkeypatch):
+    rng = np.random.default_rng(20261208)
+    zmap = np.full((240, 300), -1.0, dtype=np.float32)
+    active_samples = rng.random(zmap.shape) < 0.025
+    zmap[active_samples] = rng.uniform(-0.2, 0.1, size=int(active_samples.sum()))
+    args = (10.0, 12.0, -0.5, 11.0, 12.2, -0.7, zmap, 0.0, 24.0, 0.1, 0.1, 5.0)
+    expected = _reference_link_swept_height_is_safe(*args)
+
+    original_nonzero = np.nonzero
+
+    def guarded_nonzero(values):
+        assert np.asarray(values).ndim == 1, "The clearance checker must not materialize full 2D coordinate arrays"
+        return original_nonzero(values)
+
+    monkeypatch.setattr(Z.np, "nonzero", guarded_nonzero)
+    assert Z._link_swept_height_is_safe(*args) is expected
+
+
+def test_link_swept_height_chunking_checks_later_blocks_before_approving_link(monkeypatch):
+    zmap = np.full((240, 300), -1.0, dtype=np.float32)
+    # This raised sample lies in the third candidate row block, still inside
+    # the complete cutter reach of the low-Z segment.
+    zmap[168, 105] = 0.0
+    args = (10.0, 12.0, -1.0, 11.0, 12.0, -1.0, zmap, 0.0, 24.0, 0.1, 0.1, 5.0)
+    original_nonzero = np.nonzero
+
+    def guarded_nonzero(values):
+        assert np.asarray(values).ndim == 1
+        return original_nonzero(values)
+
+    monkeypatch.setattr(Z.np, "nonzero", guarded_nonzero)
+    assert Z._link_swept_height_is_safe(*args) is False
+
+
+def test_link_swept_height_chunking_preserves_safe_clearance_result():
+    zmap = np.full((240, 300), -1.0, dtype=np.float32)
+    args = (10.0, 12.0, -0.5, 11.0, 12.0, -0.5, zmap, 0.0, 24.0, 0.1, 0.1, 5.0)
+    assert Z._link_swept_height_is_safe(*args) is True
