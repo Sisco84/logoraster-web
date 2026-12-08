@@ -247,14 +247,15 @@ def analyze_vcarve_fabricability(mask, depth_map, frame, tool_angle,
     )
     report = fabricability_report(target, depth, width_map, frame.spacing, lost_mask)
 
-    coords = np.nonzero(target)
+    target_bounds = _mask_crop_bounds(target)
     edge_margin_mm = None
-    if coords[0].size:
+    if target_bounds is not None:
+        x0, y0, x1, y1 = target_bounds
         edge_margin_mm = float(min(
-            int(coords[1].min()) * frame.step_x,
-            (frame.nx - 1 - int(coords[1].max())) * frame.step_x,
-            int(coords[0].min()) * frame.step_y,
-            (frame.ny - 1 - int(coords[0].max())) * frame.step_y,
+            x0 * frame.step_x,
+            (frame.nx - x1) * frame.step_x,
+            y0 * frame.step_y,
+            (frame.ny - y1) * frame.step_y,
         ))
 
     alerts = []
@@ -310,16 +311,25 @@ def _check_threshold(threshold):
     return threshold
 
 
+def _mask_crop_bounds(mask):
+    """Bounding box of true mask cells without full-image coordinate arrays."""
+    rows = np.flatnonzero(np.any(mask, axis=1))
+    if rows.size == 0:
+        return None
+    cols = np.flatnonzero(np.any(mask, axis=0))
+    if cols.size == 0:
+        return None
+    return (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)
+
+
 def _cropped(im, threshold, invert, crop):
     if not crop:
         return im
     source_mask = np.asarray(im, dtype=np.uint8) < threshold
     if invert:
         source_mask = ~source_mask
-    ys, xs = np.nonzero(source_mask)
-    if xs.size:
-        return im.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
-    return im
+    bounds = _mask_crop_bounds(source_mask)
+    return im.crop(bounds) if bounds is not None else im
 
 
 def effective_vcarve_image(input_file, threshold=128, invert=False, crop=True, gray=None):
@@ -343,9 +353,9 @@ def heightmap_aspect(gray, invert=False, crop_black=False, black_threshold=0):
         return gray.size
     raw = np.asarray(gray, dtype=np.uint8)
     values = (255 - raw) if invert else raw
-    ys, xs = np.nonzero(values > int(black_threshold))
-    if xs.size:
-        return (int(xs.max()) - int(xs.min()) + 1, int(ys.max()) - int(ys.min()) + 1)
+    bounds = _mask_crop_bounds(values > int(black_threshold))
+    if bounds is not None:
+        return (bounds[2] - bounds[0], bounds[3] - bounds[1])
     return gray.size
 
 
@@ -1816,10 +1826,11 @@ def png_to_gcode(
     lost_for_alerts = detect_closed_negative_spaces(target_mask, tool_depth_for_alerts, frame.spacing,
         tool_angle, tool_tip_diameter, tool_diameter)
     fabrication = fabricability_report(target_mask, tool_depth_for_alerts, width_for_alerts, frame.spacing, lost_for_alerts)
-    coords = np.nonzero(target_mask)
-    if coords[0].size:
-        edge_margin_mm = min(int(coords[1].min()) * frame.step_x, (nx - 1 - int(coords[1].max())) * frame.step_x,
-                             int(coords[0].min()) * frame.step_y, (ny - 1 - int(coords[0].max())) * frame.step_y)
+    target_bounds = _mask_crop_bounds(target_mask)
+    if target_bounds is not None:
+        x0, y0, x1, y1 = target_bounds
+        edge_margin_mm = min(x0 * frame.step_x, (nx - x1) * frame.step_x,
+                             y0 * frame.step_y, (ny - y1) * frame.step_y)
     else:
         edge_margin_mm = 0.0
     geometry_alerts = []
@@ -1865,8 +1876,8 @@ def png_to_gcode(
         "preview": im,
         "depth_preview": Image.fromarray(depth_map_to_grayscale(tool_depth_for_alerts, effective_max_depth), mode="L"),
         "mask": mask,
-        "model_width_mm": (int(np.nonzero(target_mask)[1].max()) - int(np.nonzero(target_mask)[1].min()) + 1) * frame.step_x if target_mask.any() else 0.0,
-        "model_height_mm": (int(np.nonzero(target_mask)[0].max()) - int(np.nonzero(target_mask)[0].min()) + 1) * frame.step_y if target_mask.any() else 0.0,
+        "model_width_mm": (target_bounds[2] - target_bounds[0]) * frame.step_x if target_bounds is not None else 0.0,
+        "model_height_mm": (target_bounds[3] - target_bounds[1]) * frame.step_y if target_bounds is not None else 0.0,
         "geometry_alerts": geometry_alerts,
     }
     return result

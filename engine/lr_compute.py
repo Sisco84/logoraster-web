@@ -48,11 +48,14 @@ def compute_vcarve(P: dict, image_path: str) -> dict:
         path_mask, path_depth, depth_mm=depth, frame=frame, planner=P.get("planner", "islands"), adaptive=True,
         feed_cut=P["feed"], feed_plunge=P["plunge"], rapid=P["rapid"], z_safe=P["zsafe"],
         z_travel=P["ztravel"], spindle=P["spindle"])
-    ys, xs = np.nonzero(target)
-    w_mm = (xs.max() - xs.min() + 1) * frame.step_x
-    h_mm = (ys.max() - ys.min() + 1) * frame.step_y
-    margin = min(xs.min() * frame.step_x, (nx - 1 - xs.max()) * frame.step_x,
-                 ys.min() * frame.step_y, (ny - 1 - ys.max()) * frame.step_y)
+    target_bounds = E._mask_crop_bounds(target)
+    if target_bounds is None:
+        raise ValueError("La máscara V-Carve no contiene celdas mecanizables.")
+    x0, y0, x1, y1 = target_bounds
+    w_mm = (x1 - x0) * frame.step_x
+    h_mm = (y1 - y0) * frame.step_y
+    margin = min(x0 * frame.step_x, (nx - x1) * frame.step_x,
+                 y0 * frame.step_y, (ny - y1) * frame.step_y)
     geom = E.vbit_geometry(angle, depth, dia, tip, cut)
     return {
         "mode": "V-CARVE", "frame": frame, "size": frame.width, "nx": nx, "ny": ny, "n": max(nx, ny), "step": step,

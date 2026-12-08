@@ -97,19 +97,8 @@ def _image_b64(image) -> str:
 
 
 def _mask_crop_bounds(mask: np.ndarray) -> tuple[int, int, int, int] | None:
-    """Find the bounding box of true mask cells with row/column reductions.
-
-    Unlike a full two-dimensional nonzero coordinate extraction, this avoids
-    allocating two image-sized index arrays. Memory stays proportional to
-    image width plus height rather than foreground-pixel count.
-    """
-    rows = np.flatnonzero(np.any(mask, axis=1))
-    if rows.size == 0:
-        return None
-    cols = np.flatnonzero(np.any(mask, axis=0))
-    if cols.size == 0:
-        return None
-    return (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)
+    """Use the shared V-Carve engine helper for preview crop alignment."""
+    return E._mask_crop_bounds(mask)
 
 
 def _vcarve_aligned_color_preview(input_path: str, width: int, height: int,
