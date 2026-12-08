@@ -13,6 +13,8 @@ def test_project_recovery_uses_account_scoped_indexeddb_and_safe_cloud_revision_
     assert "filter(record => (record.owner_id || null) === (ownerId || null))" in recovery
     assert "window.LogoRasterRecovery.save(payload" in app
     assert "scheduleLocalRecovery" in app
+    assert "⚠ NC pendiente de regenerar" in app
+    assert "Genera de nuevo el NC antes de mecanizar" in app
     assert "clearTimeout(state.recoveryTimer)" in app
     assert "window.addEventListener('online'" in app
     assert "clearLocalRecovery('workspace')" in app
