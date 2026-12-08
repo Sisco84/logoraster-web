@@ -25,3 +25,15 @@ def test_learning_exercises_include_supported_and_unsupported_topics():
                  "Arcos en el plano XY", "Ciclo de taladrado G83", "Desplazamiento lógico G92",
                  "G83", "G92.1", "insertSnippet"):
         assert term in library
+
+
+def test_classroom_submissions_send_cam_artifacts_and_allow_opening_immutable_versions():
+    account = Path("web/account.js").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    assert "const artifact = await app.exportProject()" in account
+    assert "source_image_base64: artifact.source_image_base64 || null" in account
+    assert "snapshot: artifact.snapshot || null" in account
+    assert "data-submission-artifact" in account
+    assert "/artifact?version=" in account
+    assert "read_only_copy: True" in Path("accounts.py").read_text(encoding="utf-8")
+    assert "title:state.currentProjectTitle" in app
