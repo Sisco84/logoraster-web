@@ -1565,11 +1565,11 @@
   }
   function scheduleLocalRecovery(delay=850){
     clearTimeout(state.recoveryTimer);
-    if(!window.LogoRasterRecovery||!$('ncCode').value.trim())return;
+    if(!window.LogoRasterRecovery||(!$('ncCode').value.trim()&&!state.vImage&&!state.zImage))return;
     const token=state.projectEditToken;
     state.recoveryTimer=setTimeout(async()=>{
       try{
-        const payload=await exportProject();
+        const payload=await exportProject({allowEmpty:true});
         if(token===state.projectEditToken&&state.dirty)await window.LogoRasterRecovery.save(payload,window.LogoRasterAccount?.user?.id);
       }catch(error){console.warn('No se pudo guardar el borrador local de LogoRaster:',error);}
     },delay);
@@ -1580,7 +1580,7 @@
     catch(error){console.warn('No se pudo limpiar el borrador local de LogoRaster:',error);}
   }
   async function performProjectAutosave(){
-    if(!state.currentProjectId||!state.dirty||state.autosaveConflict||state.autosaveRunning)return;
+    if(!state.currentProjectId||!state.dirty||state.autosaveConflict||state.autosaveRunning||!$('ncCode').value.trim())return;
     const token=state.projectEditToken;
     state.autosaveRunning=true;
     $('ncDirty').textContent='Guardando…';
@@ -1611,7 +1611,7 @@
   }
   function scheduleProjectAutosave(delay=1600){
     clearTimeout(state.autosaveTimer);
-    if(!state.currentProjectId||!state.dirty||state.autosaveConflict)return;
+    if(!state.currentProjectId||!state.dirty||state.autosaveConflict||!$('ncCode').value.trim())return;
     state.autosaveTimer=setTimeout(performProjectAutosave,delay);
   }
   async function flushAutosave(){
@@ -1623,10 +1623,11 @@
     if(state.dirty&&!state.autosaveConflict&&state.currentProjectId)await performProjectAutosave();
     return !state.dirty;
   }
-  async function exportProject(){
-    const content=$('ncCode').value;
-    if(!content.trim())throw new Error('Genera o abre un programa NC antes de guardar el proyecto.');
-    const mode=state.lastMode||'nc';
+  async function exportProject({allowEmpty=false}={}){
+    let content=$('ncCode').value;
+    if(!content.trim()&&!allowEmpty)throw new Error('Genera o abre un programa NC antes de guardar el proyecto.');
+    if(allowEmpty&&!state.lastOutput&&state.mode!=='nc')content='';
+    const mode=allowEmpty&&state.mode!=='nc'?state.mode:(state.lastMode||'nc');
     const image=mode==='zdepth'?state.zImage:mode==='vcarve'?state.vImage:null;
     const imageBase64=await fileToBase64(image);
     const snapshot={
@@ -1642,7 +1643,7 @@
       source_image_name:image?.name||null};
   }
   async function loadProject(project){
-    if(!project||!project.content)throw new Error('El proyecto no contiene un programa NC.');
+    if(!project||(!project.content&&!project.source_image_base64&&!project.snapshot))throw new Error('El borrador no contiene datos recuperables.');
     const snapshot=project.snapshot||{};
     const params=snapshot.params||{};
     for(const [id,value] of Object.entries(params)){
@@ -1673,12 +1674,12 @@
     if(snapshot.params?.vAngle){
       document.querySelectorAll('#vAngles button').forEach(button=>button.classList.toggle('selected',Number(button.dataset.angle)===Number(snapshot.params.vAngle)));
     }
-    openNcText(project.content,project.filename||'programa.nc',null,false);
-    state.lastOutput=project.content;state.lastMode=project.mode||'nc';
+    openNcText(project.content||'',project.filename||'programa.nc',null,false);
+    state.lastOutput=project.content||null;state.lastMode=project.mode||'nc';
     state.currentProjectId=project.id||null;state.currentProjectTitle=project.title||'';state.currentProjectRevision=Number(project.revision)||null;
     setMode(state.lastMode);
     state.currentProjectTitle=project.title||'';
-    toast('Proyecto CAM restaurado. Revisa herramienta, material y origen antes de mecanizar.');
+    toast(project.content?'Proyecto CAM restaurado. Revisa herramienta, material y origen antes de mecanizar.':'Imagen y parámetros recuperados. Genera el NC para continuar.');
     return true;
   }
   function applyCutProfileToCam(payload){
