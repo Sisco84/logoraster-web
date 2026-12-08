@@ -200,6 +200,8 @@ class WorkFrame:
     @property
     def step(self): return 0.5 * (self.step_x + self.step_y)
     @property
+    def spacing(self): return (self.step_y, self.step_x)
+    @property
     def center(self): return (self.xmin + self.width / 2.0, self.ymin + self.height / 2.0)
 
     def col_x(self, col): return self.xmin + (col + 0.5) * self.step_x
@@ -241,9 +243,9 @@ def analyze_vcarve_fabricability(mask, depth_map, frame, tool_angle,
 
     width_map = build_vbit_width_map(depth, tool_angle, tip_diameter, tool_diameter)
     lost_mask = detect_closed_negative_spaces(
-        target, depth, frame.step, tool_angle, tip_diameter, tool_diameter
+        target, depth, frame.spacing, tool_angle, tip_diameter, tool_diameter
     )
-    report = fabricability_report(target, depth, width_map, frame.step, lost_mask)
+    report = fabricability_report(target, depth, width_map, frame.spacing, lost_mask)
 
     coords = np.nonzero(target)
     edge_margin_mm = None
@@ -514,7 +516,10 @@ def constrain_path_depth_to_target(path_mask, target_mask, step_mm, depth_max, t
     if tan_half <= 0:
         return np.zeros_like(base)
     clearance = conservative_clearance_map(target)
-    safe_mm = np.maximum(0.0, clearance - 0.72) * float(step_mm)
+    # Use the smaller physical cell pitch for this pixel-space lower bound.
+    # This deliberately underestimates clearance on anisotropic rasters.
+    spacing_y, spacing_x = (float(step_mm), float(step_mm)) if np.isscalar(step_mm) else map(float, step_mm)
+    safe_mm = np.maximum(0.0, clearance - 0.72) * min(spacing_x, spacing_y)
     safe_depth = np.maximum(0.0, (safe_mm - float(tip_diameter)/2.0) / tan_half)
     if tool_diameter is not None:
         max_tool_depth = max(0.0, (float(tool_diameter)/2.0-float(tip_diameter)/2.0)/tan_half)
@@ -1755,7 +1760,7 @@ def png_to_gcode(
 
     safe_adaptive_depth = None
     if adaptive_vcarve:
-        safe_adaptive_depth = constrain_path_depth_to_target(target_mask, target_mask, step, depth_mm,
+        safe_adaptive_depth = constrain_path_depth_to_target(target_mask, target_mask, frame.spacing, depth_mm,
             tool_angle, tool_tip_diameter, tool_diameter, tool_cut_length)
         # Cells that cannot safely accommodate even the minimum cut are omitted.
         mask = target_mask & (safe_adaptive_depth >= 0.05)
@@ -1804,13 +1809,13 @@ def png_to_gcode(
         f.write("\n".join(header + g.lines) + "\n")
     finalize_gcode(output_file)
 
-    tool_depth_for_alerts = build_vbit_depth_map(target_mask, step, tool_angle, depth_mm,
+    tool_depth_for_alerts = build_vbit_depth_map(target_mask, frame.spacing, tool_angle, depth_mm,
         tool_tip_diameter, tool_diameter, tool_cut_length)
     width_for_alerts = build_vbit_width_map(tool_depth_for_alerts, tool_angle,
         tool_tip_diameter, tool_diameter)
-    lost_for_alerts = detect_closed_negative_spaces(target_mask, tool_depth_for_alerts, step,
+    lost_for_alerts = detect_closed_negative_spaces(target_mask, tool_depth_for_alerts, frame.spacing,
         tool_angle, tool_tip_diameter, tool_diameter)
-    fabrication = fabricability_report(target_mask, tool_depth_for_alerts, width_for_alerts, step, lost_for_alerts)
+    fabrication = fabricability_report(target_mask, tool_depth_for_alerts, width_for_alerts, frame.spacing, lost_for_alerts)
     coords = np.nonzero(target_mask)
     if coords[0].size:
         edge_margin_mm = min(int(coords[1].min()) * frame.step_x, (nx - 1 - int(coords[1].max())) * frame.step_x,
