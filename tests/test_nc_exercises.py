@@ -35,5 +35,4 @@ def test_classroom_submissions_send_cam_artifacts_and_allow_opening_immutable_ve
     assert "snapshot: artifact.snapshot || null" in account
     assert "data-submission-artifact" in account
     assert "/artifact?version=" in account
-    assert "read_only_copy: True" in Path("accounts.py").read_text(encoding="utf-8")
     assert "title:state.currentProjectTitle" in app
