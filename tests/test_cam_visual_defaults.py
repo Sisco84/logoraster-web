@@ -141,7 +141,7 @@ def test_webgl_fallback_and_accessible_control_names_are_improved():
 def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/style.css?v=stock-calculation-live-1"' in html
+    assert 'href="/assets/style.css?v=tool-cloud-sync-1"' in html
     assert '<script src="/assets/app.js?v=stock-calculation-live-1"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-y-sign-fix-3"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
@@ -228,7 +228,7 @@ def test_aula_theme_toggle_has_explicit_action_label_and_full_light_nc_editor():
 def test_repaired_frontend_assets_have_fresh_cache_versions():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/style.css?v=stock-calculation-live-1"' in html
+    assert 'href="/assets/style.css?v=tool-cloud-sync-1"' in html
     assert 'href="/assets/ui-aether.css?v=nc-light-switches-4"' in html
     assert '<script src="/assets/stock3d.js?v=stock-y-sign-fix-3"></script>' in html
     assert '<script src="/assets/app.js?v=stock-calculation-live-1"></script>' in html
