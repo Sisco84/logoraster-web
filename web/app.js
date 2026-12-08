@@ -1549,7 +1549,7 @@
   ];
   PROJECT_PARAM_IDS.forEach(id=>{
     const element=$(id);if(!element)return;
-    const mark=()=>{if(!state.skipInput)setDirty(true);};
+    const mark=()=>{if(!state.skipInput){if(id.startsWith('v')||id.startsWith('z'))state.camNeedsGeneration=true;setDirty(true);}};
     element.addEventListener('input',mark);
     element.addEventListener('change',mark);
   });
