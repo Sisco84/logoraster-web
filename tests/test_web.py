@@ -3,7 +3,7 @@ from PIL import Image, ImageDraw
 import base64
 from pathlib import Path
 import io
-from app import app
+from app import app, _parse_summary
 from accounts import init_db
 init_db()
 
@@ -250,3 +250,27 @@ def test_vcarve_corner_origin_and_rectangular_frame():
     text=r.json()['nc']
     assert '(Origen: esquina inferior izquierda | X 0 a 80 | Y 0 a 40)' in text
     assert '(#DGWZ RECT [0.000,80.000,0.000,40.000,-10.400,0.000])' in text
+
+
+def test_nc_parse_summary_uses_exact_single_pass_statistics():
+    source = """G21 G90 G17
+G0 X-4 Y2 Z5
+G1 Z-1 F200
+G1 X6 Y2 F500
+G0 Z5
+G1 X6 Y8 Z-2 F500
+M30"""
+    summary = _parse_summary(source)
+    stats = summary["stats"]
+    assert stats["moves"] == len(summary["parsed"].moves)
+    assert stats["cut_moves"] == 3
+    assert stats["rapid_moves"] == 2
+    assert stats["max_depth_mm"] == 2.0
+    assert summary["bounds"] == {
+        "xmin": -4.0, "xmax": 6.0,
+        "ymin": 2.0, "ymax": 8.0,
+        "zmin": -2.0, "zmax": -1.0,
+    }
+    assert stats["cut_length_mm"] > 0
+    assert stats["rapid_length_mm"] > 0
+
