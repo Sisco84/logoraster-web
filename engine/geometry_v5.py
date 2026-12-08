@@ -6,19 +6,28 @@ import numpy as np
 from scipy.ndimage import distance_transform_edt, label, gaussian_filter, binary_dilation
 
 
+def _spacing_yx(step_mm):
+    """Normalize scalar or (step_y, step_x) physical pixel spacing."""
+    if np.isscalar(step_mm):
+        sy = sx = float(step_mm)
+    else:
+        values = tuple(step_mm)
+        if len(values) != 2:
+            raise ValueError('step_mm debe ser escalar o (step_y, step_x)')
+        sy, sx = map(float, values)
+    if not all(math.isfinite(v) and v > 0 for v in (sy, sx)):
+        raise ValueError('step_mm debe ser positivo y finito')
+    return sy, sx
+
+
 def build_distance_field(mask, step_mm=1.0):
-    """Distancia euclídea de cada píxel negro al borde/fondo, en mm.
-    Se añade un borde exterior blanco para que las formas que tocan el marco
-    también tengan una distancia definida.
-    """
+    """Distancia euclídea al borde en mm; admite píxeles rectangulares."""
     mask = np.asarray(mask, dtype=bool)
-    step = float(step_mm)
     if mask.ndim != 2 or not mask.size:
         raise ValueError('La máscara debe ser una matriz 2D no vacía')
-    if not math.isfinite(step) or step <= 0:
-        raise ValueError('step_mm debe ser positivo y finito')
+    sy, sx = _spacing_yx(step_mm)
     padded = np.pad(mask, 1, constant_values=False)
-    dist = distance_transform_edt(padded, sampling=(step, step))[1:-1, 1:-1]
+    dist = distance_transform_edt(padded, sampling=(sy, sx))[1:-1, 1:-1]
     return dist.astype(np.float32)
 
 
@@ -31,13 +40,11 @@ def build_vbit_depth_map(mask, step_mm, tool_angle, depth_max,
     the historical ideal sharp-cone behaviour for API compatibility.
     """
     angle = float(tool_angle)
-    step = float(step_mm)
+    step_y, step_x = _spacing_yx(step_mm)
     depth_limit = float(depth_max)
     tip_dia = float(tip_diameter)
     if not math.isfinite(angle) or not 0 < angle < 180:
         raise ValueError('Ángulo V debe estar entre 0 y 180°')
-    if not math.isfinite(step) or step <= 0:
-        raise ValueError('step_mm debe ser > 0')
     if not math.isfinite(depth_limit) or depth_limit < 0:
         raise ValueError('depth_max no puede ser negativo')
     if not math.isfinite(tip_dia) or tip_dia < 0:
@@ -66,12 +73,11 @@ def build_vbit_depth_map(mask, step_mm, tool_angle, depth_max,
         tan_half = float(profile["tan_half"])
         tip_radius = float(profile["tip_radius"])
     effective_limit = min(depth_limit, effective_cut_length, max_depth_by_diameter)
-    dist_mm = build_distance_field(mask, step)
+    dist_mm = build_distance_field(mask, (step_y, step_x))
     # EDT distances are measured between pixel centres. The target boundary can
-    # lie up to half a pixel diagonal closer than the nearest outside centre.
-    # Subtract that cell margin so the V-bit's swept cone remains inside the
-    # actual raster-cell region, including diagonal corners.
-    cell_boundary_margin = 0.5 * math.hypot(step, step)
+    # lie up to half a physical pixel diagonal closer than the nearest outside
+    # centre, including when the raster cells are not square.
+    cell_boundary_margin = 0.5 * math.hypot(step_y, step_x)
     usable_clearance = np.maximum(0.0, dist_mm - cell_boundary_margin)
     depth = np.maximum(0.0, (usable_clearance - tip_radius) / tan_half)
     return np.where(target, np.minimum(depth, effective_limit), 0).astype(np.float32)
@@ -108,14 +114,12 @@ def detect_closed_negative_spaces(mask, depth_map, step_mm, tool_angle,
     """
     target = np.asarray(mask, dtype=bool)
     depth = np.asarray(depth_map, dtype=np.float32)
-    step = float(step_mm)
+    step_y, step_x = _spacing_yx(step_mm)
     angle = float(tool_angle)
     tip = float(tip_diameter)
 
     if target.ndim != 2 or not target.size or depth.shape != target.shape:
         raise ValueError("La máscara y el mapa de profundidad deben ser matrices 2D no vacías del mismo tamaño.")
-    if not math.isfinite(step) or step <= 0:
-        raise ValueError("step_mm debe ser positivo y finito.")
     if not math.isfinite(angle) or not 0 < angle < 180:
         raise ValueError("El ángulo V debe estar entre 0 y 180°.")
     if not math.isfinite(tip) or tip < 0:
@@ -134,8 +138,11 @@ def detect_closed_negative_spaces(mask, depth_map, step_mm, tool_angle,
         return np.zeros_like(target)
     edge_ids = np.unique(np.r_[labels[0], labels[-1], labels[:, 0], labels[:, -1]])
     edge_set = set(int(value) for value in edge_ids)
-    gap_dist = distance_transform_edt(white, sampling=(step, step))
+    gap_dist = distance_transform_edt(white, sampling=(step_y, step_x))
     gap_width = 2.0 * gap_dist
+    # Keep the historical half-pitch warning tolerance without inflating it
+    # on rectangular cells; the swept-cone boundary uses the stricter diagonal.
+    half_cell_pitch = 0.5 * min(step_y, step_x)
     tan_half = math.tan(math.radians(angle / 2.0))
     lost = np.zeros_like(target)
 
@@ -152,7 +159,7 @@ def detect_closed_negative_spaces(mask, depth_map, step_mm, tool_angle,
         opening = tip + 2.0 * local_depth * tan_half
         if diameter is not None:
             opening = min(opening, diameter)
-        lost |= cavity & (gap_width <= opening + step * 0.5)
+        lost |= cavity & (gap_width <= opening + half_cell_pitch)
 
     return lost
 
@@ -178,7 +185,8 @@ def render_birch(depth_map, depth_max, oiled=False):
 
 def fabricability_report(mask, depth_map, width_map, step_mm, lost_mask=None):
     mask=np.asarray(mask,bool); depth=np.asarray(depth_map); width=np.asarray(width_map)
-    area_cm2=float(np.count_nonzero(depth>0))*float(step_mm)**2/100
+    step_y, step_x = _spacing_yx(step_mm)
+    area_cm2=float(np.count_nonzero(depth>0))*step_x*step_y/100
     max_depth=float(depth.max()) if depth.size else 0
     max_width=float(width.max()) if width.size else 0
     # detalle mínimo: mínimo ancho del relieve con valor no cero, robusto a un píxel aislado
