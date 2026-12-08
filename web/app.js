@@ -40,7 +40,7 @@
     const response = await fetch(url, {...options,headers});
     let body;
     try { body = await response.json(); } catch { body = {detail: await response.text()}; }
-    if (!response.ok) throw new Error(body.detail || body.message || `Error HTTP ${response.status}`);
+    if (!response.ok) { const detail=body.detail; const error=new Error(typeof detail==='string'?detail:(detail?.message||body.message||`Error HTTP ${response.status}`)); error.status=response.status; throw error; }
     return body;
   }
   function num(id) { return Number($(id).value); }
