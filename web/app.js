@@ -663,7 +663,7 @@
         }
       }
       openNcText(result.nc,result.filename,parsedOutput||result,false,true);
-      state.lastMode=prefix;
+      state.lastMode=prefix;setDirty(true);
       status.textContent='G-code generado · abre NC Studio cuando quieras simularlo';
       toast(`Programa generado: ${fmt(result.stats.moves,0)} movimientos. La estimación queda visible en CAM.`);
     }catch(err){status.textContent='No se pudo calcular: '+err.message;toast(err.message,true);}finally{$('calcOverlay').hidden=true;button.disabled=false;button.textContent=original;}
