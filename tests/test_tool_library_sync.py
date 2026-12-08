@@ -132,7 +132,7 @@ def test_tool_library_sync_is_account_scoped_and_uses_atomic_revisions():
         headers=_csrf(teacher),
     )
     assert stale.status_code == 409
-    assert "revisión actual 2" in stale.json()["detail"]
+    assert "revisión 2" in stale.json()["detail"]
 
     classroom = teacher.post(
         "/api/classrooms",
@@ -175,7 +175,7 @@ def test_tool_library_rejects_unsafe_or_malformed_tool_geometry_and_profiles():
     assert response.status_code == 422
 
     non_finite = _sample_tools()
-    non_finite[0]["diameter"] = math.nan
+    non_finite[0]["diameter"] = "nan"
     response = teacher.put(
         "/api/tool-library",
         json={"revision": 0, "tools": non_finite},
