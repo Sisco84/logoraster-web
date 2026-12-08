@@ -653,3 +653,7 @@
 .nav-item:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 body[data-theme="aula"] .nav-item:hover,body[data-theme="aula"] .nav-item:focus-visible{background:#e5edf5!important;color:#17364e!important}
 body:not([data-theme="aula"]) .nav-item:hover,body:not([data-theme="aula"]) .nav-item:focus-visible{background:#1b344a!important;color:#f1f7fc!important}
+
+.submission-artifact-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:5px 0}
+.submission-artifact-actions select{max-width:100%;min-width:0;background:#091522;border:1px solid #30485f;border-radius:4px;color:#dce9f3;padding:6px;font:9px var(--sans)}
+.submission-artifact-actions .btn{font-size:8px;padding:6px 8px}
