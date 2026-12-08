@@ -13,9 +13,19 @@ def test_project_recovery_uses_account_scoped_indexeddb_and_safe_cloud_revision_
     assert "filter(record => (record.owner_id || null) === (ownerId || null))" in recovery
     assert "window.LogoRasterRecovery.save(payload" in app
     assert "scheduleLocalRecovery" in app
+    assert "clearTimeout(state.recoveryTimer)" in app
     assert "window.addEventListener('online'" in app
     assert "clearLocalRecovery('workspace')" in app
     assert "offerLocalRecovery" in account
     assert "Number(cloud.revision) !== Number(draft.revision)" in account
     assert "project.title = `Recuperación de ${draft.title || 'proyecto'}`" in account
-    assert 'src="/assets/project-recovery.js?v=project-recovery-1"' in html
+    assert 'src="/assets/project-recovery.js?v=project-recovery-2"' in html
+
+    assert "allowEmpty:true" in app
+    assert "requires_regeneration:!!state.camNeedsGeneration" in app
+    assert "state.camNeedsGeneration" in app
+    assert "state.vOrigin=p;state.camNeedsGeneration=true" in app
+    assert "state.zOrigin=p;state.camNeedsGeneration=true" in app
+    assert "Genera de nuevo el NC antes de mecanizar" in app
+    assert "project.content?null:{moves:[],bounds:null,metadata:{}}" in app
+    assert "state.camNeedsGeneration)return true" in app

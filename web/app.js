@@ -14,7 +14,7 @@
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1, panX: 0, panY: 0 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
     cachedCanvas: null, bounds: null, analysis: null, lastNcResult: null, operations: [], stockTimelineMoves:null, stockTimeline:null,
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
-    undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '', currentProjectRevision: null, projectEditToken: 0, autosaveTimer: null, autosaveRunning: false, autosaveConflict: false, recoveryTimer: null,
+    undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '', currentProjectRevision: null, projectEditToken: 0, autosaveTimer: null, autosaveRunning: false, autosaveConflict: false, recoveryTimer: null, camNeedsGeneration: false,
     vGeometryToken: 0, vGeometryTimer: null,
     stockRequestToken: 0, stockRequests: 0,
   };
@@ -88,8 +88,8 @@
     const idx=originPoints.findIndex(p=>p[0]===selected()[0]&&p[1]===selected()[1]);
     if(idx>=0){grid.children[idx].classList.add('selected');$(labelId).textContent=originNames[idx];}
   }
-  createOriginGrid('vOriginGrid',()=>state.vOrigin,p=>{state.vOrigin=p;invalidateVToolpath();updateFrameReadout('v');renderVWorkpiece();scheduleVDepthPreview(180);setDirty(true);},'vOriginLabel');
-  createOriginGrid('zOriginGrid',()=>state.zOrigin,p=>{state.zOrigin=p;updateFrameReadout('z');setDirty(true);},'zOriginLabel');
+  createOriginGrid('vOriginGrid',()=>state.vOrigin,p=>{state.vOrigin=p;state.camNeedsGeneration=true;invalidateVToolpath();updateFrameReadout('v');renderVWorkpiece();scheduleVDepthPreview(180);setDirty(true);},'vOriginLabel');
+  createOriginGrid('zOriginGrid',()=>state.zOrigin,p=>{state.zOrigin=p;state.camNeedsGeneration=true;updateFrameReadout('z');setDirty(true);},'zOriginLabel');
 
   function updateFrameReadout(prefix) {
     const w=num(prefix==='v'?'vWidth':'zWidth'), h=num(prefix==='v'?'vHeight':'zHeight');
@@ -380,6 +380,8 @@
         if(previousAlignedUrl)URL.revokeObjectURL(previousAlignedUrl);
         if(previousEffectiveUrl)URL.revokeObjectURL(previousEffectiveUrl);
         if(prefix==='v')scheduleVGeometryRefresh(0);
+        state.camNeedsGeneration=true;
+        setDirty(true);
         resolve(true);
       };
       img.onerror=()=>{URL.revokeObjectURL(url);img.onload=null;img.onerror=null;toast('No se pudo abrir la imagen.',true);resolve(false);};
@@ -631,7 +633,7 @@
     $('calcTitle').textContent=prefix==='v'?'Calculando V-Carve…':'Calculando Z-Depth…';$('calcMessage').textContent='Analizando imagen, compensación de herramienta y optimización de trayectorias. Los cálculos pueden tardar según el detalle.';$('calcOverlay').hidden=false;await new Promise(requestAnimationFrame);
     try{
       const result=await api(prefix==='v'?'/api/vcarve':'/api/zdepth',{method:'POST',body:prefix==='v'?vForm():zForm()});
-      state.lastNcResult=result;state.lastOutput=result.nc;state.lastName=result.filename;state.lastMode=prefix;
+      state.lastNcResult=result;state.lastOutput=result.nc;state.lastName=result.filename;state.lastMode=prefix;state.camNeedsGeneration=false;
       setMetrics(prefix,result.metrics);updateWorkflowSteps();
       if(prefix==='v'){
         $('vCanvasInfo').textContent='Trayectoria calculada · NC disponible';
@@ -759,7 +761,7 @@
       $('ncDirty').style.color='#e7bb72';
       scheduleLocalRecovery();scheduleProjectAutosave();
     }else{
-      clearTimeout(state.autosaveTimer);state.autosaveConflict=false;
+      clearTimeout(state.autosaveTimer);clearTimeout(state.recoveryTimer);state.autosaveConflict=false;
       $('ncDirty').textContent='Guardado';$('ncDirty').style.color='#6e879c';
     }
   }
@@ -768,7 +770,7 @@
   });
   function openNcText(text,name,parsedResult=null,dirty=false,preserveProject=false){
     invalidateStockCalculation();
-    stopPlayback();if(!preserveProject){state.currentProjectId=null;state.currentProjectTitle='';state.currentProjectRevision=null;}
+    stopPlayback();if(!preserveProject){state.currentProjectId=null;state.currentProjectTitle='';state.currentProjectRevision=null;state.camNeedsGeneration=false;}
     state.ncText=text;state.ncName=name||'programa.nc';state.lastMode='nc';state.currentMove=0;state.currentSourceLine=0;state.analysis=null;state.moveElapsed=0;state.hasPlaybackTime=false;
     $('ncCode').value=text;$('ncCode').setSelectionRange(0,0);$('ncCode').scrollTop=0;
     $('ncGutter').scrollTop=0;$('ncHighlight').scrollTop=0;
@@ -1547,7 +1549,7 @@
   ];
   PROJECT_PARAM_IDS.forEach(id=>{
     const element=$(id);if(!element)return;
-    const mark=()=>{if(!state.skipInput)setDirty(true);};
+    const mark=()=>{if(!state.skipInput){if(id.startsWith('v')||id.startsWith('z'))state.camNeedsGeneration=true;setDirty(true);}};
     element.addEventListener('input',mark);
     element.addEventListener('change',mark);
   });
@@ -1565,11 +1567,11 @@
   }
   function scheduleLocalRecovery(delay=850){
     clearTimeout(state.recoveryTimer);
-    if(!window.LogoRasterRecovery||!$('ncCode').value.trim())return;
+    if(!window.LogoRasterRecovery||(!$('ncCode').value.trim()&&!state.vImage&&!state.zImage))return;
     const token=state.projectEditToken;
     state.recoveryTimer=setTimeout(async()=>{
       try{
-        const payload=await exportProject();
+        const payload=await exportProject({allowEmpty:true});
         if(token===state.projectEditToken&&state.dirty)await window.LogoRasterRecovery.save(payload,window.LogoRasterAccount?.user?.id);
       }catch(error){console.warn('No se pudo guardar el borrador local de LogoRaster:',error);}
     },delay);
@@ -1580,7 +1582,7 @@
     catch(error){console.warn('No se pudo limpiar el borrador local de LogoRaster:',error);}
   }
   async function performProjectAutosave(){
-    if(!state.currentProjectId||!state.dirty||state.autosaveConflict||state.autosaveRunning)return;
+    if(!state.currentProjectId||!state.dirty||state.autosaveConflict||state.autosaveRunning||state.camNeedsGeneration||!$('ncCode').value.trim())return;
     const token=state.projectEditToken;
     state.autosaveRunning=true;
     $('ncDirty').textContent='Guardando…';
@@ -1611,11 +1613,11 @@
   }
   function scheduleProjectAutosave(delay=1600){
     clearTimeout(state.autosaveTimer);
-    if(!state.currentProjectId||!state.dirty||state.autosaveConflict)return;
+    if(!state.currentProjectId||!state.dirty||state.autosaveConflict||state.camNeedsGeneration||!$('ncCode').value.trim())return;
     state.autosaveTimer=setTimeout(performProjectAutosave,delay);
   }
   async function flushAutosave(){
-    if(!state.currentProjectId)return true;
+    if(!state.currentProjectId||state.camNeedsGeneration)return true;
     clearTimeout(state.autosaveTimer);
     if(state.autosaveRunning){
       while(state.autosaveRunning)await new Promise(resolve=>setTimeout(resolve,40));
@@ -1623,16 +1625,18 @@
     if(state.dirty&&!state.autosaveConflict&&state.currentProjectId)await performProjectAutosave();
     return !state.dirty;
   }
-  async function exportProject(){
-    const content=$('ncCode').value;
-    if(!content.trim())throw new Error('Genera o abre un programa NC antes de guardar el proyecto.');
-    const mode=state.lastMode||'nc';
+  async function exportProject({allowEmpty=false}={}){
+    let content=$('ncCode').value;
+    if(!content.trim()&&!allowEmpty)throw new Error('Genera o abre un programa NC antes de guardar el proyecto.');
+    if(allowEmpty&&!state.lastOutput&&state.mode!=='nc')content='';
+    const mode=allowEmpty&&state.mode!=='nc'?state.mode:(state.lastMode||'nc');
     const image=mode==='zdepth'?state.zImage:mode==='vcarve'?state.vImage:null;
     const imageBase64=await fileToBase64(image);
     const snapshot={
       schema_version:1,mode,params:readProjectParams(),
       origins:{v:state.vOrigin.slice(),z:state.zOrigin.slice()},
       image_role:mode==='zdepth'?'heightmap':mode==='vcarve'?'design':'none',
+      requires_regeneration:!!state.camNeedsGeneration,
       metrics:state.lastNcResult?.metrics||null,
       saved_at:new Date().toISOString()
     };
@@ -1642,7 +1646,7 @@
       source_image_name:image?.name||null};
   }
   async function loadProject(project){
-    if(!project||!project.content)throw new Error('El proyecto no contiene un programa NC.');
+    if(!project||(!project.content&&!project.source_image_base64&&!project.snapshot))throw new Error('El borrador no contiene datos recuperables.');
     const snapshot=project.snapshot||{};
     const params=snapshot.params||{};
     for(const [id,value] of Object.entries(params)){
@@ -1673,12 +1677,13 @@
     if(snapshot.params?.vAngle){
       document.querySelectorAll('#vAngles button').forEach(button=>button.classList.toggle('selected',Number(button.dataset.angle)===Number(snapshot.params.vAngle)));
     }
-    openNcText(project.content,project.filename||'programa.nc',null,false);
-    state.lastOutput=project.content;state.lastMode=project.mode||'nc';
+    openNcText(project.content||'',project.filename||'programa.nc',project.content?null:{moves:[],bounds:null,metadata:{}},false);
+    state.lastOutput=project.content||null;state.lastMode=project.mode||'nc';
+    state.camNeedsGeneration=!!snapshot.requires_regeneration||(!project.content&&project.mode!=='nc');
     state.currentProjectId=project.id||null;state.currentProjectTitle=project.title||'';state.currentProjectRevision=Number(project.revision)||null;
     setMode(state.lastMode);
     state.currentProjectTitle=project.title||'';
-    toast('Proyecto CAM restaurado. Revisa herramienta, material y origen antes de mecanizar.');
+    toast(state.camNeedsGeneration?'Imagen y parámetros recuperados. Genera de nuevo el NC antes de mecanizar.':'Proyecto CAM restaurado. Revisa herramienta, material y origen antes de mecanizar.');
     return true;
   }
   function applyCutProfileToCam(payload){
