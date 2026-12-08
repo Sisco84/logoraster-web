@@ -972,14 +972,17 @@ def _zhang_suen_skeleton(mask):
 
 def _trace_centerline_paths(skeleton):
     """Convierte el esqueleto 8-conexo en trazados ordenados, incluidos los bucles."""
-    points = [tuple(map(int, point)) for point in np.argwhere(np.asarray(skeleton, dtype=bool))]
-    if not points:
+    skeleton_mask = np.asarray(skeleton, dtype=bool)
+    point_count = int(np.count_nonzero(skeleton_mask))
+    if point_count == 0:
         return []
-    # Evita agotar memoria al crear el grafo Python de una malla patológicamente densa.
-    if len(points) > 100_000:
+    # Comprueba el límite antes de materializar argwhere y la lista de tuplas:
+    # un esqueleto denso puede ser mucho mayor que el grafo Python permitido.
+    if point_count > 100_000:
         raise ValueError(
             "El esqueleto contiene más de 100.000 puntos. Aumenta el paso raster o reduce la resolución."
         )
+    points = [tuple(map(int, point)) for point in np.argwhere(skeleton_mask)]
     nodes = set(points)
     adjacency = {}
     for row, col in points:
