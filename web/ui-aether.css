@@ -1454,3 +1454,60 @@ body[data-theme="aula"] .toggle-line label,
 body[data-theme="aula"] .follow-label {
   color:#30465c!important;
 }
+
+
+/* Preview switches: make checked/unchecked states unmistakable in Aula light theme. */
+body[data-theme="aula"] .preview-footer .toggle-line input.aether-switch-input {
+  width:46px!important;
+  min-width:46px!important;
+  height:24px!important;
+  flex-basis:46px;
+  border:2px solid #60778d!important;
+  background:#d2dce6!important;
+  box-shadow:inset 0 1px 3px rgba(15,35,55,.24)!important;
+}
+body[data-theme="aula"] .preview-footer .toggle-line input.aether-switch-input::before {
+  left:1px!important;
+  top:1px!important;
+  width:18px!important;
+  height:18px!important;
+  background:#fff!important;
+  border:1px solid #526b82!important;
+  box-shadow:0 1px 3px rgba(12,30,48,.32)!important;
+}
+body[data-theme="aula"] .preview-footer .toggle-line input.aether-switch-input::after {
+  content:"–";
+  position:absolute;
+  right:6px;
+  top:0;
+  color:#344e65;
+  font:700 13px/20px Arial,sans-serif;
+  opacity:1;
+  pointer-events:none;
+}
+body[data-theme="aula"] .preview-footer .toggle-line input.aether-switch-input:checked {
+  border-color:#064d50!important;
+  background:#007b78!important;
+  box-shadow:inset 0 1px 3px rgba(0,30,30,.32),0 0 0 2px rgba(0,123,120,.16)!important;
+}
+body[data-theme="aula"] .preview-footer .toggle-line input.aether-switch-input:checked::before {
+  transform:translateX(20px)!important;
+  border-color:#fff!important;
+}
+body[data-theme="aula"] .preview-footer .toggle-line input.aether-switch-input:checked::after {
+  content:"✓";
+  left:6px;
+  right:auto;
+  color:#fff;
+  font:700 11px/20px Arial,sans-serif;
+}
+body[data-theme="aula"] .preview-footer .toggle-line label {
+  gap:8px;
+  color:#203b52!important;
+  font-size:11px!important;
+  font-weight:650;
+}
+body[data-theme="aula"] .preview-footer .toggle-line input.aether-switch-input:focus-visible {
+  outline:3px solid #075e9a!important;
+  outline-offset:3px!important;
+}
