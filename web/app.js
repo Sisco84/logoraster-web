@@ -1677,7 +1677,7 @@
     if(snapshot.params?.vAngle){
       document.querySelectorAll('#vAngles button').forEach(button=>button.classList.toggle('selected',Number(button.dataset.angle)===Number(snapshot.params.vAngle)));
     }
-    openNcText(project.content||'',project.filename||'programa.nc',null,false);
+    openNcText(project.content||'',project.filename||'programa.nc',project.content?null:{moves:[],bounds:null,metadata:{}},false);
     state.lastOutput=project.content||null;state.lastMode=project.mode||'nc';
     state.camNeedsGeneration=!!snapshot.requires_regeneration||(!project.content&&project.mode!=='nc');
     state.currentProjectId=project.id||null;state.currentProjectTitle=project.title||'';state.currentProjectRevision=Number(project.revision)||null;
