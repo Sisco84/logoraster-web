@@ -50,3 +50,94 @@ def test_cam_project_restores_snapshot_and_original_image():
     assert restored["snapshot"]["params"]["zDepth"] == "1.2"
     assert base64.b64decode(restored["source_image_base64"]) == original
     assert restored["source_image_mime_type"] == "image/png"
+
+
+
+def test_updating_cam_project_to_nc_clears_explicitly_null_source_image():
+    init_db()
+    client = TestClient(app)
+    client.get("/api/health")
+    login = client.post("/api/auth/login", json={
+        "email": os.environ["BOOTSTRAP_TEACHER_EMAIL"],
+        "password": os.environ["BOOTSTRAP_TEACHER_PASSWORD"],
+    })
+    assert login.status_code == 200, login.text
+    csrf = {"X-CSRF-Token": client.cookies.get("lr_csrf", "")}
+
+    image = Image.new("RGB", (20, 12), "white")
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    original = buffer.getvalue()
+    created = client.post("/api/projects", json={
+        "title": "Project with CAM image",
+        "mode": "vcarve",
+        "filename": "design.nc",
+        "content": "G21\\nG90\\nM30",
+        "source_image_base64": base64.b64encode(original).decode("ascii"),
+        "source_image_mime_type": "image/png",
+        "source_image_name": "design.png",
+    }, headers=csrf)
+    assert created.status_code == 200, created.text
+    project_id = created.json()["project"]["id"]
+    assert created.json()["project"]["has_source_image"] is True
+
+    updated = client.post("/api/projects", json={
+        "project_id": project_id,
+        "title": "NC-only project",
+        "mode": "nc",
+        "filename": "external.nc",
+        "content": "G21\\nG90\\nM30",
+        "snapshot": {"schema_version": 1, "mode": "nc", "image_role": "none"},
+        "source_image_base64": None,
+        "source_image_mime_type": None,
+        "source_image_name": None,
+    }, headers=csrf)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["project"]["has_source_image"] is False
+    assert updated.json()["project"]["source_image_sha256"] is None
+
+    restored = client.get(f"/api/projects/{project_id}")
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["source_image_base64"] is None
+    assert restored.json()["source_image_mime_type"] is None
+    assert restored.json()["source_image_name"] is None
+
+
+def test_legacy_project_update_without_image_field_preserves_existing_image():
+    init_db()
+    client = TestClient(app)
+    client.get("/api/health")
+    login = client.post("/api/auth/login", json={
+        "email": os.environ["BOOTSTRAP_TEACHER_EMAIL"],
+        "password": os.environ["BOOTSTRAP_TEACHER_PASSWORD"],
+    })
+    assert login.status_code == 200, login.text
+    csrf = {"X-CSRF-Token": client.cookies.get("lr_csrf", "")}
+
+    image = Image.new("RGB", (18, 14), "navy")
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    original = buffer.getvalue()
+    created = client.post("/api/projects", json={
+        "title": "Legacy-compatible project",
+        "mode": "zdepth",
+        "filename": "height.nc",
+        "content": "G21\\nG90\\nM30",
+        "source_image_base64": base64.b64encode(original).decode("ascii"),
+        "source_image_mime_type": "image/png",
+    }, headers=csrf)
+    assert created.status_code == 200, created.text
+    project_id = created.json()["project"]["id"]
+
+    # Older clients omit the image key entirely; omission must keep the original.
+    updated = client.post("/api/projects", json={
+        "project_id": project_id,
+        "title": "Legacy-compatible project updated",
+        "mode": "zdepth",
+        "filename": "height.nc",
+        "content": "G21\\nG90\\nM30",
+    }, headers=csrf)
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["project"]["has_source_image"] is True
+    restored = client.get(f"/api/projects/{project_id}")
+    assert base64.b64decode(restored.json()["source_image_base64"]) == original
