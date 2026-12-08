@@ -88,8 +88,8 @@
     const idx=originPoints.findIndex(p=>p[0]===selected()[0]&&p[1]===selected()[1]);
     if(idx>=0){grid.children[idx].classList.add('selected');$(labelId).textContent=originNames[idx];}
   }
-  createOriginGrid('vOriginGrid',()=>state.vOrigin,p=>{state.vOrigin=p;invalidateVToolpath();updateFrameReadout('v');renderVWorkpiece();scheduleVDepthPreview(180);},'vOriginLabel');
-  createOriginGrid('zOriginGrid',()=>state.zOrigin,p=>{state.zOrigin=p;updateFrameReadout('z');},'zOriginLabel');
+  createOriginGrid('vOriginGrid',()=>state.vOrigin,p=>{state.vOrigin=p;invalidateVToolpath();updateFrameReadout('v');renderVWorkpiece();scheduleVDepthPreview(180);setDirty(true);},'vOriginLabel');
+  createOriginGrid('zOriginGrid',()=>state.zOrigin,p=>{state.zOrigin=p;updateFrameReadout('z');setDirty(true);},'zOriginLabel');
 
   function updateFrameReadout(prefix) {
     const w=num(prefix==='v'?'vWidth':'zWidth'), h=num(prefix==='v'?'vHeight':'zHeight');
