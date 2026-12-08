@@ -174,12 +174,13 @@ def test_stock_tool_contact_ring_tracks_real_cutter_footprint_only_during_cuttin
 def test_stock_renderer_updates_only_checkpoint_dirty_regions_during_forward_playback():
     renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
     playback = Path("web/playback-core.js").read_text(encoding="utf-8")
-    assert "buildFrameDirtyBounds(playbackSurfaceFrames,frameSize,nx,count)" in renderer
+    assert "buildFrameDirtyBounds(" in renderer
+    assert "playbackSurfaceFrames,frameSize,nx,count,()=>loadToken!==playbackLoadToken" in renderer
     assert "unionFrameDirtyBounds(playbackSurfaceDirtyBounds,firstChangedFrame,upper,nx,ny)" in renderer
     assert "frameKey<lastPlaybackFrame-1e-6" in renderer
     assert "scanBounds=[0,0,nx-1,ny-1]" in renderer
     assert "for(let j=scanMinJ;j<=scanMaxJ;j++)for(let i=scanMinI;i<=scanMaxI;i++)" in renderer
-    assert "function buildFrameDirtyBounds(frames, frameSize, width, frameCount)" in playback
+    assert "function buildFrameDirtyBounds(frames, frameSize, width, frameCount, shouldCancel = null)" in playback
     assert "function unionFrameDirtyBounds(bounds, firstFrame, lastFrame, width, height)" in playback
 
 
