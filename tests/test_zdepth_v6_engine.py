@@ -628,3 +628,32 @@ def test_continuous_sweep_clearance_matches_dense_reference_for_all_cutter_profi
             assert np.all(
                 min_surface[touched] >= target.ravel()[touched] - 2e-4
             ), (tool_type, p0, p1, lift0, lift1)
+
+
+def test_black_margin_crop_uses_axis_reductions_without_full_pixel_coordinate_arrays(tmp_path, monkeypatch):
+    pixels = np.zeros((12, 16), dtype=np.uint8)
+    pixels[2:10, 4:13] = 255
+    source = tmp_path / "margin.png"
+    Image.fromarray(pixels, mode="L").save(source)
+
+    original_nonzero = np.nonzero
+
+    def reject_2d_coordinate_arrays(values, *args, **kwargs):
+        # np.flatnonzero internally calls np.nonzero on a flattened 1-D
+        # vector; reject only the old full-image 2-D coordinate extraction.
+        assert np.asarray(values).ndim == 1, (
+            "Crop must not allocate per-pixel coordinate arrays."
+        )
+        return original_nonzero(values, *args, **kwargs)
+
+    monkeypatch.setattr(Z.np, "nonzero", reject_2d_coordinate_arrays)
+    preview, depth, zmap = Z.load_heightmap(
+        source, resolution=24, keep_ratio=False, crop_black=True,
+        max_depth=2.0, white_offset=1.0,
+    )
+
+    assert preview.size == (24, 24)
+    assert depth.shape == zmap.shape == (24, 24)
+    assert np.all(np.isfinite(depth))
+    assert np.all(np.isfinite(zmap))
+    assert np.max(depth) == pytest.approx(0.0)

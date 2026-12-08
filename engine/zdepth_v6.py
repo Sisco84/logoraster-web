@@ -56,10 +56,16 @@ def load_heightmap(path, resolution, keep_ratio=True, invert=False, gamma=1.0,
         # Crop dark margins in the effective image domain. With inversion,
         # original bright pixels become the dark margins that must be trimmed.
         crop_values = (255 - raw) if invert else raw
-        ys, xs = np.nonzero(crop_values > int(black_threshold))
-        if xs.size:
-            # Trim dark outer margins; do not erase internal black relief details.
-            im = im.crop((int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1))
+        active_rows = np.flatnonzero(np.any(crop_values > int(black_threshold), axis=1))
+        active_cols = np.flatnonzero(np.any(crop_values > int(black_threshold), axis=0))
+        if active_rows.size and active_cols.size:
+            # Reduce by axis instead of materialising one pair of full-image
+            # coordinate arrays for every active pixel (large reliefs can have
+            # millions of samples).
+            im = im.crop((
+                int(active_cols[0]), int(active_rows[0]),
+                int(active_cols[-1]) + 1, int(active_rows[-1]) + 1,
+            ))
 
     im = ImageEnhance.Contrast(im).enhance(float(contrast))
     im = ImageEnhance.Brightness(im).enhance(max(0.0, 1.0 + float(brightness) / 100.0))
