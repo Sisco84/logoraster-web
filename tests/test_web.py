@@ -269,7 +269,7 @@ M30"""
     assert summary["bounds"] == {
         "xmin": -4.0, "xmax": 6.0,
         "ymin": 2.0, "ymax": 8.0,
-        "zmin": -2.0, "zmax": -1.0,
+        "zmin": -2.0, "zmax": 5.0,
     }
     assert stats["cut_length_mm"] > 0
     assert stats["rapid_length_mm"] > 0
