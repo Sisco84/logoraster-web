@@ -25,7 +25,7 @@
   }
 
   async function save(payload, ownerId) {
-    if (!payload || !String(payload.content || '').trim()) return false;
+    if (!payload || (!String(payload.content || '').trim() && !payload.source_image_base64)) return false;
     const db = await openDatabase();
     const draftKey = payload.project_id || 'workspace';
     const id = String(ownerId || 'guest') + ':' + draftKey;
