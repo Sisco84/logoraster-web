@@ -1595,6 +1595,7 @@
     state.autosaveTimer=setTimeout(performProjectAutosave,delay);
   }
   async function flushAutosave(){
+    if(!state.currentProjectId)return true;
     clearTimeout(state.autosaveTimer);
     if(state.autosaveRunning){
       while(state.autosaveRunning)await new Promise(resolve=>setTimeout(resolve,40));
