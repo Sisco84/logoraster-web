@@ -2,6 +2,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
+import pytest
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engine"))
@@ -491,3 +492,22 @@ def test_build_raster_program_passes_vbit_angle_to_centerline_arc_clearance(monk
     )
 
     assert captured == [120.0]
+
+
+def test_centerline_dense_skeleton_is_rejected_before_materializing_coordinates(monkeypatch):
+    dense = np.ones((400, 400), dtype=bool)
+
+    def reject_argwhere(_values):
+        raise AssertionError("argwhere must not run when the skeleton exceeds its point budget")
+
+    monkeypatch.setattr(E.np, "argwhere", reject_argwhere)
+    with pytest.raises(ValueError, match="más de 100.000 puntos"):
+        E._trace_centerline_paths(dense)
+
+
+def test_centerline_empty_skeleton_still_returns_no_paths_without_coordinate_extraction(monkeypatch):
+    def reject_argwhere(_values):
+        raise AssertionError("Empty skeletons do not need coordinate extraction")
+
+    monkeypatch.setattr(E.np, "argwhere", reject_argwhere)
+    assert E._trace_centerline_paths(np.zeros((12, 14), dtype=bool)) == []
