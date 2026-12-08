@@ -770,7 +770,7 @@
   });
   function openNcText(text,name,parsedResult=null,dirty=false,preserveProject=false){
     invalidateStockCalculation();
-    stopPlayback();if(!preserveProject){state.currentProjectId=null;state.currentProjectTitle='';state.currentProjectRevision=null;}
+    stopPlayback();if(!preserveProject){state.currentProjectId=null;state.currentProjectTitle='';state.currentProjectRevision=null;state.camNeedsGeneration=false;}
     state.ncText=text;state.ncName=name||'programa.nc';state.lastMode='nc';state.currentMove=0;state.currentSourceLine=0;state.analysis=null;state.moveElapsed=0;state.hasPlaybackTime=false;
     $('ncCode').value=text;$('ncCode').setSelectionRange(0,0);$('ncCode').scrollTop=0;
     $('ncGutter').scrollTop=0;$('ncHighlight').scrollTop=0;
