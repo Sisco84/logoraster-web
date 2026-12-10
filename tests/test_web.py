@@ -3,7 +3,9 @@ from PIL import Image, ImageDraw
 import base64
 from pathlib import Path
 import io
-from app import app, _parse_summary
+import zlib
+import numpy as np
+from app import app, _parse_summary, _encode_stock_playback_frames
 from accounts import init_db
 init_db()
 
@@ -274,3 +276,17 @@ M30"""
     assert stats["cut_length_mm"] > 0
     assert stats["rapid_length_mm"] > 0
 
+
+
+
+def test_stock_playback_encoder_streams_little_endian_float16_frames():
+    frames = [
+        np.array([[0.0, -0.25], [-1.5, -3.0]], dtype=np.float32),
+        np.array([[0.0, -0.5], [-2.0, -4.0]], dtype=np.float32),
+        np.array([[0.0, -0.75], [-2.5, -5.0]], dtype=np.float32),
+    ]
+    encoded = _encode_stock_playback_frames(frames)
+    decoded = zlib.decompress(encoded)
+    actual = np.frombuffer(decoded, dtype="<f2").reshape((3, 2, 2))
+    expected = np.stack(frames).astype("<f2")
+    np.testing.assert_array_equal(actual, expected)
