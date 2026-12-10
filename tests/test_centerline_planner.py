@@ -472,6 +472,32 @@ def test_centerline_discards_cleanup_round_when_coverage_does_not_improve(tmp_pa
 
 
 
+
+def test_centerline_pipeline_uses_local_sweeps_on_a_wide_enclosed_region(tmp_path):
+    source = tmp_path / "wide_enclosed_region.png"
+    output = tmp_path / "wide_enclosed_region.nc"
+    image = np.full((64, 64), 255, dtype=np.uint8)
+    image[16:48, 16:48] = 0
+    Image.fromarray(image, mode="L").save(source)
+
+    result = E.png_to_gcode(
+        str(source), str(output),
+        size_x_mm=80, size_y_mm=80, keep_ratio=False, crop=False,
+        threshold=128, depth_mm=1.2, step_mm=0.8,
+        tool_angle=90, tool_diameter=18, tool_tip_diameter=0.2,
+        tool_cut_length=12, feed_cut=800, feed_plunge=250, rapid=5000,
+        z_safe=10, z_travel=1, spindle=10000, planner="centerline",
+    )
+
+    assert result["planner"] == "centerline"
+    assert result["residual_cleanup_sweep_passes"] > 0
+    assert result["residual_cleanup_sweep_paths"] > 0
+    assert result["residual_cleanup_sweep_points"] >= 2 * result["residual_cleanup_sweep_paths"]
+    assert result["residual_cleanup_remaining_pixels"] < result["residual_cleanup_pixels"]
+    nc = output.read_text(encoding="utf-8")
+    assert "barrido local:" in nc
+
+
 def test_centerline_sweep_budgets_are_shared_across_all_cleanup_rounds(tmp_path, monkeypatch):
     source = tmp_path / "wide_target.png"
     output = tmp_path / "bounded_sweep.nc"
