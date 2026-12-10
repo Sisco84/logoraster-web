@@ -728,3 +728,38 @@ def test_link_swept_height_chunking_preserves_safe_clearance_result():
     zmap = np.full((240, 300), -1.0, dtype=np.float32)
     args = (10.0, 12.0, -0.5, 11.0, 12.0, -0.5, zmap, 0.0, 24.0, 0.1, 0.1, 5.0)
     assert Z._link_swept_height_is_safe(*args) is True
+
+
+def test_extract_runs_groups_contiguous_pixels_without_changing_coordinates():
+    active = np.array([
+        [False, True, True, False, True, False],
+        [False, False, False, False, False, False],
+        [True, True, False, True, True, True],
+    ], dtype=bool)
+    zmap = np.array([
+        [0, -0.2, -0.4, 0, -0.6, 0],
+        [0, 0, 0, 0, 0, 0],
+        [-0.1, -0.3, 0, -0.5, -0.7, -0.9],
+    ], dtype=np.float32)
+
+    runs = Z._extract_runs(
+        active, zmap, size_x_mm=12.0, size_y_mm=6.0,
+        x_left=-6.0, y_top=3.0,
+    )
+
+    assert [run["row"] for run in runs] == [0, 0, 2, 2]
+    assert [len(run["pts"]) for run in runs] == [2, 1, 2, 3]
+    assert runs[0]["pts"] == [
+        (-3.0, 2.0, -0.2, 0, 1),
+        (-1.0, 2.0, -0.4, 0, 2),
+    ]
+    assert runs[1]["pts"] == [(3.0, 2.0, -0.6, 0, 4)]
+    assert runs[2]["pts"] == [
+        (-5.0, -2.0, -0.1, 2, 0),
+        (-3.0, -2.0, -0.3, 2, 1),
+    ]
+    assert runs[3]["pts"] == [
+        (1.0, -2.0, -0.5, 2, 3),
+        (3.0, -2.0, -0.7, 2, 4),
+        (5.0, -2.0, -0.9, 2, 5),
+    ]
