@@ -971,9 +971,16 @@ def _apply_move_sample_range(surface: np.ndarray, result: StockResult, move: Mov
         # The cutter can remove material only down to the physical bottom of
         # the configured blank. Deeper NC motion is reported as a warning.
         cut_surface = np.maximum(cut_surface, -float(result.stock_thickness_mm))
+        # Mask invalid contacts in place and clamp their indices to the
+        # nearest edge. Since the stock surface is never above Z0, a zero-depth
+        # update cannot remove material. This avoids three large boolean-index
+        # copies (two coordinate arrays and the cutter envelope) per chunk.
+        np.multiply(cut_surface, valid, out=cut_surface, casting="unsafe")
+        np.clip(rr, 0, ny - 1, out=rr)
+        np.clip(cc, 0, nx - 1, out=cc)
         # np.minimum.at is intentional: several samples can touch the same
         # cell, and every contact must contribute the deepest envelope value.
-        np.minimum.at(surface, (rr[valid], cc[valid]), cut_surface[valid])
+        np.minimum.at(surface, (rr, cc), cut_surface)
 
 
 def create_stock_playback_state(result: StockResult) -> StockPlaybackState:
