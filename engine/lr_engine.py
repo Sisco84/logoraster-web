@@ -2426,6 +2426,7 @@ def png_to_gcode(
         "residual_cleanup_stalled": bool(residual_cleanup_stalled),
         "residual_cleanup_sweep_paths": int(residual_cleanup_sweep_paths),
         "residual_cleanup_sweep_passes": int(residual_cleanup_sweep_passes),
+        "residual_cleanup_sweep_points": int(residual_cleanup_sweep_points),
         "residual_cleanup_sweep_truncated": bool(residual_cleanup_sweep_truncated),
         "residual_cleanup_remaining_pixels": int(residual_cleanup_remaining_pixels),
         "residual_cleanup_mask": residual_cleanup_mask,
