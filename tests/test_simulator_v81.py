@@ -437,7 +437,7 @@ def test_stock_sweep_in_place_masking_matches_boolean_index_scatter_at_edges():
     move = G.Move(0, 1, 1, (-1.0, -1.0, -1.0), (5.0, 5.0, -2.0), 600.0, True)
     offsets = G._tool_offsets(0.25, "flat", 1.0, 90.0, 0.2)
     oy, ox, rise = offsets
-    samples = _move_sample_count(move, result.step)
+    samples = G._move_sample_count(move, result.step)
     expected = np.zeros((20, 20), dtype=np.float32)
 
     js = np.arange(samples + 1, dtype=np.float64)
