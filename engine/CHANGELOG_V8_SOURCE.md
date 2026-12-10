@@ -1,5 +1,11 @@
 # LogoRaster V8 · Aether
 
+## V8.7.4 · profundidad efectiva del corte residual
+
+- El clasificador tiene en cuenta la profundidad geométrica efectiva calculada para la operación, además del ángulo y diámetro de punta.
+- Si la profundidad efectiva es inferior al mínimo de 0,03 mm que admite el generador de trayectorias de limpieza, todos los componentes residuales quedan como «sin eje seguro» para los parámetros actuales; no se muestran como candidatos de pasada automática.
+- Añadida regresión para comparar la misma geometría con profundidad efectiva de 0,02 mm y 0,5 mm.
+
 ## V8.7.3 · clasificación de restos con la herramienta actual
 
 - Los componentes residuales conectados se clasifican según exista o no un eje central continuo de al menos dos celdas con holgura suficiente para alcanzar la profundidad mínima de corte de 0,03 mm.
