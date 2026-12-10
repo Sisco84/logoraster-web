@@ -863,7 +863,8 @@ def _tool_offsets(step: float, tool_type: str, diameter: float,
     ox -= lim_x
     oy = oy.astype(np.int32)
     ox = ox.astype(np.int32)
-    distances = np.sqrt(radial_squared[mask])
+    np.sqrt(radial_squared, out=radial_squared, where=mask)
+    distances = radial_squared[mask]
     if not oy.size:
         oy = np.array([0], dtype=np.int32)
         ox = np.array([0], dtype=np.int32)
