@@ -1380,7 +1380,8 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
                 y = float(start[1] + (end[1] - start[1]) * fraction)
                 depth = max(0.0, float(start[2] + (end[2] - start[2]) * fraction))
                 row, col = frame.cell_of(x, y)
-                if 0 <= row < target.shape[0] and 0 <= col < target.shape[1]:
+                if (0 <= row < target.shape[0] and 0 <= col < target.shape[1]
+                        and target[row, col]):
                     radius = tip_radius + depth * tan_half
                     if radius > path_radius[row, col]:
                         path_radius[row, col] = radius
