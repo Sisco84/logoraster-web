@@ -809,7 +809,10 @@
         const meta=data.tool_position||[0,0,0];updateTool(meta);requestDraw();return true;
       }catch(e){
         lastInitError='Error construyendo la malla 3D: '+(e&&e.message?e.message:String(e));
-        console.error('Stock3D:',e);meshes=null;return false;
+        // buildStock() already releases every partially allocated GPU mesh.
+        // Keep the previous scene and its CPU/GPU handles alive: dropping the
+        // reference here would leak those allocations and blank a valid view.
+        console.error('Stock3D:',e);return false;
       }
     }
     function clear(){
