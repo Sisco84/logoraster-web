@@ -13,8 +13,24 @@ def test_vcarve_can_overlay_generated_toolpath_on_image_and_depth_views():
     assert "rgba(34,221,209,.96)" in app
     assert 'id="vToolpathToggle"' in html
     assert 'id="vShowToolpath"' in html
-    assert "Centro de herramienta; no representa la huella ni el material retirado." in html
+    assert "La capa roja marca celdas del dibujo que el cálculo no considera cubiertas por completo; es una estimación raster." in html
     assert ".v-toolpath-legend" in css
+
+
+
+def test_vcarve_residual_overlay_is_separate_from_nc_toolpath_overlay():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    css = Path("web/style.css").read_text(encoding="utf-8")
+
+    assert 'id="vResidualToggle"' in html
+    assert 'id="vShowResidual"' in html
+    assert "function drawVResidualPreview(ctx,width,height)" in app
+    assert "function setVResidualPreview(encoded,planner)" in app
+    assert "drawVResidualPreview(ctx,width,height);" in app
+    assert "state.vResidualImage" in app
+    assert ".v-residual-toggle" in css
+    assert ".path-residual" in css
 
 
 def test_vcarve_overlay_reuses_the_same_nc_parser_as_nc_studio():
