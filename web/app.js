@@ -673,7 +673,7 @@
       const sweepPoints=Math.max(0,Number(metrics.residual_cleanup_sweep_points)||0);
       const sweepTruncated=Boolean(metrics.residual_cleanup_sweep_truncated);
       const sweepNote=(sweepPaths>0?' · Barrido local: '+sweepPasses+' pasadas / '+sweepPaths+' trazados / '+fmt(sweepPoints,0)+' puntos':'')+
-        (sweepTruncated?' · límite global de barrido alcanzado; quedan zonas por revisar':'');
+        (sweepTruncated?' · límite de barrido alcanzado (presupuesto global); quedan zonas por revisar':'');
       const cleanupStalled=Boolean(metrics.residual_cleanup_stalled);
       const cleanupNote=metrics.planner==='centerline'
         ? ' · Limpieza residual: '+passes+'/'+maxRounds+' rondas / '+paths+' trazados · '+
