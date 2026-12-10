@@ -1074,7 +1074,10 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     cutting moves only (never from G0 positioning moves), with a modest edge
     margin. Z=0 denotes the top face; removed material is negative internally.
     """
-    moves = list(moves)
+    # Parsed NC programs already own a list; retain it rather than copying
+    # another O(moves) array of Python references for large toolpaths.
+    if not isinstance(moves, list):
+        moves = list(moves)
     if not moves:
         raise ValueError("El G-code no contiene movimientos que se puedan simular.")
     dia = float(diameter)
