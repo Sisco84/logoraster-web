@@ -8,7 +8,7 @@
   else window.addEventListener('load',warmStockRenderer,{once:true});
   const state = {
     mode: 'vcarve', lastMode: 'nc', vImage: null, zImage: null, vAspect: 1, zAspect: 1,
-    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vFabricability: null, vCamera: {zoom:1,panX:0,panY:0,pointers:new Map(),pinch:null}, vHistogramBins: null, vToolpathMoves: [], ncText: '', ncName: '', moves: [],
+    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vFabricability: null, vCamera: {zoom:1,panX:0,panY:0,pointers:new Map(),pinch:null}, vHistogramBins: null, vToolpathMoves: [], vResidualImage: null, ncText: '', ncName: '', moves: [],
     currentMove: 0, selectedLine: 1, playing: false, timer: null, lastTick: 0,
     moveElapsed: 0, hasPlaybackTime: false, followScrollFrame: null, followScrollTarget: null,
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1, panX: 0, panY: 0 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
@@ -174,6 +174,7 @@
       }
       ctx.restore();
     }
+    drawVResidualPreview(ctx,width,height);
     drawVToolpath(ctx,width,height,crop);
     // A single marker follows the selected XY origin. No permanent centre
     // point is drawn, so the preview cannot show two competing references.
@@ -355,7 +356,7 @@
       const previousEffectiveUrl=img.dataset.effectiveUrl;
       img.onload=()=>{
         if(prefix==='v') {
-          state.vImage=file;state.vToolpathMoves=[];
+          state.vImage=file;state.vToolpathMoves=[];clearVResidualPreview();
           if(state.lastMode==='v'){state.lastOutput=null;state.lastNcResult=null;$('vDownload').disabled=true;$('vOpenNC').disabled=true;}
           $('vCanvasInfo').textContent='Imagen cargada · vista previa lista';
           $('vToolpathToggle').hidden=true;$('vShowToolpath').checked=false;buildVHistogram(img);
@@ -616,6 +617,7 @@
     el.addEventListener('change',invalidateVToolpath);
   });
   $('vShowToolpath').addEventListener('change',renderVWorkpiece);
+  $('vShowResidual').addEventListener('change',renderVWorkpiece);
 
   function setMetrics(prefix,metrics) {
     const timeTarget=$(prefix==='v'?'vTime':'zTime');
@@ -655,6 +657,7 @@
         $('vCanvasInfo').textContent='Trayectoria calculada · NC disponible';
         $('vDownload').disabled=false;$('vOpenNC').disabled=false;
         await useVAlignedPreview(result.aligned_preview_png);
+        setVResidualPreview(result.residual_preview_png, result.metrics?.planner);
         state.vPreviewToken++;state.vDepthReady=false;
         $('vPreviewSwitch').hidden=false;
         drawVDepthPreview(result.depth_preview_png,{
