@@ -488,7 +488,12 @@ def test_move_records_use_slots_to_reduce_large_nc_program_memory():
 
 def test_trajectory_batches_preallocate_float32_buffers_and_keep_decimation_endpoints():
     program = _program(-1)
-    batches, _bounds = G.build_trajectory_batches(program.moves, max_segments=4)
+    moves = [
+        G.Move(i, move.source_line, move.code, move.start, move.end,
+               move.feed, move.cutting, move.source_motion, move.dwell_seconds)
+        for i, move in enumerate(program.moves * 2)
+    ]
+    batches, _bounds = G.build_trajectory_batches(moves, max_segments=4)
     selected = []
     for vertices, indices in batches.values():
         assert isinstance(vertices, np.ndarray)
@@ -498,5 +503,5 @@ def test_trajectory_batches_preallocate_float32_buffers_and_keep_decimation_endp
         selected.extend(indices)
     selected.sort()
     assert len(selected) == 4
-    assert selected[0] == program.moves[0].index
-    assert selected[-1] == program.moves[-1].index
+    assert selected[0] == moves[0].index
+    assert selected[-1] == moves[-1].index
