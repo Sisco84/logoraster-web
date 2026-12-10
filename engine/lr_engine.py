@@ -1893,17 +1893,27 @@ def png_to_gcode(
             raise ValueError("No hay zonas que admitan una profundidad de corte segura. Ajusta el tamaño, el ángulo o la profundidad.")
 
     native_centerline_paths = None
+    residual_cleanup_paths = None
+    residual_cleanup_pixels = 0
+    residual_cleanup_skeleton_pixels = 0
     centerline_source_size = None
     centerline_pixels = None
     if planner == "centerline":
         native_centerline_paths, centerline_source_size, centerline_pixels = _centerline_paths_from_image(
             input_file, frame, threshold, invert, crop, tool_angle, tool_tip_diameter, effective_max_depth
         )
+        residual_cleanup_paths, residual_cleanup_pixels, residual_cleanup_skeleton_pixels = (
+            _centerline_residual_paths(
+                native_centerline_paths, target_mask, frame, tool_angle,
+                tool_tip_diameter, effective_max_depth,
+            )
+        )
     g, n_runs = build_raster_program(
         mask, safe_adaptive_depth, depth_mm=depth_mm, frame=frame, planner=planner,
         adaptive=adaptive_vcarve, feed_cut=feed_cut, feed_plunge=feed_plunge,
         rapid=rapid, z_safe=z_safe, z_travel=z_travel, spindle=spindle,
-        centerline_paths=native_centerline_paths, tool_angle=tool_angle,
+        centerline_paths=native_centerline_paths, residual_paths=residual_cleanup_paths,
+        tool_angle=tool_angle,
     )
 
 
@@ -1925,6 +1935,7 @@ def png_to_gcode(
         f"(Husillo S{int(spindle)} | Z seguridad {z_safe:g} | Z desplazamiento {z_travel:g})",
         f"(Pixels negros: {black_pixels:,}/{mask.size:,} ({black_percent:.1f}%) | planificador {planner} | pasadas: {n_runs})",
         *([f"(Eje central nativo: {centerline_source_size[0]}x{centerline_source_size[1]} px | puntos: {centerline_pixels:,})"] if centerline_source_size else []),
+        *([f"(Limpieza residual: {len(residual_cleanup_paths)} trazados | {residual_cleanup_pixels:,} celdas candidatas | esqueleto {residual_cleanup_skeleton_pixels:,} px)"] if planner == "centerline" else []),
         f"(Distancia corte aprox: {g.cut_distance:.1f} mm | rapido eje dominante: {g.rapid_distance_axis:.1f} mm)",
         f"(Tiempo teorico: {fmt_time(g.minutes)}; sin aceleraciones ni retardos)",
         f"(Estimacion practica orientativa: {fmt_time(g.minutes * 1.20)} a {fmt_time(g.minutes * 1.40)})",
@@ -1964,6 +1975,9 @@ def png_to_gcode(
         "resolution": max(nx, ny),
         "frame": frame,
         "planner": planner,
+        "residual_cleanup_paths": len(residual_cleanup_paths or []),
+        "residual_cleanup_pixels": int(residual_cleanup_pixels),
+        "residual_cleanup_skeleton_pixels": int(residual_cleanup_skeleton_pixels),
         "rapid_moves": g.rapid_moves,
         "chains": n_runs,
         "pixels": mask.size,
