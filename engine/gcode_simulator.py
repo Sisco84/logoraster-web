@@ -2947,7 +2947,7 @@ class GCodeSimulationWindow:
                     self.stock_result=value
                     self.stock_frame_times=frame_elapsed_seconds(value.moves,value.frame_move_indices)
                     self.stock_move_times=move_timeline_seconds(value.moves)
-                    self.stock_total_time=self.stock_move_times[-1] if self.stock_move_times else 0.0
+                    self.stock_total_time=float(self.stock_move_times[-1]) if len(self.stock_move_times) else 0.0
                     # After calculation, show the completed relief. Playback explicitly
                     # rewinds to the untouched stock before the first tick.
                     self.stock_frame,self.stock_play_time,self.stock_play_state=create_stock_final_display_state(value)
