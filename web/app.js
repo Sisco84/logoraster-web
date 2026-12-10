@@ -668,9 +668,12 @@
       const remaining=Math.max(0,Number(metrics.residual_cleanup_remaining_pixels)||0);
       const safeResidual=Math.max(0,Number(metrics.residual_cleanup_machinable_pixels)||0);
       const narrowResidual=Math.max(0,Number(metrics.residual_cleanup_too_narrow_pixels)||0);
+      const sweepPaths=Math.max(0,Number(metrics.residual_cleanup_sweep_paths)||0);
+      const sweepPasses=Math.max(0,Number(metrics.residual_cleanup_sweep_passes)||0);
+      const sweepNote=sweepPaths>0?' · Barrido local: '+sweepPasses+' pasadas / '+sweepPaths+' trazados':'';
       const cleanupNote=metrics.planner==='centerline'
         ? ' · Limpieza residual: '+passes+'/'+maxRounds+' rondas / '+paths+' trazados · '+
-          (remaining>0?fmt(remaining,0)+' celdas: '+fmt(safeResidual,0)+' con eje / '+fmt(narrowResidual,0)+' sin eje seguro':'sin residuo detectable')
+          (remaining>0?fmt(remaining,0)+' celdas: '+fmt(safeResidual,0)+' con eje / '+fmt(narrowResidual,0)+' sin eje seguro':'sin residuo detectable')+sweepNote
         : '';
       $('vCalcStatus').textContent='Estimación calculada · NC listo para abrir'+cleanupNote;
       $('vCutDistance').textContent=fmt(metrics.cut_distance,1)+' mm';
