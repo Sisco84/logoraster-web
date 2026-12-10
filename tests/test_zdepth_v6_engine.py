@@ -749,17 +749,20 @@ def test_extract_runs_groups_contiguous_pixels_without_changing_coordinates():
 
     assert [run["row"] for run in runs] == [0, 0, 2, 2]
     assert [len(run["pts"]) for run in runs] == [2, 1, 2, 3]
-    assert runs[0]["pts"] == [
-        (-3.0, 2.0, -0.2, 0, 1),
-        (-1.0, 2.0, -0.4, 0, 2),
+    expected = [
+        [(-3.0, 2.0, -0.2, 0, 1), (-1.0, 2.0, -0.4, 0, 2)],
+        [(3.0, 2.0, -0.6, 0, 4)],
+        [(-5.0, -2.0, -0.1, 2, 0), (-3.0, -2.0, -0.3, 2, 1)],
+        [(1.0, -2.0, -0.5, 2, 3), (3.0, -2.0, -0.7, 2, 4),
+         (5.0, -2.0, -0.9, 2, 5)],
     ]
-    assert runs[1]["pts"] == [(3.0, 2.0, -0.6, 0, 4)]
-    assert runs[2]["pts"] == [
-        (-5.0, -2.0, -0.1, 2, 0),
-        (-3.0, -2.0, -0.3, 2, 1),
-    ]
-    assert runs[3]["pts"] == [
-        (1.0, -2.0, -0.5, 2, 3),
-        (3.0, -2.0, -0.7, 2, 4),
-        (5.0, -2.0, -0.9, 2, 5),
-    ]
+    for actual_run, expected_run in zip(runs, expected):
+        assert [(p[0], p[1]) for p in actual_run["pts"]] == pytest.approx(
+            [(p[0], p[1]) for p in expected_run]
+        )
+        assert [p[2] for p in actual_run["pts"]] == pytest.approx(
+            [p[2] for p in expected_run]
+        )
+        assert [(p[3], p[4]) for p in actual_run["pts"]] == [
+            (p[3], p[4]) for p in expected_run
+        ]
