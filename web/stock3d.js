@@ -595,7 +595,9 @@
         const [ny,nx]=shape,count=Number(data.playback_frame_count)||data.playback_times.length,frameSize=nx*ny;
         if(!Number.isSafeInteger(nx)||!Number.isSafeInteger(ny)||nx<1||ny<1||!Number.isSafeInteger(count)||count<1||frameSize>Number.MAX_SAFE_INTEGER/count)throw new Error('Dimensiones de checkpoints de material incoherentes.');
         if(!Array.isArray(data.playback_times)||data.playback_times.length!==count)throw new Error('Número de tiempos de checkpoints de material incoherente.');
-        const playbackTimes=data.playback_times.map(Number);
+        // The API already serializes playback times as JSON numbers; retain
+        // that array instead of allocating a second copy with map(Number).
+        const playbackTimes=data.playback_times;
         for(let i=0;i<playbackTimes.length;i++)if(!Number.isFinite(playbackTimes[i])||playbackTimes[i]<0||(i>0&&playbackTimes[i]<playbackTimes[i-1]))throw new Error('Los tiempos de checkpoints de material no son válidos.');
         if(bytes.byteLength!==count*frameSize*2)throw new Error('Tamaño de checkpoints de material incoherente.');
         playbackSurfaceFrames=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);playbackSurfaceTimes=playbackTimes;
