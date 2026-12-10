@@ -2218,6 +2218,7 @@ def png_to_gcode(
     residual_cleanup_stalled = False
     residual_cleanup_sweep_paths = 0
     residual_cleanup_sweep_passes = 0
+    residual_cleanup_sweep_points = 0
     residual_cleanup_sweep_truncated = False
     residual_cleanup_mask = None
     residual_cleanup_machinable_mask = None
@@ -2301,9 +2302,18 @@ def png_to_gcode(
         for sweep_round in range(3):
             if not residual_cleanup_machinable_mask.any():
                 break
+            # The 8k-path / 75k-point budget applies to the whole CAM operation,
+            # not independently to each phase-shifted round.
+            remaining_sweep_paths = 8000 - residual_cleanup_sweep_paths
+            remaining_sweep_points = 75000 - residual_cleanup_sweep_points
+            if remaining_sweep_paths < 1 or remaining_sweep_points < 2:
+                residual_cleanup_sweep_truncated = True
+                break
             sweep_paths, sweep_truncated = _centerline_residual_sweep_paths(
                 residual_cleanup_machinable_mask, target_mask, frame,
                 tool_angle, tool_tip_diameter, effective_max_depth,
+                max_paths=remaining_sweep_paths,
+                max_points=remaining_sweep_points,
                 lane_phase=sweep_round,
                 target_clearance_map=target_clearance,
             )
@@ -2326,6 +2336,8 @@ def png_to_gcode(
             working_centerline_paths = trial_paths
             residual_cleanup_sweep_paths += len(sweep_paths)
             residual_cleanup_sweep_passes += 1
+            residual_cleanup_sweep_points += sum(len(path) for path in sweep_paths)
+            residual_cleanup_stalled = False
             residual_cleanup_mask = residual_after_mask
             residual_cleanup_remaining_pixels = residual_after
             (
