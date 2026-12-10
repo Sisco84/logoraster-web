@@ -1,18 +1,19 @@
 # LogoRaster Web 3.1 · Estado de desarrollo
 
-Última revisión: 8 de diciembre de 2026.
+Última revisión: 10 de diciembre de 2026.
 
 ## Estado de integración
 
 - main es la rama de producción y Render despliega automáticamente desde ella.
 - Las mejoras se integran mediante Pull Request y GitHub Actions; no se anuncia una versión como publicada hasta que Render confirma el estado live.
 - El estado histórico de la rama v3.0-dev no sustituye la inspección de main.
-- PRs recientes integradas: #106–#115 (contraste de controles, mejoras de memoria CAM, simulación y entregas CAM/NC versionadas en Aula); #116 documentación de entregas; #117 biblioteca de herramientas sincronizada por cuenta; #118 contraste de interruptores en tema claro; #119 documentación; #120 revisiones de proyectos y protección de conflictos; #121 autosalvado cloud; #122 recuperación local IndexedDB; #123 actualización de hoja de ruta; #124 recuperación previa a la generación NC; #125 buffers tipados preasignados para la simulación WebGL.
+- PRs recientes integradas: #106–#115 (contraste de controles, mejoras de memoria CAM, simulación y entregas CAM/NC versionadas en Aula); #116 documentación de entregas; #117 biblioteca de herramientas sincronizada por cuenta; #118 contraste de interruptores en tema claro; #119 documentación; #120 revisiones de proyectos y protección de conflictos; #121 autosalvado cloud; #122 recuperación local IndexedDB; #123 actualización de hoja de ruta; #124 recuperación previa a la generación NC; #125 buffers tipados preasignados para la simulación WebGL; #129 límites y descompresión incremental de checkpoints; #131 cobertura física y limpieza residual de línea central V-Carve; #132 rondas adaptativas de limpieza residual V8.7.2.
 - Las PR #106–#115 completaron CI con éxito. El commit `59d2ba3` (#115) está confirmado `live` en Render; servicio activo y evento `deploy_ended` succeeded.
+- PR #131 completó CI con 355 pruebas superadas y 15 omitidas; PR #132 completó CI con 356 pruebas superadas y 15 omitidas. Los dos cambios están integrados en `main`. El despliegue actual de estas versiones aún no está confirmado por Render.
 
 ## Funcionalidades completadas en main
 
-- V-Carve con compensación geométrica V-bit y previsualización alineada con el área mecanizable.
+- V-Carve con compensación geométrica V-bit y previsualización alineada con el área mecanizable. El modo de contorneado central usa muestras XY físicas, sólo considera limpia una celda cuando la huella de la fresa cubre su rectángulo completo, y añade trayectorias sobre los restos detectados. La limpieza se adapta al alcance de la herramienta con un presupuesto de 3 a 8 rondas y se detiene si no reduce el residuo estimado. El NC y la interfaz muestran trazados, rondas y celdas residuales estimadas.
 - Z-Depth con herramientas V-bit, plana y esférica; trayectorias optimizadas y metadatos NC.
 - NC Studio: análisis modal de G-code, reproducción sincronizada, velocidades ajustables, trayectoria 2D/3D y simulación de retirada de material 2.5D.
 - Simulación de material con control de herramienta, dimensiones del bruto, resolución, cámara navegable y reproducción a partir de checkpoints.
@@ -25,6 +26,7 @@
 ## Límites actuales
 
 - La simulación de material es 2.5D por campo de alturas. No representa socavados y no detecta colisiones con mordazas, fijaciones, husillo o máquina.
+- La limpieza residual del contorneado central es una estimación geométrica conservadora sobre la máscara raster; pueden quedar detalles menores que la resolución de celda o demasiado estrechos para mecanizar con seguridad. Falta validar físicamente los nuevos recorridos en una pieza de prueba antes de dar por confirmada la eliminación completa de restos.
 - La recuperación local guarda borradores de V-Carve/Z-Depth con imagen y parámetros incluso antes de generar NC, además de programas NC editados. Los borradores IndexedDB son por navegador y cuenta; no sustituyen la sincronización cloud. Los cambios de parámetros/origen marcan el NC como pendiente de regeneración y pausan el autosalvado cloud hasta que vuelva a generarse.
 - Las entregas CAM/NC completas ya se conservan por versión, con NC, modo, parámetros, origen e imagen fuente opcional. Siguen pendientes rúbricas configurables, comparación de versiones y progreso por alumno/clase.
 - El esquema de base de datos usa migraciones aditivas propias; falta incorporar Alembic de forma completa.
