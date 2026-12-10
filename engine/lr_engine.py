@@ -41,7 +41,7 @@ from geometry_v5 import (build_distance_field, build_vbit_depth_map, build_vbit_
 from zdepth_v6 import (load_heightmap, zdepth_grid, shaded_relief, generate_zdepth_gcode,
                        compensate_toolpath_heightmap, simulate_tool_sweep, validate_gcode_file)
 
-VERSION = "8.7.5"
+VERSION = "8.7.6"
 FIRST_APPROACH_FEED = 300.0  # mm/min: aproximación inicial XY y descenso a Z Travel
 
 
