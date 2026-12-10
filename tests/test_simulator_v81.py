@@ -406,3 +406,22 @@ def test_frame_elapsed_seconds_reuses_existing_move_list(monkeypatch):
     times = G.frame_elapsed_seconds(moves, [-1, len(moves) - 1])
     assert seen["same_list"]
     assert times == [0.0, float(len(moves))]
+
+
+
+def test_cutter_footprint_can_be_clipped_to_finite_stock_without_geometry_change():
+    args = (0.25, "V-bit", 20.0, 90.0, 0.2, 8.0)
+    full_y, full_x, full_rise = G._tool_offsets(*args)
+    clipped_y, clipped_x, clipped_rise = G._tool_offsets(
+        *args, max_x_offset=3, max_y_offset=2
+    )
+
+    expected = (
+        (np.abs(full_y) <= 2) & (np.abs(full_x) <= 3)
+    )
+    assert np.array_equal(clipped_y, full_y[expected])
+    assert np.array_equal(clipped_x, full_x[expected])
+    assert np.allclose(clipped_rise, full_rise[expected])
+    assert clipped_y.min() >= -2 and clipped_y.max() <= 2
+    assert clipped_x.min() >= -3 and clipped_x.max() <= 3
+    assert len(clipped_y) < len(full_y) // 10
