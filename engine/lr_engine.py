@@ -1471,7 +1471,11 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
         return [], residual_pixels, int(skeleton.sum())
 
     clearance = ndimage.distance_transform_edt(target, sampling=(sy, sx))
-    half_pixel_diagonal = 0.5 * math.hypot(sx, sy)
+    # Use the same conservative lower-bound field as adaptive V-Carve for the
+    # final cutter-envelope clamp. The EDT is useful for path smoothing, but a
+    # rounded pixel-centre distance alone can be optimistic at diagonal edges.
+    conservative_clearance = conservative_clearance_map(target)
+    min_pitch = min(sx, sy)
     output = []
     for path in pixel_paths:
         world = []
@@ -1492,8 +1496,8 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
             )
             safe_radius = min(
                 max(0.0, float(radius)),
-                max(0.0, float(clearance[nearest_row, nearest_col])
-                    - point_offset - half_pixel_diagonal),
+                max(0.0, (float(conservative_clearance[nearest_row, nearest_col])
+                    - 0.72) * min_pitch - point_offset),
             )
             depth = min(
                 float(max_depth),
