@@ -1434,7 +1434,7 @@ def _centerline_uncovered_mask(paths, target_mask, frame, tool_angle, tool_tip_d
 
 def _classify_centerline_residual_mask(residual_mask, target_mask, frame,
                                          tool_angle, tool_tip_diameter,
-                                         min_depth=0.03):
+                                         min_depth=0.03, max_depth=None):
     """Split residual components by whether a safe continuous cleanup axis exists.
 
     A connected residual component is a cleanup candidate when it contains at
@@ -1464,6 +1464,12 @@ def _classify_centerline_residual_mask(residual_mask, target_mask, frame,
     component_labels, component_count = ndimage.label(
         residual, structure=np.ones((3, 3), dtype=np.uint8)
     )
+    # The cleanup path generator skips segments shallower than 0.03 mm. If the
+    # effective CAM depth cannot reach that threshold, no component can receive
+    # an automatic cleanup pass with the current settings.
+    if max_depth is not None and float(max_depth) < float(min_depth):
+        return empty, residual.copy(), 0, int(component_count)
+
     # Reuse one float64 distance buffer for both EDT calculations. Keeping
     # two full-resolution distance fields alive at once is expensive on large
     # CAM masks; the boolean candidate mask is enough to retain the first test.
@@ -2106,7 +2112,7 @@ def png_to_gcode(
             residual_cleanup_too_narrow_components,
         ) = _classify_centerline_residual_mask(
             residual_cleanup_mask, target_mask, frame,
-            tool_angle, tool_tip_diameter,
+            tool_angle, tool_tip_diameter, max_depth=effective_max_depth,
         )
     g, n_runs = build_raster_program(
         mask, safe_adaptive_depth, depth_mm=depth_mm, frame=frame, planner=planner,
