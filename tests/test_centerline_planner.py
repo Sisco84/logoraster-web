@@ -500,6 +500,29 @@ def test_centerline_residual_sweep_clears_accessible_wide_pockets_with_safe_lane
     assert int(remaining.sum()) < int(target.sum())
 
 
+def test_centerline_residual_sweep_spacing_uses_component_safe_depth():
+    frame = E.WorkFrame(30.0, 30.0, 60, 60)
+    target = np.zeros((60, 60), dtype=bool)
+    target[8:52, 8:52] = True
+
+    paths, truncated = E._centerline_residual_sweep_paths(
+        target, target, frame,
+        tool_angle=120.0, tool_tip_diameter=0.2, max_depth=1.2,
+    )
+
+    assert paths
+    assert not truncated
+    # The requested maximum depth would space lanes much farther apart.
+    # Near the outline, the actual safe depth is shallow, so the component
+    # pitch must fall back to every available raster row to avoid gaps.
+    covered_rows = sorted({
+        frame.cell_of(path[0][0], path[0][1])[0]
+        for path in paths
+    })
+    assert len(covered_rows) >= 40
+    assert max(np.diff(covered_rows)) <= 1
+
+
 def test_centerline_residual_sweep_orients_lanes_along_long_vertical_pockets():
     frame = E.WorkFrame(30.0, 30.0, 60, 60)
     target = np.zeros((60, 60), dtype=bool)
