@@ -639,7 +639,7 @@
       const halfLookup=getHalfFloatLookup();
       let minI=nx,minJ=ny,maxI=-1,maxJ=-1;
       for(let j=scanMinJ;j<=scanMaxJ;j++)for(let i=scanMinI;i<=scanMaxI;i++){
-        const k=j*nx+i,q=k*3;
+        const k=j*nx+i;
         const a=halfLookup[playbackSurfaceFrames[offset0+k]],b=halfLookup[playbackSurfaceFrames[offset1+k]];
         const value=a+(b-a)*blend,nextHeight=value/maxDim*verticalScale;
         if(Math.abs(nextHeight-heights[k])<1e-9)continue;
@@ -653,10 +653,9 @@
       const normalMinJ=Math.max(0,minJ-1),normalMaxJ=Math.min(ny-1,maxJ+1);
       const invXEdge=maxDim/frame.step,invXInner=maxDim/(2*frame.step);
       const invYEdge=invXEdge,invYInner=invXInner;
-      // Keep only the position buffer on the CPU. Color and normal rows are
-      // rebuilt into bounded scratch arrays, then uploaded only for dirty spans.
-      // This avoids retaining two additional 3-float-per-vertex arrays for the
-      // lifetime of a large stock scene.
+      // Keep only one CPU height value per cell. Position, color, and normal
+      // rows are rebuilt into bounded scratch arrays and uploaded for dirty spans,
+      // avoiding three full 3-float-per-vertex arrays for the scene lifetime.
       for(let j=minJ;j<=maxJ;j++){
         for(let chunkI=minI;chunkI<=maxI;chunkI+=8192){
           const chunkEnd=Math.min(maxI+1,chunkI+8192),count=chunkEnd-chunkI;
