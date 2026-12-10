@@ -287,6 +287,29 @@ def test_centerline_residual_classifier_accepts_a_short_but_connected_two_cell_p
     assert too_narrow_components == 0
 
 
+
+def test_centerline_residual_classifier_handles_empty_masks_and_rejects_mismatched_shapes():
+    frame = E.WorkFrame(12.0, 12.0, 12, 12)
+    empty = np.zeros((12, 12), dtype=bool)
+
+    machinable, too_narrow, machinable_components, too_narrow_components = (
+        E._classify_centerline_residual_mask(
+            empty, empty, frame,
+            tool_angle=90.0, tool_tip_diameter=0.2,
+        )
+    )
+    assert not machinable.any()
+    assert not too_narrow.any()
+    assert machinable_components == 0
+    assert too_narrow_components == 0
+
+    with pytest.raises(ValueError, match="misma forma"):
+        E._classify_centerline_residual_mask(
+            empty, np.zeros((11, 12), dtype=bool), frame,
+            tool_angle=90.0, tool_tip_diameter=0.2,
+        )
+
+
 def test_centerline_cleanup_paths_reduce_uncovered_target_cells_each_round():
     frame = E.WorkFrame(60.0, 60.0, 60, 60)
     target = np.zeros((60, 60), dtype=bool)

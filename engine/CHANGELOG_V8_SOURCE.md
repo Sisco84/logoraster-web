@@ -5,6 +5,7 @@
 - Los componentes residuales conectados se clasifican según exista o no un eje central continuo de al menos dos celdas con holgura suficiente para alcanzar la profundidad mínima de corte de 0,03 mm.
 - La capa roja identifica componentes con una pasada adicional segura detectable; la capa ámbar identifica componentes sin un eje seguro con la V-bit y los parámetros actuales.
 - La respuesta CAM muestra los recuentos de celdas y componentes de ambas clases. La leyenda explica que el ámbar requiere revisar herramienta, profundidad o geometría.
+- El clasificador reutiliza un único búfer de distancias para reducir el pico de memoria en máscaras CAM de alta resolución; también valida la compatibilidad dimensional de las máscaras.
 - La clasificación es conservadora y por componente conectado: no garantiza que cada celda marcada en rojo se elimine por completo ni sustituye una prueba física.
 
 ## V8.7.2 · limpieza residual adaptativa
