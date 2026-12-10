@@ -36,6 +36,8 @@ La lista es el inventario de IDs estáticos del HTML en el momento de la generac
 - `vZoomFit`
 - `vToolpathToggle`
 - `vShowToolpath`
+- `vResidualToggle`
+- `vShowResidual`
 - `vWorkpieceViewport`
 - `vPreviewImage`
 - `vDepthCanvas`
