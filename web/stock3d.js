@@ -264,7 +264,7 @@
         for(let q=0;q<4;q++){gridN.push(0,1,0);gridC.push(.16,.27,.34);}
       }
       const grid=makeMesh(gridP,gridN,gridC,null,gl.LINES);
-      return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,contactMesh,contactPositions,contactVisible:false,contactRadius:0,toolSpec:{kind,diameter,angle:Number(t.angle)||120,tipDiameter:tip},toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfacePositions:pos,surfaceNormals:norm,surfaceColors:col};
+      return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,contactMesh,contactPositions,contactVisible:false,contactRadius:0,toolSpec:{kind,diameter,angle:Number(t.angle)||120,tipDiameter:tip},toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfacePositions:pos,playbackNormalScratch:new Float32Array(Math.min(nx,8192)*3),playbackColorScratch:new Float32Array(Math.min(nx,8192)*3)};
     }
     function buildStock(data){
       pendingMeshes=[];
@@ -627,7 +627,7 @@
       }
       if(!scanBounds){lastPlaybackFrame=frameKey;return true;}
       const [scanMinI,scanMinJ,scanMaxI,scanMaxJ]=scanBounds;
-      const {surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,maxDim,verticalScale,frame,stats}=meshes;
+      const {surfacePositions:pos,playbackNormalScratch,playbackColorScratch,maxDim,verticalScale,frame,stats}=meshes;
       const halfLookup=getHalfFloatLookup();
       let minI=nx,minJ=ny,maxI=-1,maxJ=-1;
       for(let j=scanMinJ;j<=scanMaxJ;j++)for(let i=scanMinI;i<=scanMaxI;i++){
@@ -654,16 +654,44 @@
         const dz=(up-down)*(j===0||j===ny-1?invYEdge:invYInner);
         let ax=-dx,ay=1,az=-dz,n=Math.hypot(ax,ay,az)||1;norm[q]=ax/n;norm[q+1]=ay/n;norm[q+2]=az/n;
       }
-      // Upload only dirty row spans instead of the full position/normal/color
-      // buffers. Typed-array subviews avoid copying the underlying mesh data.
+      // Keep only the position buffer on the CPU. Color and normal rows are
+      // rebuilt into bounded scratch arrays, then uploaded only for dirty spans.
+      // This avoids retaining two additional 3-float-per-vertex arrays for the
+      // lifetime of a large stock scene.
       for(let j=minJ;j<=maxJ;j++){
-        const start=(j*nx+minI)*3,end=(j*nx+maxI+1)*3;
-        gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[0]);gl.bufferSubData(gl.ARRAY_BUFFER,start*4,pos.subarray(start,end));
-        gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[2]);gl.bufferSubData(gl.ARRAY_BUFFER,start*4,col.subarray(start,end));
+        const rowStart=j*nx+minI,rowEnd=j*nx+maxI+1,start=rowStart*3,end=rowEnd*3;
+        gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[0]);
+        gl.bufferSubData(gl.ARRAY_BUFFER,start*4,pos.subarray(start,end));
+        for(let chunkI=minI;chunkI<=maxI;chunkI+=8192){
+          const chunkEnd=Math.min(maxI+1,chunkI+8192),count=chunkEnd-chunkI;
+          for(let i=chunkI;i<chunkEnd;i++){
+            const k=j*nx+i,q=k*3,s=(i-chunkI)*3;
+            const depth=Math.max(0,-pos[q+1]*maxDim/verticalScale);
+            const ratio=clamp(depth/Math.max(.05,-stats.minimum_z),0,1);
+            if(depth<.003){playbackColorScratch[s]=.16;playbackColorScratch[s+1]=.55;playbackColorScratch[s+2]=.65;}
+            else{playbackColorScratch[s]=.91-.13*ratio;playbackColorScratch[s+1]=.59-.20*ratio;playbackColorScratch[s+2]=.22+.025*ratio;}
+          }
+          const offset=(j*nx+chunkI)*3;
+          gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[2]);
+          gl.bufferSubData(gl.ARRAY_BUFFER,offset*4,playbackColorScratch.subarray(0,count*3));
+        }
       }
       for(let j=normalMinJ;j<=normalMaxJ;j++){
-        const start=(j*nx+normalMinI)*3,end=(j*nx+normalMaxI+1)*3;
-        gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[1]);gl.bufferSubData(gl.ARRAY_BUFFER,start*4,norm.subarray(start,end));
+        for(let chunkI=normalMinI;chunkI<=normalMaxI;chunkI+=8192){
+          const chunkEnd=Math.min(normalMaxI+1,chunkI+8192),count=chunkEnd-chunkI;
+          for(let i=chunkI;i<chunkEnd;i++){
+            const k=j*nx+i,q=k*3,s=(i-chunkI)*3;
+            const left=pos[(j*nx+Math.max(0,i-1))*3+1],right=pos[(j*nx+Math.min(nx-1,i+1))*3+1];
+            const down=pos[(Math.max(0,j-1)*nx+i)*3+1],up=pos[(Math.min(ny-1,j+1)*nx+i)*3+1];
+            const dx=(right-left)*(i===0||i===nx-1?invXEdge:invXInner);
+            const dz=(up-down)*(j===0||j===ny-1?invYEdge:invYInner);
+            let ax=-dx,ay=1,az=-dz,n=Math.hypot(ax,ay,az)||1;
+            playbackNormalScratch[s]=ax/n;playbackNormalScratch[s+1]=ay/n;playbackNormalScratch[s+2]=az/n;
+          }
+          const offset=(j*nx+chunkI)*3;
+          gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[1]);
+          gl.bufferSubData(gl.ARRAY_BUFFER,offset*4,playbackNormalScratch.subarray(0,count*3));
+        }
       }
       lastPlaybackFrame=frameKey;requestDraw();return true;
     }
