@@ -28,7 +28,7 @@ def png_bytes():
 
 def test_health():
     r=client.get('/api/health')
-    assert r.status_code==200 and r.json()['engine']=='LogoRaster V8.7.0' and r.json()['version']=='3.1.0'
+    assert r.status_code==200 and r.json()['engine']=='LogoRaster V8.7.1' and r.json()['version']=='3.1.0'
 
 
 def test_vcarve_geometry_matches_effective_crop_and_inversion():
