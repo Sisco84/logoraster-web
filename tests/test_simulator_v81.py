@@ -380,3 +380,14 @@ def test_short_stock_paths_do_not_create_redundant_playback_checkpoints():
     assert result.frame_elapsed_times[1] > 0.0
     assert any("2 estados de simulación de los 240 solicitados" in warning
                for warning in result.warnings)
+
+
+
+def test_stock_simulation_reuses_existing_parsed_move_list():
+    program = _program(-1)
+    result = G.simulate_stock_removal(
+        program.moves, tool_type="V-bit", diameter=2.0, angle=90.0,
+        tip_diameter=0.2, tool_cut_length=5.0, grid_step=0.5,
+        max_cells=10_000, frame_count=4,
+    )
+    assert result.moves is program.moves
