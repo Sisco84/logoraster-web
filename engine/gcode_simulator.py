@@ -818,8 +818,16 @@ def parse_gcode_file(path: str) -> ParsedProgram:
 
 
 def _tool_offsets(step: float, tool_type: str, diameter: float,
-                  angle: float, tip_diameter: float, cut_length: float = 12.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Build the cutter footprint with NumPy instead of a Python tuple per cell."""
+                  angle: float, tip_diameter: float, cut_length: float = 12.0,
+                  *, max_x_offset: int | None = None,
+                  max_y_offset: int | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Build the relevant cutter footprint without allocating beyond the stock.
+
+    Offsets outside the blank can never alter its heightfield. When stock bounds
+    are supplied, clip each footprint axis before constructing the distance
+    matrix; this prevents an oversized cutter or very fine grid from allocating
+    a huge square temporary for cells that will immediately be discarded.
+    """
     radius = max(0.1, float(diameter) / 2.0)
     family = str(tool_type).lower().replace("_", "-").replace(" ", "")
     tip_radius = max(0.0, float(tip_diameter) / 2.0)
@@ -835,20 +843,23 @@ def _tool_offsets(step: float, tool_type: str, diameter: float,
         tan_half = float(profile["tan_half"])
 
     lim = int(math.ceil(radius / step))
-    coordinates = np.arange(-lim, lim + 1, dtype=np.int32)
+    lim_y = min(lim, max(0, int(max_y_offset))) if max_y_offset is not None else lim
+    lim_x = min(lim, max(0, int(max_x_offset))) if max_x_offset is not None else lim
+    coordinates_y = np.arange(-lim_y, lim_y + 1, dtype=np.int32)
+    coordinates_x = np.arange(-lim_x, lim_x + 1, dtype=np.int32)
     # Broadcast one-dimensional coordinate views instead of materialising two
-    # full meshgrid arrays. The squared-distance matrix plus mask uses notably
-    # less temporary memory for fine-pitch, large-diameter cutters.
-    dy = coordinates[:, None].astype(np.float64)
-    dx = coordinates[None, :].astype(np.float64)
+    # full meshgrid arrays. Stock-bounded axes also avoid allocating footprint
+    # cells that can never intersect the finite workpiece.
+    dy = coordinates_y[:, None].astype(np.float64)
+    dx = coordinates_x[None, :].astype(np.float64)
     radial_squared = (dy * dy + dx * dx) * (step * step)
     edge_tolerance = 1e-9 if is_vbit else step * 0.35
     mask = radial_squared <= (radius + edge_tolerance) ** 2
     oy, ox = np.nonzero(mask)
     # nonzero returns matrix indices; translate them back to signed offsets
     # centred on the cutter tip before applying the footprint to the stock.
-    oy = oy.astype(np.int32) - lim
-    ox = ox.astype(np.int32) - lim
+    oy = oy.astype(np.int32) - lim_y
+    ox = ox.astype(np.int32) - lim_x
     distances = np.sqrt(radial_squared[mask])
     if not oy.size:
         oy = np.array([0], dtype=np.int32)
@@ -966,7 +977,9 @@ def _apply_move_sample_range(surface: np.ndarray, result: StockResult, move: Mov
 def create_stock_playback_state(result: StockResult) -> StockPlaybackState:
     """Create an untouched block and cache the cutter footprint for live playback."""
     offsets=_tool_offsets(result.step,result.tool_type,result.tool_diameter,
-                          result.tool_angle,result.tool_tip_diameter,result.tool_cut_length)
+                          result.tool_angle,result.tool_tip_diameter,result.tool_cut_length,
+                          max_x_offset=result.shape[1]-1,
+                          max_y_offset=result.shape[0]-1)
     initial=np.asarray(result.frames[0],dtype=np.float32).copy()
     return StockPlaybackState(initial,-1,-1,0.0,offsets)
 
@@ -989,7 +1002,9 @@ def restore_stock_playback_state(result: StockResult, frame_index: int,
         else:
             sample_index=count
     offsets=_tool_offsets(result.step,result.tool_type,result.tool_diameter,
-                          result.tool_angle,result.tool_tip_diameter,result.tool_cut_length)
+                          result.tool_angle,result.tool_tip_diameter,result.tool_cut_length,
+                          max_x_offset=result.shape[1]-1,
+                          max_y_offset=result.shape[0]-1)
     surface=np.asarray(result.frames[index],dtype=np.float32).copy()
     return StockPlaybackState(surface,move_index,sample_index,float(elapsed),offsets)
 
@@ -1178,7 +1193,8 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     x_max = x_min+width
     y_max = y_min+height
     surface = np.zeros((ny, nx), dtype=np.float32)
-    oy, ox, rise = _tool_offsets(step, tool_type, dia, angle, tip_diameter, tool_cut_length)
+    oy, ox, rise = _tool_offsets(step, tool_type, dia, angle, tip_diameter, tool_cut_length,
+                            max_x_offset=nx-1, max_y_offset=ny-1)
     requested_frames = max(2, min(240, int(frame_count)))
     snapshot_budget_bytes = 256 * 1024 * 1024
     bytes_per_frame = int(ny) * int(nx) * np.dtype(np.float16).itemsize
