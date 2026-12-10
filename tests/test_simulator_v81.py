@@ -1,5 +1,6 @@
 """Regression tests for the V8.1 V-bit stock simulator."""
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 
 import numpy as np
