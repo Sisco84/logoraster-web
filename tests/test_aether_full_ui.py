@@ -46,6 +46,10 @@ def test_centerline_residual_stock_overlay_is_returned_aligned_and_toggleable():
     assert 'id="vResidualToggle"' in html and 'id="vShowResidual"' in html
     assert "residual_preview_png" in backend and "_residual_mask_preview" in backend
     assert '"residual_cleanup_mask": residual_cleanup_mask' in engine
+    assert "def _classify_centerline_residual_mask" in engine
+    assert "residual_cleanup_machinable_mask" in engine and "residual_cleanup_too_narrow_mask" in engine
+    assert "residual_cleanup_machinable_pixels" in backend and "residual_cleanup_too_narrow_pixels" in backend
+    assert "Sin eje seguro" in html and "path-narrow" in html
     assert "function setVResidualPreview(encoded,planner)" in app
     assert "function drawVResidualPreview(ctx,width,height)" in app
     assert "$('vShowResidual').addEventListener('change',renderVWorkpiece)" in app
