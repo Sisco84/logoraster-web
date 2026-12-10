@@ -1402,7 +1402,7 @@ def _centerline_uncovered_mask(paths, target_mask, frame, tool_angle, tool_tip_d
     radii = np.asarray(sample_radii, dtype=np.float32)
     target_indices = np.flatnonzero(target)
     flat_residual = residual.ravel()
-    half_cell_diagonal = 0.5 * math.hypot(sx, sy)
+    sample_xy_array = np.asarray(sample_xy, dtype=np.float64)
     sample_uncertainty = sample_spacing * 0.5
     target_width = target.shape[1]
 
@@ -1417,12 +1417,16 @@ def _centerline_uncovered_mask(paths, target_mask, frame, tool_angle, tool_tip_d
             frame.xmin + (cols.astype(np.float64) + 0.5) * sx,
             frame.ymax - (rows.astype(np.float64) + 0.5) * sy,
         ))
-        distances, nearest = tree.query(query_xy, k=1)
-        nearest_radii = radii[np.asarray(nearest, dtype=np.intp)]
-        fully_covered = (
-            distances + half_cell_diagonal + sample_uncertainty
-            <= nearest_radii + 1e-6
-        )
+        _distances, nearest = tree.query(query_xy, k=1)
+        nearest = np.asarray(nearest, dtype=np.intp)
+        nearest_xy = sample_xy_array[nearest]
+        nearest_radii = radii[nearest]
+        # Maximum distance from the nearest cutter sample to any corner of
+        # this rectangular CAM cell (not merely to its centre).
+        corner_dx = np.abs(query_xy[:, 0] - nearest_xy[:, 0]) + 0.5 * sx
+        corner_dy = np.abs(query_xy[:, 1] - nearest_xy[:, 1]) + 0.5 * sy
+        farthest_corner = np.hypot(corner_dx, corner_dy)
+        fully_covered = farthest_corner + sample_uncertainty <= nearest_radii + 1e-6
         flat_residual[indices] = ~fully_covered
 
     return residual
