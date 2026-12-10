@@ -512,9 +512,13 @@ def test_centerline_residual_sweep_spacing_uses_component_safe_depth():
 
     assert paths
     assert not truncated
+    for path in paths:
+        assert len(path) == 2
+        assert len({round(float(point[2]), 9) for point in path}) == 1
+        assert all(target[frame.cell_of(x, y)] for x, y, _depth in path)
     # The requested maximum depth would space lanes much farther apart.
     # Near the outline, the actual safe depth is shallow, so the component
-    # pitch must fall back to every available raster row to avoid gaps.
+    # pitch must fall back to sub-pixel positions to avoid gaps.
     covered_rows = sorted({
         frame.cell_of(path[0][0], path[0][1])[0]
         for path in paths
