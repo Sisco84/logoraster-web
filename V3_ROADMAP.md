@@ -24,7 +24,7 @@ La base actual ya contiene:
 - Cuentas de profesor/alumno, sesiones, CSRF y control de roles.
 - Clases, códigos de incorporación, actividades, entregas, notas y comentarios.
 - V-Carve, Z-Depth y NC Studio del motor LogoRaster V8; el motor CAM V-Carve está en V8.7.3.
-- El contorneado central de V-Carve detecta celdas que la huella física de la V-bit no cubre por completo y añade limpieza residual con presupuesto adaptativo de 3–8 rondas. La vista de diseño muestra los componentes residuales como capa roja/ámbar activable, alineada con la imagen y separada de la trayectoria NC: rojo si el componente contiene un eje continuo seguro detectable; ámbar si no lo encuentra con la herramienta y profundidad mínima actuales. Es una clasificación raster por componente, no una simulación volumétrica.
+- El contorneado central de V-Carve detecta celdas que la huella física de la V-bit no cubre por completo y añade limpieza residual con presupuesto adaptativo de 3–8 rondas. La vista de diseño muestra los componentes residuales como capa roja/ámbar activable, alineada con la imagen y separada de la trayectoria NC: rojo si el componente contiene un eje continuo seguro detectable; ámbar si no lo encuentra con la herramienta y profundidad mínima actuales. Es una clasificación raster por componente, no una simulación volumétrica. El clasificador reutiliza un único búfer de distancia para contener el pico de memoria.
 - Parser/análisis NC, trayectoria UGS y vista de retirada de material con WebGL2.
 - Pruebas pytest de motores, API, cuentas, roles y aula.
 
