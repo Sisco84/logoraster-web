@@ -4,6 +4,7 @@
 
 - Los carriles locales mantienen una profundidad constante por trazado: el mínimo seguro de sus puntos. Así, la huella simulada no supone que la fresa corta a una profundidad creciente durante el desplazamiento XY cuando el emisor realiza el descenso vertical al final del tramo.
 - El paso entre carriles se adapta a la profundidad segura mínima de cada componente residual, no solo a la profundidad máxima solicitada. Esto reduce la separación en restos cercanos al borde, especialmente con fresas de ángulo amplio.
+- Cuando el diámetro efectivo es menor que el paso de la cuadrícula, se generan carriles subpíxel entre filas/columnas. El desplazamiento respecto a la celda muestreada se resta de la holgura geométrica. Cada carril recto se emite con dos extremos y profundidad constante, reduciendo puntos NC sin alterar su segmento físico.
 - El presupuesto de barrido se aplica al cálculo completo, sumando las rondas: máximo 8.000 trazados y 75.000 puntos entre las tres pasadas locales.
 - La API, el área CAM y los comentarios NC muestran también el total de puntos usados.
 - Añadidas regresiones para la profundidad constante por carril y el agotamiento progresivo del presupuesto global.
