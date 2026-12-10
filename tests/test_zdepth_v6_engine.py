@@ -757,12 +757,9 @@ def test_extract_runs_groups_contiguous_pixels_without_changing_coordinates():
          (5.0, -2.0, -0.9, 2, 5)],
     ]
     for actual_run, expected_run in zip(runs, expected):
-        assert [(p[0], p[1]) for p in actual_run["pts"]] == pytest.approx(
-            [(p[0], p[1]) for p in expected_run]
-        )
-        assert [p[2] for p in actual_run["pts"]] == pytest.approx(
-            [p[2] for p in expected_run]
-        )
-        assert [(p[3], p[4]) for p in actual_run["pts"]] == [
-            (p[3], p[4]) for p in expected_run
-        ]
+        points = actual_run["pts"]
+        assert isinstance(points, np.ndarray)
+        assert points.dtype == np.float32
+        assert points.shape == (len(expected_run), 5)
+        np.testing.assert_allclose(points[:, :3], np.asarray(expected_run)[:, :3], atol=1e-6)
+        np.testing.assert_array_equal(points[:, 3:], np.asarray(expected_run)[:, 3:])
