@@ -356,3 +356,18 @@ def test_stock_wall_geometry_reads_heights_from_the_position_buffer():
     assert "pos[i*3+1]" in walls
     assert "pos[k0*3+1]" in walls
     assert "pos[r1*3+1]" in walls
+
+
+def test_stock_playback_checkpoint_failure_is_reported_as_static_final_surface():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    loader = app.split("const stockViewReady=", 1)[1].split(
+        "if(!stockViewReady&&!result.image_png)", 1
+    )[0]
+
+    assert 'id="stockPlaybackNotice"' in html
+    assert 'role="status" aria-live="polite" hidden' in html
+    assert "let playbackReady=false" in loader
+    assert "playbackReady=await window.Stock3D.loadPlaybackFrames(result)" in loader
+    assert "playbackNotice.hidden=!stockViewReady||playbackReady" in loader
+    assert "La vista muestra el material en su estado final." in loader
