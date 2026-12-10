@@ -1,5 +1,12 @@
 # LogoRaster V8 · Aether
 
+## V8.7.3 · clasificación de restos con la herramienta actual
+
+- Los componentes residuales conectados se clasifican según exista o no un eje central continuo de al menos dos celdas con holgura suficiente para alcanzar la profundidad mínima de corte de 0,03 mm.
+- La capa roja identifica componentes con una pasada adicional segura detectable; la capa ámbar identifica componentes sin un eje seguro con la V-bit y los parámetros actuales.
+- La respuesta CAM muestra los recuentos de celdas y componentes de ambas clases. La leyenda explica que el ámbar requiere revisar herramienta, profundidad o geometría.
+- La clasificación es conservadora y por componente conectado: no garantiza que cada celda marcada en rojo se elimine por completo ni sustituye una prueba física.
+
 ## V8.7.2 · limpieza residual adaptativa
 
 - El número máximo de rondas de limpieza del contorneado central se adapta al ancho máximo de las zonas objetivo y al radio físico de corte de la V-bit.
