@@ -334,3 +334,28 @@ def test_tool_offsets_vectorized_footprints_preserve_cutter_geometry(tool_type):
             "angle": angle, "tip_diameter": tip_diameter, "cut_length": 5.0})
         expected = np.maximum(0.0, radial - profile["tip_radius"]) / profile["tan_half"]
         np.testing.assert_allclose(rise, expected, atol=1e-6)
+
+
+
+def test_stock_playback_uses_requested_snapshot_count_without_duplicate_blank():
+    program = _program(-1)
+    requested_frames = 7
+    targets = G._playback_checkpoint_targets(program.moves, 0.25, requested_frames)
+    total_samples = sum(G._move_sample_count(move, 0.25)
+                        for move in program.moves if move.cutting)
+    assert len(targets) == requested_frames - 2
+    assert np.all(np.diff(targets) > 0)
+    assert targets[0] > 0 and targets[-1] < total_samples
+
+    result = G.simulate_stock_removal(
+        program.moves, tool_type="V-bit", diameter=2.0, angle=90.0,
+        tip_diameter=0.2, tool_cut_length=5.0, grid_step=0.25,
+        max_cells=10_000, frame_count=requested_frames,
+    )
+    assert len(result.frames) == requested_frames
+    assert result.frame_move_indices[0] == -1
+    assert result.frame_move_indices[-1] == len(program.moves) - 1
+    assert result.frame_elapsed_times[0] == 0.0
+    assert np.all(np.diff(result.frame_elapsed_times) > 0)
+    assert not np.any(result.frames[0])
+    np.testing.assert_allclose(result.frames[-1], result.surface, atol=1e-3)
