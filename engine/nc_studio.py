@@ -27,7 +27,6 @@ CYAN = "#22D3CE"
 STARTER_NC = """; LogoRaster · NC Studio
 ; Plantilla de prueba. Verifica siempre el cero, las alturas y la herramienta.
 G21 G90 G17 G94
-G54
 G0 Z10.000
 G0 X0.000 Y0.000
 S10000 M3
@@ -47,7 +46,7 @@ COMPLETIONS = [
     ("G17", "Plano XY"), ("G18", "Plano XZ"), ("G19", "Plano YZ"),
     ("G20", "Unidades en pulgadas"), ("G21", "Unidades en milímetros"),
     ("G40", "Cancelar compensación de radio"), ("G49", "Cancelar longitud de herramienta"),
-    ("G53", "Coordenadas máquina"), ("G54", "Sistema de coordenadas de trabajo 1"),
+    ("G53", "Coordenadas máquina"),
     ("G90", "Programación absoluta"), ("G91", "Programación incremental"),
     ("G92", "Establecer origen de coordenadas"), ("G94", "Avance por minuto"),
     ("M0", "Parada obligatoria"), ("M1", "Parada opcional"), ("M2", "Fin de programa"),
@@ -394,7 +393,7 @@ class NCStudioFrame(tk.Frame):
         coolant = str(state.get("coolant", "?"))
         coolant = ("?" if "supuesto" in coolant.lower() or coolant == "Sin declarar"
                    else coolant)
-        wcs = compact(state.get("work_offset"), "G54")
+        wcs = compact(state.get("work_offset"), "Sin especificar")
         return (f"UNID {units}  ·  COORD {distance}  ·  PLANO {plane}  ·  MOV {motion}  ·  {feed_mode}\n"
                 f"{feed_text}  ·  {rpm_text}  ·  HUSILLO {spindle}  ·  REFRIG. {coolant}  ·  {wcs}  ·  {tool_text}")
 
