@@ -26,7 +26,8 @@ def test_nc_editor_highlights_g_and_m_codes_axes_parameters_and_comments():
 def test_starter_nc_is_parseable_and_uses_real_source_line_numbers():
     program = parse_gcode_text(STARTER_NC)
     assert len(program.moves) >= 5
-    assert program.moves[0].source_line == 5
+    assert program.moves[0].source_line == 4
+    assert "G54" not in STARTER_NC
     assert all(move.source_line > 0 for move in program.moves)
 
 
