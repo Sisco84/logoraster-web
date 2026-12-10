@@ -35,8 +35,8 @@ def test_editing_nc_text_changes_parsed_toolpath_without_regeneration():
     changed = STARTER_NC.replace("G1 X20.000 Y0.000 F1000", "G1 X25.000 Y0.000 F1000")
     original_program = parse_gcode_text(STARTER_NC)
     changed_program = parse_gcode_text(changed)
-    original = next(move for move in original_program.moves if move.source_line == 9)
-    edited = next(move for move in changed_program.moves if move.source_line == 9)
+    original = next(move for move in original_program.moves if move.source_line == 8)
+    edited = next(move for move in changed_program.moves if move.source_line == 8)
     assert original.end[0] == 20.0
     assert edited.end[0] == 25.0
     assert len(original_program.moves) == len(changed_program.moves)
