@@ -21,7 +21,8 @@ def test_live_stock_snapshots_are_connected_to_webgl_playback():
     assert "_encode_stock_playback_frames(result.frames)" in backend
     assert "np.stack(result.frames)" not in backend
     assert "new DecompressionStream('deflate')" in renderer
-    assert "if(Math.abs(nextHeight-heights[k])<1e-9)continue;" in renderer
+    assert "if(Math.abs(nextHeight-pos[q+1])<1e-9)continue;" in renderer
+    assert "surfaceHeights:heights" not in renderer
     assert "normalMinI=Math.max(0,minI-1)" in renderer
     assert "pos.subarray(start,end)" in renderer
     assert "norm.subarray(start,end)" in renderer
@@ -306,3 +307,14 @@ def test_playback_dirty_bounds_scan_rows_without_per_cell_coordinate_division():
     assert "const k = rowOffset + i;" in scan
     assert "k % columns" not in scan
     assert "Math.floor(k / columns)" not in scan
+
+
+
+def test_failed_stock_replacement_keeps_previous_webgl_scene_alive():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    loader = renderer.split("function load(data){", 1)[1].split(
+        "function clear(){", 1
+    )[0]
+    assert "buildStock() already releases every partially allocated GPU mesh." in loader
+    assert "console.error('Stock3D:',e);return false;" in loader
+    assert "meshes=null;return false;" not in loader
