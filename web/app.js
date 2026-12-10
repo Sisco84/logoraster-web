@@ -8,7 +8,7 @@
   else window.addEventListener('load',warmStockRenderer,{once:true});
   const state = {
     mode: 'vcarve', lastMode: 'nc', vImage: null, zImage: null, vAspect: 1, zAspect: 1,
-    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vFabricability: null, vCamera: {zoom:1,panX:0,panY:0,pointers:new Map(),pinch:null}, vHistogramBins: null, vToolpathMoves: [], ncText: '', ncName: '', moves: [],
+    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vFabricability: null, vCamera: {zoom:1,panX:0,panY:0,pointers:new Map(),pinch:null}, vHistogramBins: null, vToolpathMoves: [], vResidualImage: null, vResidualToken: 0, vResidualPending: false, ncText: '', ncName: '', moves: [],
     currentMove: 0, selectedLine: 1, playing: false, timer: null, lastTick: 0,
     moveElapsed: 0, hasPlaybackTime: false, followScrollFrame: null, followScrollTarget: null,
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1, panX: 0, panY: 0 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
@@ -174,6 +174,7 @@
       }
       ctx.restore();
     }
+    drawVResidualPreview(ctx,width,height);
     drawVToolpath(ctx,width,height,crop);
     // A single marker follows the selected XY origin. No permanent centre
     // point is drawn, so the preview cannot show two competing references.
@@ -215,22 +216,60 @@
     }
     ctx.restore();
   }
+  function clearVResidualPreview(){
+    state.vResidualToken++;
+    state.vResidualPending=false;
+    state.vResidualImage=null;
+    const toggle=$('vResidualToggle'),checkbox=$('vShowResidual');
+    if(toggle)toggle.hidden=true;
+    if(checkbox)checkbox.checked=false;
+  }
+  function setVResidualPreview(encoded,planner){
+    clearVResidualPreview();
+    if(planner!=='centerline'||!encoded)return;
+    const token=++state.vResidualToken;
+    state.vResidualPending=true;
+    const image=new Image();
+    image.onload=()=>{
+      if(token!==state.vResidualToken)return;
+      state.vResidualPending=false;
+      state.vResidualImage=image;
+      $('vResidualToggle').hidden=false;
+      $('vShowResidual').checked=true;
+      renderVWorkpiece();
+    };
+    image.onerror=()=>{
+      if(token!==state.vResidualToken)return;
+      clearVResidualPreview();
+      toast('No se pudo cargar el mapa de restos estimados.',true);
+    };
+    image.src='data:image/png;base64,'+encoded;
+  }
+  function drawVResidualPreview(ctx,width,height){
+    if(!$('vShowResidual')?.checked||!state.vResidualImage)return;
+    ctx.save();
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(state.vResidualImage,0,0,width,height);
+    ctx.restore();
+  }
+
   function getVToolpathSignature(){
     return JSON.stringify({
       imageName:state.vImage?.name||'',imageSize:state.vImage?.size||0,imageModified:state.vImage?.lastModified||0,
-      width:num('vWidth'),height:num('vHeight'),threshold:num('vThreshold'),invert:$('vInvert').checked,crop:$('vCrop').checked,
-      depth:num('vDepth'),step:num('vStep'),angle:num('vAngle'),diameter:num('vDiameter'),tip:num('vTip'),
+      width:num('vWidth'),height:num('vHeight'),keepRatio:$('vKeepRatio').checked,threshold:num('vThreshold'),invert:$('vInvert').checked,crop:$('vCrop').checked,
+      depth:num('vDepth'),step:num('vStep'),planner:$('vPlanner').value,angle:num('vAngle'),diameter:num('vDiameter'),tip:num('vTip'),
       cutLength:num('vCutLength'),feed:num('vFeed'),plunge:num('vPlunge'),rapid:num('vRapid'),spindle:num('vSpindle'),
       origin:state.vOrigin.slice()
     });
   }
   function invalidateVToolpath(){
-    if(!state.vToolpathMoves.length)return;
+    if(!state.vToolpathMoves.length&&!state.vResidualImage&&!state.vResidualPending)return;
     restoreVOriginalPreview();
     state.vToolpathMoves=[];
     $('vToolpathToggle').hidden=true;$('vShowToolpath').checked=false;
+    clearVResidualPreview();
     renderVWorkpiece();
-    toast('Trayectoria oculta: han cambiado los parámetros CAM. Vuelve a generar el NC para actualizarla.');
+    toast('Trayectoria y restos estimados ocultos: han cambiado los parámetros CAM. Vuelve a generar el NC para actualizarlos.');
   }
   function updateVZoomLabel(){const label=$('vZoomLabel');if(label)label.textContent=Math.round(state.vCamera.zoom*100)+' %';}
   function zoomVAt(nextZoom,clientX=null,clientY=null){
@@ -355,7 +394,7 @@
       const previousEffectiveUrl=img.dataset.effectiveUrl;
       img.onload=()=>{
         if(prefix==='v') {
-          state.vImage=file;state.vToolpathMoves=[];
+          state.vImage=file;state.vToolpathMoves=[];clearVResidualPreview();
           if(state.lastMode==='v'){state.lastOutput=null;state.lastNcResult=null;$('vDownload').disabled=true;$('vOpenNC').disabled=true;}
           $('vCanvasInfo').textContent='Imagen cargada · vista previa lista';
           $('vToolpathToggle').hidden=true;$('vShowToolpath').checked=false;buildVHistogram(img);
@@ -616,6 +655,7 @@
     el.addEventListener('change',invalidateVToolpath);
   });
   $('vShowToolpath').addEventListener('change',renderVWorkpiece);
+  $('vShowResidual').addEventListener('change',renderVWorkpiece);
 
   function setMetrics(prefix,metrics) {
     const timeTarget=$(prefix==='v'?'vTime':'zTime');
@@ -655,6 +695,9 @@
         $('vCanvasInfo').textContent='Trayectoria calculada · NC disponible';
         $('vDownload').disabled=false;$('vOpenNC').disabled=false;
         await useVAlignedPreview(result.aligned_preview_png);
+        const previewInputsMatch=state.vImage===generationImage&&getVToolpathSignature()===generationSignature;
+        if(previewInputsMatch)setVResidualPreview(result.residual_preview_png,result.metrics?.planner);
+        else{restoreVOriginalPreview();clearVResidualPreview();}
         state.vPreviewToken++;state.vDepthReady=false;
         $('vPreviewSwitch').hidden=false;
         drawVDepthPreview(result.depth_preview_png,{

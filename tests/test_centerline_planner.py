@@ -241,6 +241,43 @@ def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator():
 
 
 
+
+def test_centerline_cleanup_paths_reduce_uncovered_target_cells_each_round():
+    frame = E.WorkFrame(60.0, 60.0, 60, 60)
+    target = np.zeros((60, 60), dtype=bool)
+    target[10:50, 10:50] = True
+    first_pass = [
+        (frame.col_x(10), frame.row_y(30), 0.8),
+        (frame.col_x(49), frame.row_y(30), 0.8),
+    ]
+    angle = 120.0
+    tip = 0.2
+    initial_mask = E._centerline_uncovered_mask(
+        [first_pass], target, frame, angle, tip,
+    )
+    cleanup, _count, _skeleton, cleanup_mask = E._centerline_residual_paths(
+        [first_pass], target, frame, angle, tip, 0.8,
+    )
+    assert cleanup
+    assert int(cleanup_mask.sum()) == int(initial_mask.sum())
+
+    paths_after_first = [first_pass] + cleanup
+    after_first_mask = E._centerline_uncovered_mask(
+        paths_after_first, target, frame, angle, tip,
+    )
+    assert int(after_first_mask.sum()) < int(initial_mask.sum())
+
+    second_cleanup, _count2, _skeleton2, second_mask = E._centerline_residual_paths(
+        paths_after_first, target, frame, angle, tip, 0.8,
+    )
+    assert int(second_mask.sum()) == int(after_first_mask.sum())
+    if second_cleanup:
+        after_second_mask = E._centerline_uncovered_mask(
+            paths_after_first + second_cleanup, target, frame, angle, tip,
+        )
+        assert int(after_second_mask.sum()) < int(after_first_mask.sum())
+
+
 def test_centerline_cleanup_round_budget_scales_with_tool_angle(tmp_path):
     source = tmp_path / "wide_stroke.png"
     image = np.full((40, 100), 255, dtype=np.uint8)
@@ -551,7 +588,7 @@ def test_centerline_residual_cleanup_finds_unmachined_interior_and_keeps_paths_i
         (frame.col_x(49), frame.row_y(30), 0.8),
     ]
 
-    cleanup, residual_pixels, skeleton_pixels = E._centerline_residual_paths(
+    cleanup, residual_pixels, skeleton_pixels, residual_mask = E._centerline_residual_paths(
         [path], target, frame, tool_angle=120.0,
         tool_tip_diameter=0.2, max_depth=0.8,
     )
@@ -579,7 +616,7 @@ def test_centerline_residual_cleanup_returns_empty_when_first_pass_covers_target
         (frame.col_x(19), frame.row_y(19), 8.0),
     ]]
 
-    cleanup, residual_pixels, skeleton_pixels = E._centerline_residual_paths(
+    cleanup, residual_pixels, skeleton_pixels, residual_mask = E._centerline_residual_paths(
         paths, target, frame, tool_angle=120.0,
         tool_tip_diameter=0.2, max_depth=8.0,
     )
@@ -621,13 +658,15 @@ def test_centerline_residual_cleanup_keeps_small_two_cell_pockets():
         (frame.col_x(10), frame.row_y(24), 0.1),
     ]
 
-    cleanup, residual_pixels, skeleton_pixels = E._centerline_residual_paths(
+    cleanup, residual_pixels, skeleton_pixels, residual_mask = E._centerline_residual_paths(
         [path], target, frame, tool_angle=90.0,
         tool_tip_diameter=0.0, max_depth=1.0,
     )
 
     assert residual_pixels > 0
     assert skeleton_pixels > 0
+    assert residual_mask.shape == target.shape
+    assert int(residual_mask.sum()) == residual_pixels
     assert cleanup
     assert any(
         frame.cell_of(x, y) in ((27, 27), (27, 28))

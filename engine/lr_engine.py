@@ -1442,8 +1442,11 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
     from scipy import ndimage
 
     target = np.asarray(target_mask, dtype=bool)
-    if not target.any() or not paths:
-        return [], 0, 0
+    if not target.any():
+        return [], 0, 0, np.zeros_like(target, dtype=bool)
+    if not paths:
+        uncovered = target.copy()
+        return [], int(uncovered.sum()), 0, uncovered
     sy, sx = float(frame.step_y), float(frame.step_x)
     tan_half = math.tan(math.radians(float(tool_angle) * 0.5))
     tip_radius = max(0.0, float(tool_tip_diameter)) * 0.5
@@ -1451,8 +1454,12 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
         paths, target, frame, tool_angle, tool_tip_diameter
     )
     residual_pixels = int(residual.sum())
+    # Preserve the unfiltered mask for diagnostics; tiny components may be
+    # ignored by the skeleton generator but should remain visible as possible
+    # machining leftovers in the preview.
+    uncovered_mask = residual.copy()
     if residual_pixels < 2:
-        return [], residual_pixels, 0
+        return [], residual_pixels, 0, uncovered_mask
 
     labels, component_count = ndimage.label(residual, structure=np.ones((3, 3), dtype=np.uint8))
     if component_count:
@@ -1463,12 +1470,12 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
         keep[0] = False
         residual &= keep[labels]
     if not residual.any():
-        return [], residual_pixels, 0
+        return [], residual_pixels, 0, uncovered_mask
 
     skeleton = _zhang_suen_skeleton(residual)
     pixel_paths = _join_centerline_paths(_trace_centerline_paths(skeleton))
     if not pixel_paths:
-        return [], residual_pixels, int(skeleton.sum())
+        return [], residual_pixels, int(skeleton.sum()), uncovered_mask
 
     clearance = ndimage.distance_transform_edt(target, sampling=(sy, sx))
     half_pixel_diagonal = 0.5 * math.hypot(sx, sy)
@@ -1510,7 +1517,7 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
             world.append((x, y, depth))
         flush_segment()
 
-    return _order_centerline_paths(output), residual_pixels, int(skeleton.sum())
+    return _order_centerline_paths(output), residual_pixels, int(skeleton.sum()), uncovered_mask
 
 
 
@@ -1963,6 +1970,7 @@ def png_to_gcode(
     residual_cleanup_remaining_pixels = 0
     residual_cleanup_passes = 0
     residual_cleanup_max_rounds = 0
+    residual_cleanup_mask = None
     if planner == "centerline":
         from scipy import ndimage
 
@@ -1991,18 +1999,19 @@ def png_to_gcode(
         # Re-evaluate after every pass: each new skeleton can reveal another
         # enclosed pocket. Stop early when the residual no longer decreases.
         for cleanup_round in range(residual_cleanup_max_rounds):
-            new_cleanup_paths, residual_before, skeleton_pixels = _centerline_residual_paths(
+            new_cleanup_paths, residual_before, skeleton_pixels, residual_mask_before = _centerline_residual_paths(
                 working_centerline_paths, target_mask, frame, tool_angle,
                 tool_tip_diameter, effective_max_depth,
             )
             if cleanup_round == 0:
                 residual_cleanup_pixels = residual_before
+            residual_cleanup_mask = residual_mask_before
             residual_cleanup_remaining_pixels = residual_before
             if not new_cleanup_paths:
                 break
 
             trial_paths = working_centerline_paths + new_cleanup_paths
-            _next_paths, residual_after, _next_skeleton = _centerline_residual_paths(
+            _next_paths, residual_after, _next_skeleton, residual_mask_after = _centerline_residual_paths(
                 trial_paths, target_mask, frame, tool_angle,
                 tool_tip_diameter, effective_max_depth,
             )
@@ -2010,9 +2019,13 @@ def png_to_gcode(
             residual_cleanup_skeleton_pixels += skeleton_pixels
             residual_cleanup_passes += 1
             working_centerline_paths = trial_paths
+            residual_cleanup_mask = residual_mask_after
             residual_cleanup_remaining_pixels = residual_after
             if residual_after >= residual_before or residual_after == 0:
                 break
+        # The mask is reused from the final coverage pass, avoiding a second
+        # full cKDTree query over the target raster just to paint the overlay.
+        residual_cleanup_remaining_pixels = int(residual_cleanup_mask.sum())
     g, n_runs = build_raster_program(
         mask, safe_adaptive_depth, depth_mm=depth_mm, frame=frame, planner=planner,
         adaptive=adaptive_vcarve, feed_cut=feed_cut, feed_plunge=feed_plunge,
@@ -2086,6 +2099,7 @@ def png_to_gcode(
         "residual_cleanup_passes": int(residual_cleanup_passes),
         "residual_cleanup_max_rounds": int(residual_cleanup_max_rounds),
         "residual_cleanup_remaining_pixels": int(residual_cleanup_remaining_pixels),
+        "residual_cleanup_mask": residual_cleanup_mask,
         "rapid_moves": g.rapid_moves,
         "chains": n_runs,
         "pixels": mask.size,
