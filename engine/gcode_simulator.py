@@ -883,15 +883,20 @@ def _playback_checkpoint_targets(moves: Iterable[Move], step: float,
     are still mapped back to the exact G-code clock during stock generation.
     """
     requested = max(2, min(240, int(frame_count)))
-    if requested <= 2:
-        return np.empty(0, dtype=np.float64)
     total_samples = sum(_move_sample_count(move, step)
                         for move in moves if move.cutting)
     if total_samples <= 0:
         return np.empty(0, dtype=np.float64)
+    # A sampled path with N cutter samples can have at most N+1 distinct
+    # surfaces (the untouched blank plus one after each sample). Clamp the
+    # requested snapshots so rounding cannot collapse several targets onto
+    # the same cutter sample on very short NC programs.
+    effective_frames = min(requested, total_samples + 1)
+    if effective_frames <= 2:
+        return np.empty(0, dtype=np.float64)
     # frame_count is the total number of snapshots, including the
     # untouched blank and final surface. Reserve those two endpoints here.
-    return np.linspace(0.0, float(total_samples), requested,
+    return np.linspace(0.0, float(total_samples), effective_frames,
                        dtype=np.float64)[1:-1]
 
 
@@ -1248,8 +1253,8 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
         outside.append("Y")
     if outside:
         warnings.append("La trayectoria de corte sale del bloque bruto por el eje " + "/".join(outside) + "; la parte exterior no puede retirar material del bloque.")
-    if frame_count < requested_frames:
-        warnings.append(f"Se han reducido los estados de simulación de {requested_frames} a {frame_count} para limitar el uso de memoria.")
+    if len(frames) < requested_frames:
+        warnings.append(f"Se han generado {len(frames)} estados de simulación de los {requested_frames} solicitados para evitar checkpoints redundantes o limitar el uso de memoria.")
     if len(moves) > 200_000:
         warnings.append("Programa muy extenso: la simulación usa una cuadrícula limitada y puede simplificar detalles pequeños.")
     removed_volume_mm3 = float(np.sum(-np.minimum(surface, 0.0), dtype=np.float64) * step * step)
