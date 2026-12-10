@@ -610,10 +610,20 @@
         if(typeof data.playback_frames!=='string'||data.playback_frames.length>MAX_PLAYBACK_BASE64_CHARS)throw new Error('El archivo comprimido de checkpoints supera el límite admitido.');
         const compressed=decodeBase64Bytes(data.playback_frames);
         const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
-        const decompressed=await new Response(stream).arrayBuffer();
+        const reader=stream.getReader(),bytes=new Uint8Array(expectedBytes);
+        let offset=0;
+        while(true){
+          const {done,value}=await reader.read();
+          if(done)break;
+          if(loadToken!==playbackLoadToken){await reader.cancel();return false;}
+          if(offset+value.byteLength>expectedBytes){
+            await reader.cancel();
+            throw new Error('Los checkpoints descomprimidos superan el tamaño declarado.');
+          }
+          bytes.set(value,offset);offset+=value.byteLength;
+        }
+        if(offset!==expectedBytes)throw new Error('Tamaño de checkpoints de material incoherente.');
         if(loadToken!==playbackLoadToken)return false;
-        const bytes=new Uint8Array(decompressed);
-        if(bytes.byteLength!==expectedBytes)throw new Error('Tamaño de checkpoints de material incoherente.');
         playbackSurfaceFrames=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);playbackSurfaceTimes=playbackTimes;
         const playbackCore=window.LogoRasterPlayback;
         const dirtyBounds=playbackCore&&playbackCore.buildFrameDirtyBounds
