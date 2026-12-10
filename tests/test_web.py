@@ -78,6 +78,7 @@ def test_vcarve():
     r=client.post('/api/vcarve', data=fields, files={'file':('test.png',png_bytes(),'image/png')}, headers=csrf_headers())
     assert r.status_code==200, r.text[:2000]
     j=r.json(); assert 'G21' in j['nc'] and j['moves'] and j['preview_png'] and j['depth_preview_png']
+    assert j.get('residual_preview_png') is None  # non-centreline planners do not send an unused overlay
     assert '(LR_META:TOOL_ANGLE=120.0)' in j['nc']
     assert '(#DGWZ RECT' in j['nc']
 
@@ -109,6 +110,13 @@ def test_centerline_endpoint_exposes_residual_cleanup_diagnostics():
     assert isinstance(metrics['residual_cleanup_pixels'], int)
     assert isinstance(metrics['residual_cleanup_remaining_pixels'], int)
     assert '(Limpieza residual:' in payload['nc']
+    residual_png = payload.get('residual_preview_png')
+    assert residual_png, 'el modo centerline debe devolver el overlay transparente de restos estimados'
+    residual_image = Image.open(io.BytesIO(base64.b64decode(residual_png))).convert('RGBA')
+    aligned_image = Image.open(io.BytesIO(base64.b64decode(payload['aligned_preview_png'])))
+    assert residual_image.size == aligned_image.size
+    residual_alpha = np.asarray(residual_image, dtype=np.uint8)[:, :, 3]
+    assert int(np.count_nonzero(residual_alpha)) == metrics['residual_cleanup_remaining_pixels']
 
 
 def test_vcarve_preview_is_the_real_vbit_distance_field():
