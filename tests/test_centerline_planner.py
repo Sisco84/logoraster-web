@@ -521,6 +521,11 @@ def test_centerline_residual_sweep_spacing_uses_component_safe_depth():
     })
     assert len(covered_rows) >= 40
     assert max(np.diff(covered_rows)) <= 1
+    lane_positions = sorted({
+        round(float(path[0][1]), 6)
+        for path in paths
+    })
+    assert min(np.diff(lane_positions)) < frame.step_y
 
 
 def test_centerline_residual_sweep_orients_lanes_along_long_vertical_pockets():
