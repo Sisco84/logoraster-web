@@ -1464,18 +1464,20 @@ def _classify_centerline_residual_mask(residual_mask, target_mask, frame,
     component_labels, component_count = ndimage.label(
         residual, structure=np.ones((3, 3), dtype=np.uint8)
     )
-    residual_clearance = ndimage.distance_transform_edt(
-        residual, sampling=(sy, sx)
+    # Reuse one float64 distance buffer for both EDT calculations. Keeping
+    # two full-resolution distance fields alive at once is expensive on large
+    # CAM masks; the boolean candidate mask is enough to retain the first test.
+    distance_buffer = np.empty(residual.shape, dtype=np.float64)
+    ndimage.distance_transform_edt(
+        residual, sampling=(sy, sx), distances=distance_buffer
     )
-    target_clearance = ndimage.distance_transform_edt(
-        target, sampling=(sy, sx)
+    safe_centres = residual & (distance_buffer >= required_clearance)
+    ndimage.distance_transform_edt(
+        target, sampling=(sy, sx), distances=distance_buffer
     )
-    safe_centres = (
-        residual
-        & target
-        & (residual_clearance >= required_clearance)
-        & (target_clearance >= required_clearance)
-    )
+    safe_centres &= target & (distance_buffer >= required_clearance)
+    del distance_buffer
+
     centre_labels, centre_count = ndimage.label(
         safe_centres, structure=np.ones((3, 3), dtype=np.uint8)
     )
@@ -1488,7 +1490,9 @@ def _classify_centerline_residual_mask(residual_mask, target_mask, frame,
     viable_parent_labels = viable_parent_labels[viable_parent_labels > 0]
 
     if viable_parent_labels.size:
-        machinable = residual & np.isin(component_labels, viable_parent_labels)
+        viable_lookup = np.zeros(component_count + 1, dtype=bool)
+        viable_lookup[viable_parent_labels] = True
+        machinable = residual & viable_lookup[component_labels]
     else:
         machinable = empty
     too_narrow = residual & ~machinable
