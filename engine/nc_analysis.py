@@ -98,7 +98,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
     spindle_declared = False
     coolant = "Desactivado (supuesto)"
     coolant_declared = False
-    wcs = "G54 (supuesto)"
+    wcs = "Sin especificar"
     wcs_declared = False
     tool_number: int | None = None
     modal_missing_reported: set[str] = set()
@@ -272,7 +272,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 ("units", not units_declared, "No se ha declarado G20/G21; el análisis asume milímetros."),
                 ("distance", not distance_mode_declared, "No se ha declarado G90/G91; el cálculo provisional asume coordenadas absolutas."),
                 ("motion", not motion_declared, "No se ha declarado G0/G1/G2/G3; el bloque depende del modo de movimiento previo del control."),
-                ("wcs", not wcs_declared, "No se ha declarado G54-G59; el origen de trabajo depende del estado del control."),
+                ("wcs", not wcs_declared, "No se ha declarado un sistema de coordenadas de trabajo; el origen depende del estado del control."),
             )
             for key, missing, message in missing_modal:
                 if missing and key not in modal_missing_reported:
@@ -413,7 +413,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
         feed_mode_display = feed_mode if feed_mode_declared else "Sin declarar (cálculo provisional G94)"
         spindle_display = spindle if spindle_declared else "Sin declarar"
         coolant_display = coolant if coolant_declared else "Sin declarar"
-        wcs_display = wcs if wcs_declared else "Sin declarar (supuesto G54)"
+        wcs_display = wcs if wcs_declared else "Sin especificar"
         state = {
             "units": units_display,
             "distance_mode": distance_display,
