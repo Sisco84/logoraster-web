@@ -836,14 +836,16 @@ def _tool_offsets(step: float, tool_type: str, diameter: float,
 
     lim = int(math.ceil(radius / step))
     coordinates = np.arange(-lim, lim + 1, dtype=np.int32)
-    dy_grid, dx_grid = np.meshgrid(coordinates, coordinates, indexing="ij")
-    radial_distance = np.hypot(dx_grid.astype(np.float64) * step,
-                               dy_grid.astype(np.float64) * step)
+    # Broadcast one-dimensional coordinate views instead of materialising two
+    # full meshgrid arrays. The squared-distance matrix plus mask uses notably
+    # less temporary memory for fine-pitch, large-diameter cutters.
+    dy = coordinates[:, None].astype(np.float64)
+    dx = coordinates[None, :].astype(np.float64)
+    radial_squared = (dy * dy + dx * dx) * (step * step)
     edge_tolerance = 1e-9 if is_vbit else step * 0.35
-    mask = radial_distance <= radius + edge_tolerance
-    oy = dy_grid[mask]
-    ox = dx_grid[mask]
-    distances = radial_distance[mask]
+    mask = radial_squared <= (radius + edge_tolerance) ** 2
+    oy, ox = np.nonzero(mask)
+    distances = np.sqrt(radial_squared[mask])
     if not oy.size:
         oy = np.array([0], dtype=np.int32)
         ox = np.array([0], dtype=np.int32)
