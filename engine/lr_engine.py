@@ -1432,6 +1432,71 @@ def _centerline_uncovered_mask(paths, target_mask, frame, tool_angle, tool_tip_d
     return residual
 
 
+def _classify_centerline_residual_mask(residual_mask, target_mask, frame,
+                                         tool_angle, tool_tip_diameter,
+                                         min_depth=0.03):
+    """Split residual components by whether a safe continuous cleanup axis exists.
+
+    A connected residual component is a cleanup candidate when it contains at
+    least two connected CAM cells whose conservative residual and target
+    clearances can accommodate the minimum generated cut depth. Components
+    without such an axis are kept visible but flagged for review with the
+    current tool/settings instead of being presented as automatically clearable.
+    """
+    from scipy import ndimage
+
+    residual = np.asarray(residual_mask, dtype=bool)
+    target = np.asarray(target_mask, dtype=bool)
+    if residual.shape != target.shape:
+        raise ValueError("La máscara residual y la máscara objetivo deben tener la misma forma.")
+    empty = np.zeros_like(residual, dtype=bool)
+    if not residual.any():
+        return empty, empty.copy(), 0, 0
+
+    sy, sx = float(frame.step_y), float(frame.step_x)
+    half_cell_diagonal = 0.5 * math.hypot(sx, sy)
+    safety_margin = 0.05
+    tan_half = math.tan(math.radians(float(tool_angle) * 0.5))
+    tip_radius = max(0.0, float(tool_tip_diameter)) * 0.5
+    minimum_radius = tip_radius + max(0.0, float(min_depth)) * tan_half
+    required_clearance = minimum_radius + half_cell_diagonal + safety_margin
+
+    component_labels, component_count = ndimage.label(
+        residual, structure=np.ones((3, 3), dtype=np.uint8)
+    )
+    residual_clearance = ndimage.distance_transform_edt(
+        residual, sampling=(sy, sx)
+    )
+    target_clearance = ndimage.distance_transform_edt(
+        target, sampling=(sy, sx)
+    )
+    safe_centres = (
+        residual
+        & target
+        & (residual_clearance >= required_clearance)
+        & (target_clearance >= required_clearance)
+    )
+    centre_labels, centre_count = ndimage.label(
+        safe_centres, structure=np.ones((3, 3), dtype=np.uint8)
+    )
+    centre_sizes = np.bincount(centre_labels.ravel(), minlength=centre_count + 1)
+    viable_centres = centre_sizes >= 2
+    viable_centres[0] = False
+    viable_parent_labels = np.unique(
+        component_labels[viable_centres[centre_labels]]
+    )
+    viable_parent_labels = viable_parent_labels[viable_parent_labels > 0]
+
+    if viable_parent_labels.size:
+        machinable = residual & np.isin(component_labels, viable_parent_labels)
+    else:
+        machinable = empty
+    too_narrow = residual & ~machinable
+    machinable_components = int(viable_parent_labels.size)
+    too_narrow_components = int(max(0, component_count - machinable_components))
+    return machinable, too_narrow, machinable_components, too_narrow_components
+
+
 def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_diameter, max_depth):
     """Find uncut target cells and generate safe centreline cleanup passes.
 
@@ -1971,6 +2036,10 @@ def png_to_gcode(
     residual_cleanup_passes = 0
     residual_cleanup_max_rounds = 0
     residual_cleanup_mask = None
+    residual_cleanup_machinable_mask = None
+    residual_cleanup_too_narrow_mask = None
+    residual_cleanup_machinable_components = 0
+    residual_cleanup_too_narrow_components = 0
     if planner == "centerline":
         from scipy import ndimage
 
@@ -2026,6 +2095,15 @@ def png_to_gcode(
         # The mask is reused from the final coverage pass, avoiding a second
         # full cKDTree query over the target raster just to paint the overlay.
         residual_cleanup_remaining_pixels = int(residual_cleanup_mask.sum())
+        (
+            residual_cleanup_machinable_mask,
+            residual_cleanup_too_narrow_mask,
+            residual_cleanup_machinable_components,
+            residual_cleanup_too_narrow_components,
+        ) = _classify_centerline_residual_mask(
+            residual_cleanup_mask, target_mask, frame,
+            tool_angle, tool_tip_diameter,
+        )
     g, n_runs = build_raster_program(
         mask, safe_adaptive_depth, depth_mm=depth_mm, frame=frame, planner=planner,
         adaptive=adaptive_vcarve, feed_cut=feed_cut, feed_plunge=feed_plunge,
@@ -2100,6 +2178,12 @@ def png_to_gcode(
         "residual_cleanup_max_rounds": int(residual_cleanup_max_rounds),
         "residual_cleanup_remaining_pixels": int(residual_cleanup_remaining_pixels),
         "residual_cleanup_mask": residual_cleanup_mask,
+        "residual_cleanup_machinable_mask": residual_cleanup_machinable_mask,
+        "residual_cleanup_too_narrow_mask": residual_cleanup_too_narrow_mask,
+        "residual_cleanup_machinable_pixels": int(residual_cleanup_machinable_mask.sum()) if residual_cleanup_machinable_mask is not None else 0,
+        "residual_cleanup_too_narrow_pixels": int(residual_cleanup_too_narrow_mask.sum()) if residual_cleanup_too_narrow_mask is not None else 0,
+        "residual_cleanup_machinable_components": int(residual_cleanup_machinable_components),
+        "residual_cleanup_too_narrow_components": int(residual_cleanup_too_narrow_components),
         "rapid_moves": g.rapid_moves,
         "chains": n_runs,
         "pixels": mask.size,
