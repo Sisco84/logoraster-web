@@ -621,7 +621,7 @@
     const timeTarget=$(prefix==='v'?'vTime':'zTime');
     if(timeTarget)timeTarget.dataset.timeBreakdown=JSON.stringify(metrics.time_breakdown||{});
     if(prefix==='v'){
-      $('vTime').textContent=metrics.time_text;$('vCalcStatus').textContent='Estimación calculada · NC listo para abrir';$('vCutDistance').textContent=`${fmt(metrics.cut_distance,1)} mm`;$('vRapidDistance').textContent=`${fmt(metrics.rapid_axis_distance,1)} mm`;
+      $('vTime').textContent=metrics.time_text;const cleanupNote=metrics.planner==='centerline'?` · Limpieza residual: ${metrics.residual_cleanup_paths||0} trazados`:'';$('vCalcStatus').textContent='Estimación calculada · NC listo para abrir'+cleanupNote;$('vCutDistance').textContent=`${fmt(metrics.cut_distance,1)} mm`;$('vRapidDistance').textContent=`${fmt(metrics.rapid_axis_distance,1)} mm`;
     } else {$('zTime').textContent=metrics.time_text;$('zCalcStatus').textContent=`Enlaces sobre superficie: ${fmt(metrics.surface_link_length_mm||0,1)} mm · Retracciones: ${metrics.retract_count||0} · NC listo`;$('zSegments').textContent=metrics.segments;$('zResidual').textContent=`${fmt(metrics.residual_pixels,0)} celdas`;}
   }
   async function generate(prefix) {
