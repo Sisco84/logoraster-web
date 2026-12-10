@@ -166,7 +166,7 @@ def test_restoring_mid_move_checkpoint_replays_only_the_remaining_cut_samples():
 def test_stock_playback_interpolates_only_inside_dirty_regions_without_a_full_size_scratch_buffer():
     renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
     assert "const value=a+(b-a)*blend,nextHeight=value/maxDim*verticalScale" in renderer
-    assert "const depth=Math.max(0,-value)" in renderer
+    assert "const depth=Math.max(0,-pos[q+1]*maxDim/verticalScale)" in renderer
     assert "playbackInterpolatedValues" not in renderer
 
 
