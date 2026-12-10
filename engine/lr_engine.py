@@ -1598,7 +1598,8 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
 
 def _centerline_residual_sweep_paths(residual_mask, target_mask, frame,
                                      tool_angle, tool_tip_diameter, max_depth,
-                                     max_paths=8000, max_points=75000):
+                                     max_paths=8000, max_points=75000,
+                                     target_clearance_map=None):
     """Clear accessible residual pockets with geometry-limited local sweep lanes.
 
     This fallback complements medial-axis cleanup for broad leftover pockets.
@@ -1634,7 +1635,12 @@ def _centerline_residual_sweep_paths(residual_mask, target_mask, frame,
     sy, sx = float(frame.step_y), float(frame.step_x)
     tip_radius = max(0.0, float(tool_tip_diameter)) * 0.5
     half_cell_diagonal = 0.5 * math.hypot(sx, sy)
-    target_clearance = ndimage.distance_transform_edt(target, sampling=(sy, sx))
+    if target_clearance_map is None:
+        target_clearance = ndimage.distance_transform_edt(target, sampling=(sy, sx))
+    else:
+        target_clearance = np.asarray(target_clearance_map, dtype=np.float64)
+        if target_clearance.shape != target.shape:
+            raise ValueError("El mapa de distancias debe coincidir con la máscara objetivo.")
 
     # Overlapping lanes: lane spacing is bounded by 80% of the maximum
     # physical cutter radius at the effective depth and selected V-bit angle.
@@ -2295,6 +2301,7 @@ def png_to_gcode(
             sweep_paths = _centerline_residual_sweep_paths(
                 residual_cleanup_machinable_mask, target_mask, frame,
                 tool_angle, tool_tip_diameter, effective_max_depth,
+                target_clearance_map=target_clearance,
             )
             if not sweep_paths:
                 break
