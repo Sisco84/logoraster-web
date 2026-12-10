@@ -511,3 +511,53 @@ def test_centerline_empty_skeleton_still_returns_no_paths_without_coordinate_ext
 
     monkeypatch.setattr(E.np, "argwhere", reject_argwhere)
     assert E._trace_centerline_paths(np.zeros((12, 14), dtype=bool)) == []
+
+
+
+def test_centerline_residual_cleanup_finds_unmachined_interior_and_keeps_paths_inside_target():
+    frame = E.WorkFrame(60.0, 60.0, 60, 60)
+    target = np.zeros((60, 60), dtype=bool)
+    target[10:50, 10:50] = True
+    # The first line only clears a narrow central strip. Two interior lobes
+    # remain and should receive independent, depth-limited cleanup paths.
+    path = [
+        (frame.col_x(10), frame.row_y(30), 0.8),
+        (frame.col_x(49), frame.row_y(30), 0.8),
+    ]
+
+    cleanup, residual_pixels, skeleton_pixels = E._centerline_residual_paths(
+        [path], target, frame, tool_angle=120.0,
+        tool_tip_diameter=0.2, max_depth=0.8,
+    )
+
+    assert residual_pixels > 0
+    assert skeleton_pixels > 0
+    assert len(cleanup) >= 1
+    for cleanup_path in cleanup:
+        assert len(cleanup_path) >= 2
+        for x, y, depth in cleanup_path:
+            row, col = frame.cell_of(x, y)
+            assert target[row, col]
+            assert 0.03 <= depth <= 0.8
+
+
+def test_centerline_residual_cleanup_returns_empty_when_first_pass_covers_target():
+    frame = E.WorkFrame(20.0, 20.0, 20, 20)
+    target = np.ones((20, 20), dtype=bool)
+    paths = [[
+        (frame.col_x(0), frame.row_y(10), 8.0),
+        (frame.col_x(19), frame.row_y(10), 8.0),
+        (frame.col_x(19), frame.row_y(0), 8.0),
+        (frame.col_x(0), frame.row_y(0), 8.0),
+        (frame.col_x(0), frame.row_y(19), 8.0),
+        (frame.col_x(19), frame.row_y(19), 8.0),
+    ]]
+
+    cleanup, residual_pixels, skeleton_pixels = E._centerline_residual_paths(
+        paths, target, frame, tool_angle=120.0,
+        tool_tip_diameter=0.2, max_depth=8.0,
+    )
+
+    assert residual_pixels == 0
+    assert skeleton_pixels == 0
+    assert cleanup == []
