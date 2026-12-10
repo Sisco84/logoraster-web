@@ -391,3 +391,18 @@ def test_stock_simulation_reuses_existing_parsed_move_list():
         max_cells=10_000, frame_count=4,
     )
     assert result.moves is program.moves
+
+
+
+def test_frame_elapsed_seconds_reuses_existing_move_list(monkeypatch):
+    moves = _program(-1).moves
+    seen = {}
+
+    def fake_timeline(received, **_kwargs):
+        seen["same_list"] = received is moves
+        return [float(index) for index in range(len(moves) + 1)]
+
+    monkeypatch.setattr(G, "move_timeline_seconds", fake_timeline)
+    times = G.frame_elapsed_seconds(moves, [-1, len(moves) - 1])
+    assert seen["same_list"]
+    assert times == [0.0, float(len(moves))]
