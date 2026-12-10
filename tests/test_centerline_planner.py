@@ -857,6 +857,8 @@ def test_centerline_residual_sweep_clears_accessible_wide_pockets_with_safe_lane
     assert paths
     assert all(len(path) >= 2 for path in paths)
     for path in paths:
+        lane_depths = {round(float(point[2]), 9) for point in path}
+        assert len(lane_depths) == 1
         for x, y, depth in path:
             row, col = frame.cell_of(x, y)
             assert target[row, col]
@@ -899,3 +901,19 @@ def test_centerline_residual_sweep_respects_effective_minimum_depth():
         target, target, frame,
         tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.02,
     ) == []
+
+
+
+def test_centerline_residual_sweep_obeys_path_and_point_budgets():
+    frame = E.WorkFrame(30.0, 30.0, 60, 60)
+    target = np.zeros((60, 60), dtype=bool)
+    target[8:52, 8:52] = True
+
+    paths = E._centerline_residual_sweep_paths(
+        target, target, frame,
+        tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.8,
+        max_paths=2, max_points=6,
+    )
+
+    assert len(paths) <= 2
+    assert sum(len(path) for path in paths) <= 6
