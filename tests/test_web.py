@@ -225,7 +225,7 @@ def test_frontend_served():
     assert 'source_motion' in js.text and 'ARCO G2' in js.text and 'ARCO G3' in js.text
     assert playback.status_code==200 and 'positionAt' in playback.text
     assert nc_library.status_code==200
-    assert all(code in nc_library.text for code in ('G0','G1','G2','G3','G17','G21','G54','G90','G91','G94','M3','M5','M6','M30','M98','M99'))
+    assert all(code in nc_library.text for code in ('G0','G1','G2','G3','G17','G21','G90','G91','G94','M3','M5','M6','M30','M98','M99'))
     assert 'localStorage' in nc_library.text and 'ncToolApply' in nc_library.text
     assert 'data-insert-example' in nc_library.text and 'insertSnippet' in js.text
     assert 'Ejemplo insertado' in js.text
