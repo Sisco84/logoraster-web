@@ -23,6 +23,8 @@ def test_live_stock_snapshots_are_connected_to_webgl_playback():
     assert "new DecompressionStream('deflate')" in renderer
     assert "if(Math.abs(nextHeight-heights[k])<1e-9)continue;" in renderer
     assert "surfaceHeights:heights" in renderer
+    assert "surfacePositions:pos" not in renderer
+    assert "playbackPositionScratch:new Float32Array(Math.min(nx,8192)*3)" in renderer
     assert "normalMinI=Math.max(0,minI-1)" in renderer
     assert "playbackPositionScratch.subarray(0,count*3)" in renderer
     assert "playbackNormalScratch.subarray(0,count*3)" in renderer
