@@ -1673,27 +1673,22 @@ def _centerline_residual_sweep_paths(
         nonlocal total_points, truncated
         if len(path) < 2:
             return
-        if len(output) >= path_limit:
+        if len(output) >= path_limit or total_points + 2 > point_limit:
             truncated = True
             return
-        available = point_limit - total_points
-        if available < 2:
-            truncated = True
-            return
-        accepted = path if len(path) <= available else path[:available]
-        if len(accepted) >= 2:
-            # The NC emitter performs each XY move at the shallower endpoint
-            # depth, then plunges vertically at the end of the move. Keep a
-            # whole local lane at its minimum safe depth so the continuous
-            # sweep check cannot overestimate stock removal between nodes.
-            lane_depth = min(float(point[2]) for point in accepted)
-            accepted = [
-                (float(point[0]), float(point[1]), lane_depth)
-                for point in accepted
-            ]
-            output.append(accepted)
-            total_points += len(accepted)
-        if len(accepted) < len(path) or len(output) >= path_limit or total_points >= point_limit:
+
+        # A local lane is straight by construction: all XY samples share
+        # their cross-axis coordinate. Keep its shallowest safe depth and emit
+        # only its endpoints. This preserves the exact swept segment while
+        # greatly reducing NC points and allowing sub-pixel lane placement.
+        lane_depth = min(float(point[2]) for point in path)
+        first, last = path[0], path[-1]
+        output.append([
+            (float(first[0]), float(first[1]), lane_depth),
+            (float(last[0]), float(last[1]), lane_depth),
+        ])
+        total_points += 2
+        if len(output) >= path_limit or total_points >= point_limit:
             truncated = True
 
     for component_id, bounds in enumerate(component_slices, start=1):
@@ -1728,8 +1723,10 @@ def _centerline_residual_sweep_paths(
         phase = int(lane_phase) % stride
         lane_offsets = range(phase, cross_count, stride)
 
-        def process_lane(lane_offset):
+        def process_lane(lane_offset, lane_position_mm=None, cross_error_mm=0.0):
             nonlocal truncated
+            if lane_position_mm is None:
+                lane_position_mm = lane_offset * cross_step
             if horizontal_lanes:
                 row = row_start + lane_offset
                 indices = np.flatnonzero(
@@ -1754,10 +1751,14 @@ def _centerline_residual_sweep_paths(
                     else:
                         row, col = int(index), col_start + lane_offset
 
+                    # A sub-pixel lane is offset from the sampled raster row
+                    # or column. Subtract that offset as well as the cell
+                    # diagonal so the V-bit envelope remains inside the
+                    # original target mask at the actual XY coordinate.
                     safe_radius = max(
                         0.0,
                         float(target_clearance[row, col])
-                        - half_cell_diagonal - 0.05,
+                        - half_cell_diagonal - cross_error_mm - 0.05,
                     )
                     depth = min(
                         depth_limit,
@@ -1770,27 +1771,63 @@ def _centerline_residual_sweep_paths(
                             break
                         continue
 
-                    x = frame.xmin + (float(col) + 0.5) * sx
-                    y = frame.ymax - (float(row) + 0.5) * sy
+                    if horizontal_lanes:
+                        x = frame.xmin + (float(col) + 0.5) * sx
+                        y = frame.ymax - (
+                            row_start + lane_position_mm / sy + 0.5
+                        ) * sy
+                    else:
+                        x = frame.xmin + (
+                            col_start + lane_position_mm / sx + 0.5
+                        ) * sx
+                        y = frame.ymax - (float(row) + 0.5) * sy
                     path.append((x, y, depth))
                 append_path(path)
                 if truncated:
                     break
 
-        for lane_offset in lane_offsets:
-            process_lane(lane_offset)
-            if truncated:
-                break
-
-        # Always inspect both component edges. On later sweep rounds the
-        # interior lane phase shifts, filling gaps left by coarse CAM pixels.
-        if not truncated:
-            for edge_offset in (0, cross_count - 1):
-                if phase <= edge_offset and (edge_offset - phase) % stride == 0:
-                    continue
-                process_lane(edge_offset)
+        cross_count = ((row_stop - row_start) if horizontal_lanes
+                       else (col_stop - col_start))
+        cross_extent = max(0.0, (cross_count - 1) * cross_step)
+        if component_lane_pitch < cross_step - 1e-9:
+            # The physical cutter is narrower than one CAM cell. Place lanes
+            # between raster rows/columns instead of leaving an uncut band
+            # that the grid cannot represent. The cell-to-lane offset is
+            # explicitly deducted from safe clearance above.
+            lane_spacing = component_lane_pitch
+            phase_shift = (int(lane_phase) % 3) * lane_spacing / 3.0
+            process_lane(0, 0.0, 0.0)
+            position = phase_shift
+            last_position = 0.0
+            while position < cross_extent - 1e-9 and not truncated:
+                if position > 1e-9:
+                    lane_offset = int(math.floor(position / cross_step + 0.5))
+                    lane_offset = min(cross_count - 1, max(0, lane_offset))
+                    cross_error = abs(position - lane_offset * cross_step)
+                    process_lane(lane_offset, position, cross_error)
+                    last_position = position
+                position += lane_spacing
+            if not truncated and cross_extent > last_position + 1e-9:
+                lane_offset = cross_count - 1
+                cross_error = abs(cross_extent - lane_offset * cross_step)
+                process_lane(lane_offset, cross_extent, cross_error)
+        else:
+            stride = max(1, int(math.floor(component_lane_pitch / cross_step)))
+            phase = int(lane_phase) % stride
+            for lane_offset in range(phase, cross_count, stride):
+                process_lane(lane_offset, lane_offset * cross_step, 0.0)
                 if truncated:
                     break
+
+            # Always inspect both component edges. On later sweep rounds the
+            # interior lane phase shifts, filling gaps left by coarse CAM pixels.
+            if not truncated:
+                for edge_offset in (0, cross_count - 1):
+                    if phase <= edge_offset and (edge_offset - phase) % stride == 0:
+                        continue
+                    process_lane(edge_offset, edge_offset * cross_step, 0.0)
+                    if truncated:
+                        break
 
     return (_order_centerline_paths(output) if output else []), bool(truncated)
 
