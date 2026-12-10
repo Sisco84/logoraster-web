@@ -768,6 +768,7 @@ def test_extract_runs_groups_contiguous_pixels_without_changing_coordinates():
 def test_nearest_order_reverses_compact_runs_without_copying_point_buffers():
     active = np.zeros((2, 6), dtype=bool)
     active[0, 1:5] = True
+    active[1, 5] = True
     zmap = np.full((2, 6), -0.4, dtype=np.float32)
     runs = Z._extract_runs(
         active, zmap, size_x_mm=6.0, size_y_mm=2.0,
