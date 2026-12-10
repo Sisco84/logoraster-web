@@ -98,7 +98,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
     spindle_declared = False
     coolant = "Desactivado (supuesto)"
     coolant_declared = False
-    wcs = "Sin especificar"
+    wcs = "Sin declarar"
     wcs_declared = False
     tool_number: int | None = None
     modal_missing_reported: set[str] = set()
@@ -413,7 +413,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
         feed_mode_display = feed_mode if feed_mode_declared else "Sin declarar (cálculo provisional G94)"
         spindle_display = spindle if spindle_declared else "Sin declarar"
         coolant_display = coolant if coolant_declared else "Sin declarar"
-        wcs_display = wcs if wcs_declared else "Sin especificar"
+        wcs_display = wcs if wcs_declared else "Sin declarar"
         state = {
             "units": units_display,
             "distance_mode": distance_display,
