@@ -574,8 +574,16 @@
     const MAX_PLAYBACK_BASE64_CHARS=Math.ceil((MAX_PLAYBACK_BYTES+1024*1024)*4/3);
     function decodeBase64Bytes(value){
       if(typeof Uint8Array.fromBase64==='function')return Uint8Array.fromBase64(value);
-      const binary=atob(value),bytes=new Uint8Array(binary.length);
-      for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      // Decode bounded chunks instead of materializing a second full-size
+      // binary string for large checkpoint payloads on older browsers.
+      const padding=value.endsWith('==')?2:value.endsWith('=')?1:0;
+      const bytes=new Uint8Array(Math.floor(value.length*3/4)-padding);
+      const chunkChars=65536;
+      let write=0;
+      for(let start=0;start<value.length;start+=chunkChars){
+        const binary=atob(value.slice(start,Math.min(value.length,start+chunkChars)));
+        for(let i=0;i<binary.length;i++)bytes[write++]=binary.charCodeAt(i);
+      }
       return bytes;
     }
     function halfToFloat(h){const sign=(h&0x8000)?-1:1,exp=(h>>10)&31,mant=h&1023;if(exp===0)return sign*Math.pow(2,-14)*(mant/1024);if(exp===31)return mant?NaN:sign*Infinity;return sign*Math.pow(2,exp-15)*(1+mant/1024);}
