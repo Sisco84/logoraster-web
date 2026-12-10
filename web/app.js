@@ -216,6 +216,36 @@
     }
     ctx.restore();
   }
+  function clearVResidualPreview(){
+    state.vResidualImage=null;
+    const toggle=$('vResidualToggle'),checkbox=$('vShowResidual');
+    if(toggle)toggle.hidden=true;
+    if(checkbox)checkbox.checked=false;
+  }
+  function setVResidualPreview(encoded,planner){
+    clearVResidualPreview();
+    if(planner!=='centerline'||!encoded)return;
+    const image=new Image();
+    image.onload=()=>{
+      state.vResidualImage=image;
+      $('vResidualToggle').hidden=false;
+      $('vShowResidual').checked=true;
+      renderVWorkpiece();
+    };
+    image.onerror=()=>{
+      clearVResidualPreview();
+      toast('No se pudo cargar el mapa de restos estimados.',true);
+    };
+    image.src='data:image/png;base64,'+encoded;
+  }
+  function drawVResidualPreview(ctx,width,height){
+    if(!$('vShowResidual')?.checked||!state.vResidualImage)return;
+    ctx.save();
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(state.vResidualImage,0,0,width,height);
+    ctx.restore();
+  }
+
   function getVToolpathSignature(){
     return JSON.stringify({
       imageName:state.vImage?.name||'',imageSize:state.vImage?.size||0,imageModified:state.vImage?.lastModified||0,
@@ -226,12 +256,13 @@
     });
   }
   function invalidateVToolpath(){
-    if(!state.vToolpathMoves.length)return;
+    if(!state.vToolpathMoves.length&&!state.vResidualImage)return;
     restoreVOriginalPreview();
     state.vToolpathMoves=[];
     $('vToolpathToggle').hidden=true;$('vShowToolpath').checked=false;
+    clearVResidualPreview();
     renderVWorkpiece();
-    toast('Trayectoria oculta: han cambiado los parámetros CAM. Vuelve a generar el NC para actualizarla.');
+    toast('Trayectoria y restos estimados ocultos: han cambiado los parámetros CAM. Vuelve a generar el NC para actualizarlos.');
   }
   function updateVZoomLabel(){const label=$('vZoomLabel');if(label)label.textContent=Math.round(state.vCamera.zoom*100)+' %';}
   function zoomVAt(nextZoom,clientX=null,clientY=null){
