@@ -105,6 +105,7 @@ def test_centerline_endpoint_exposes_residual_cleanup_diagnostics():
     assert isinstance(metrics['residual_cleanup_passes'], int)
     assert isinstance(metrics['residual_cleanup_stalled'], bool)
     assert isinstance(metrics['residual_cleanup_sweep_paths'], int)
+    assert 0 <= metrics['residual_cleanup_sweep_paths'] <= 8_000
     assert isinstance(metrics['residual_cleanup_sweep_points'], int)
     assert 0 <= metrics['residual_cleanup_sweep_points'] <= 75_000
     assert isinstance(metrics['residual_cleanup_sweep_passes'], int)
