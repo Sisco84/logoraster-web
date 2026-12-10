@@ -256,8 +256,8 @@
   function getVToolpathSignature(){
     return JSON.stringify({
       imageName:state.vImage?.name||'',imageSize:state.vImage?.size||0,imageModified:state.vImage?.lastModified||0,
-      width:num('vWidth'),height:num('vHeight'),threshold:num('vThreshold'),invert:$('vInvert').checked,crop:$('vCrop').checked,
-      depth:num('vDepth'),step:num('vStep'),angle:num('vAngle'),diameter:num('vDiameter'),tip:num('vTip'),
+      width:num('vWidth'),height:num('vHeight'),keepRatio:$('vKeepRatio').checked,threshold:num('vThreshold'),invert:$('vInvert').checked,crop:$('vCrop').checked,
+      depth:num('vDepth'),step:num('vStep'),planner:$('vPlanner').value,angle:num('vAngle'),diameter:num('vDiameter'),tip:num('vTip'),
       cutLength:num('vCutLength'),feed:num('vFeed'),plunge:num('vPlunge'),rapid:num('vRapid'),spindle:num('vSpindle'),
       origin:state.vOrigin.slice()
     });
@@ -695,7 +695,9 @@
         $('vCanvasInfo').textContent='Trayectoria calculada · NC disponible';
         $('vDownload').disabled=false;$('vOpenNC').disabled=false;
         await useVAlignedPreview(result.aligned_preview_png);
-        setVResidualPreview(result.residual_preview_png, result.metrics?.planner);
+        const previewInputsMatch=state.vImage===generationImage&&getVToolpathSignature()===generationSignature;
+        if(previewInputsMatch)setVResidualPreview(result.residual_preview_png,result.metrics?.planner);
+        else{restoreVOriginalPreview();clearVResidualPreview();}
         state.vPreviewToken++;state.vDepthReady=false;
         $('vPreviewSwitch').hidden=false;
         drawVDepthPreview(result.depth_preview_png,{
