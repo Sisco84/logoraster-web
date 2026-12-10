@@ -1677,6 +1677,15 @@ def _centerline_residual_sweep_paths(
             return
         accepted = path if len(path) <= available else path[:available]
         if len(accepted) >= 2:
+            # The NC emitter moves XY at the shallower endpoint depth and
+            # plunges vertically only after reaching a deeper endpoint. Flatten
+            # each local sweep lane to its minimum safe depth so the continuous
+            # coverage model cannot overstate removal between its XY nodes.
+            lane_depth = min(float(point[2]) for point in accepted)
+            accepted = [
+                (float(point[0]), float(point[1]), lane_depth)
+                for point in accepted
+            ]
             output.append(accepted)
             total_points += len(accepted)
         if len(accepted) < len(path) or len(output) >= path_limit or total_points >= point_limit:
