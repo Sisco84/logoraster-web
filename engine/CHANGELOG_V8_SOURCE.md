@@ -1,5 +1,13 @@
 # LogoRaster V8 · Aether
 
+## V8.7.5 · barrido local de bolsas residuales
+
+- El contorneado central añade una segunda estrategia de limpieza para bolsas residuales accesibles: barridos locales solapados orientados según la dimensión dominante de cada componente.
+- Cada punto limita la profundidad por la holgura de la máscara original y por la profundidad geométrica efectiva de la V-bit.
+- Las pasadas solo se incorporan al NC si la comprobación continua de cobertura confirma una reducción de las celdas residuales. Se limita el presupuesto a tres barridos, 8.000 trazados y 75.000 puntos por cálculo.
+- Se añaden métricas y regresiones para bolsas anchas, componentes verticales y profundidad inferior al mínimo.
+
+
 ## V8.7.4 · profundidad efectiva del corte residual
 
 - El clasificador tiene en cuenta la profundidad geométrica efectiva calculada para la operación, además del ángulo y diámetro de punta.
