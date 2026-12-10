@@ -48,6 +48,8 @@ def test_centerline_residual_stock_overlay_is_returned_aligned_and_toggleable():
     assert '"residual_cleanup_mask": residual_cleanup_mask' in engine
     assert "def _centerline_residual_sweep_paths" in engine
     assert "residual_cleanup_sweep_paths" in backend and "residual_cleanup_sweep_passes" in backend
+    assert "residual_cleanup_sweep_truncated" in backend
+    assert "sweepTruncated" in app and "límite de barrido alcanzado" in app
     assert "sweepNote" in app
     assert "def _classify_centerline_residual_mask" in engine
     assert "residual_cleanup_machinable_mask" in engine and "residual_cleanup_too_narrow_mask" in engine
