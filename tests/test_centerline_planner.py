@@ -849,11 +849,22 @@ def test_centerline_residual_sweep_clears_accessible_wide_pockets_with_safe_lane
     target = np.zeros((60, 60), dtype=bool)
     target[8:52, 8:52] = True
 
+    from scipy import ndimage
+
+    cached_clearance = ndimage.distance_transform_edt(
+        target, sampling=frame.spacing
+    )
     paths = E._centerline_residual_sweep_paths(
+        target, target, frame,
+        tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.8,
+        target_clearance_map=cached_clearance,
+    )
+    direct_paths = E._centerline_residual_sweep_paths(
         target, target, frame,
         tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.8,
     )
 
+    assert paths == direct_paths
     assert paths
     assert all(len(path) >= 2 for path in paths)
     for path in paths:
