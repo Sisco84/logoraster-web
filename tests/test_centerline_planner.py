@@ -579,7 +579,7 @@ def test_centerline_residual_cleanup_returns_empty_when_first_pass_covers_target
         (frame.col_x(19), frame.row_y(19), 8.0),
     ]]
 
-    cleanup, residual_pixels, skeleton_pixels = E._centerline_residual_paths(
+    cleanup, residual_pixels, skeleton_pixels, residual_mask = E._centerline_residual_paths(
         paths, target, frame, tool_angle=120.0,
         tool_tip_diameter=0.2, max_depth=8.0,
     )
@@ -621,7 +621,7 @@ def test_centerline_residual_cleanup_keeps_small_two_cell_pockets():
         (frame.col_x(10), frame.row_y(24), 0.1),
     ]
 
-    cleanup, residual_pixels, skeleton_pixels = E._centerline_residual_paths(
+    cleanup, residual_pixels, skeleton_pixels, residual_mask = E._centerline_residual_paths(
         [path], target, frame, tool_angle=90.0,
         tool_tip_diameter=0.0, max_depth=1.0,
     )
