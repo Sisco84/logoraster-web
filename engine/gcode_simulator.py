@@ -872,12 +872,24 @@ def _tool_offsets(step: float, tool_type: str, diameter: float,
         ox = np.array([0], dtype=np.int32)
         rise = np.array([0.0], dtype=np.float32)
     elif is_ball:
-        rise = radius - np.sqrt(np.maximum(0.0, radius * radius -
-                                           np.minimum(distances, radius) ** 2))
+        # Distances are no longer needed after this point; reuse their buffer
+        # for the spherical cutter profile instead of chaining full-size arrays.
+        np.minimum(distances, radius, out=distances)
+        np.square(distances, out=distances)
+        np.subtract(radius * radius, distances, out=distances)
+        np.maximum(distances, 0.0, out=distances)
+        np.sqrt(distances, out=distances)
+        np.subtract(radius, distances, out=distances)
+        rise = distances
     elif is_vbit:
-        rise = np.maximum(0.0, distances - tip_radius) / max(tan_half, 1e-6)
+        # Apply the cone profile in place to keep only one float64 footprint
+        # vector alive before the final float32 conversion.
+        np.subtract(distances, tip_radius, out=distances)
+        np.maximum(distances, 0.0, out=distances)
+        np.divide(distances, max(tan_half, 1e-6), out=distances)
+        rise = distances
     else:
-        rise = np.zeros(oy.shape, dtype=np.float64)
+        rise = np.zeros(oy.shape, dtype=np.float32)
     return (np.asarray(oy, dtype=np.int32), np.asarray(ox, dtype=np.int32),
             np.asarray(rise, dtype=np.float32))
 
