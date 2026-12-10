@@ -588,12 +588,12 @@ def test_centerline_coverage_uses_physical_path_and_full_cell_footprint():
 def test_centerline_residual_cleanup_keeps_small_two_cell_pockets():
     frame = E.WorkFrame(30.0, 30.0, 30, 30)
     target = np.zeros((30, 30), dtype=bool)
-    target[10:20, 10:20] = True
-    target[14, 14:16] = True
-    # A distant first-pass line leaves the two-cell pocket uncovered.
+    target[5:25, 5:25] = True
+    target[27, 27:29] = True  # disconnected two-cell island
+    # A low-depth first-pass line leaves both target components uncovered.
     path = [
-        (frame.col_x(10), frame.row_y(10), 0.1),
-        (frame.col_x(10), frame.row_y(19), 0.1),
+        (frame.col_x(10), frame.row_y(5), 0.1),
+        (frame.col_x(10), frame.row_y(24), 0.1),
     ]
 
     cleanup, residual_pixels, skeleton_pixels = E._centerline_residual_paths(
@@ -604,3 +604,8 @@ def test_centerline_residual_cleanup_keeps_small_two_cell_pockets():
     assert residual_pixels > 0
     assert skeleton_pixels > 0
     assert cleanup
+    assert any(
+        frame.cell_of(x, y) in ((27, 27), (27, 28))
+        for cleanup_path in cleanup
+        for x, y, _depth in cleanup_path
+    )
