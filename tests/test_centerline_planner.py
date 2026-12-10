@@ -46,6 +46,7 @@ def test_centerline_strategy_generates_real_nc_and_keeps_default_islands(tmp_pat
     assert "CONTORNEADO POR LINEA CENTRAL" in text
     assert "planificador centerline" in text
     assert "G1" in text
+    assert "G54" not in text
 
 
 
