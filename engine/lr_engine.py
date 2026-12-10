@@ -1609,10 +1609,13 @@ def _centerline_residual_sweep_paths(residual_mask, target_mask, frame,
     """
     from scipy import ndimage
 
-    residual = np.asarray(residual_mask, dtype=bool)
+    residual = np.asarray(residual_mask, dtype=bool).copy()
     target = np.asarray(target_mask, dtype=bool)
     if residual.shape != target.shape:
         raise ValueError("La máscara residual y la máscara objetivo deben tener la misma forma.")
+    # Residual candidates must never authorize motion outside the original
+    # source stroke, even if a future caller supplies an over-broad mask.
+    residual &= target
     if not residual.any():
         return []
 
