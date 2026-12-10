@@ -27,7 +27,6 @@
     ['43.1','Compensación dinámica de longitud','Compensación dinámica de longitud en controles que la implementan.','G43.1 Z-120.0','GRBL (configuración concreta), LinuxCNC y otros; verificar versión.','No modela longitud dinámica.'],
     [49,'Cancelar longitud herramienta','Cancela la compensación de longitud activa.','G49','ISO/Fanuc; soporte variable.','No altera la geometría de herramienta del simulador.'],
     [53,'Coordenadas máquina','Ordena un movimiento en el sistema de coordenadas máquina.','G53 G0 Z0','Fanuc/LinuxCNC y controles compatibles.','Requiere conocer el origen máquina; no se reconstruye.'],
-    [54,'Origen de trabajo 1','Selecciona el sistema de coordenadas de trabajo G54.','G54','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','El simulador muestra coordenadas programadas, no offsets físicos reales.'],
     [55,'Origen de trabajo 2','Selecciona el sistema de coordenadas G55.','G55','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Offsets reales no disponibles automáticamente.'],
     [56,'Origen de trabajo 3','Selecciona el sistema de coordenadas G56.','G56','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Offsets reales no disponibles automáticamente.'],
     [57,'Origen de trabajo 4','Selecciona el sistema de coordenadas G57.','G57','ISO/Fanuc; GRBL; LinuxCNC; Fagor.','Offsets reales no disponibles automáticamente.'],
