@@ -341,8 +341,11 @@ def test_stock_playback_uses_requested_snapshot_count_without_duplicate_blank():
     program = _program(-1)
     requested_frames = 7
     targets = G._playback_checkpoint_targets(program.moves, 0.25, requested_frames)
+    three_frame_targets = G._playback_checkpoint_targets(program.moves, 0.25, 3)
     total_samples = sum(G._move_sample_count(move, 0.25)
                         for move in program.moves if move.cutting)
+    assert len(three_frame_targets) == 1
+    assert three_frame_targets[0] == pytest.approx(total_samples / 2)
     assert len(targets) == requested_frames - 2
     assert np.all(np.diff(targets) > 0)
     assert targets[0] > 0 and targets[-1] < total_samples
