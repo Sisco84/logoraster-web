@@ -142,7 +142,7 @@ def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
     assert 'href="/assets/style.css?v=centerline-noop-cleanup-filter-1"' in html
-    assert '<script src="/assets/app.js?v=centerline-noop-cleanup-filter-1"></script>' in html
+    assert '<script src="/assets/app.js?v=centerline-residual-sweep-1"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
     assert 'href="/assets/ui-aether.css?v=aula-control-states-6"' in html
@@ -231,7 +231,7 @@ def test_repaired_frontend_assets_have_fresh_cache_versions():
     assert 'href="/assets/style.css?v=centerline-noop-cleanup-filter-1"' in html
     assert 'href="/assets/ui-aether.css?v=aula-control-states-6"' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
-    assert '<script src="/assets/app.js?v=centerline-noop-cleanup-filter-1"></script>' in html
+    assert '<script src="/assets/app.js?v=centerline-residual-sweep-1"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
 
 
@@ -299,7 +299,7 @@ def test_cam_mobile_light_fix_busts_frontend_cache():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
     assert 'href="/assets/ui-aether.css?v=aula-control-states-6"' in html
-    assert '<script src="/assets/app.js?v=centerline-noop-cleanup-filter-1"></script>' in html
+    assert '<script src="/assets/app.js?v=centerline-residual-sweep-1"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
 
 
