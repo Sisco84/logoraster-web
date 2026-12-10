@@ -875,8 +875,10 @@ def test_centerline_residual_sweep_orients_lanes_along_long_vertical_pockets():
     target = np.zeros((60, 60), dtype=bool)
     target[5:55, 25:30] = True
 
+    # Deliberately over-broad residual input: the planner must still clip
+    # every generated point to the original target shape.
     paths = E._centerline_residual_sweep_paths(
-        target, target, frame,
+        np.ones_like(target, dtype=bool), target, frame,
         tool_angle=90.0, tool_tip_diameter=0.0, max_depth=1.0,
     )
 
