@@ -71,7 +71,8 @@ def test_stock_surface_y_axis_matches_cnc_toolpath_without_180_degree_mirror():
     assert "z:-(frame.y_min+frame.height-sourceY*frame.step-cy)/maxDim" in renderer
     assert "toolOffset=[(Number(position[0])-meshes.cx)/d,-depth/d*meshes.verticalScale,-(Number(position[1])-meshes.cy)/d]" in renderer
     # Surface normals and triangle winding must face outwards after the Y sign correction.
-    assert "dz=(up-down)/(Math.max(1,Math.min(ny-1,j+1)-Math.max(0,j-1))*frame.step/maxDim)" in renderer
+    assert "const invYEdge=invXEdge,invYInner=invXInner" in renderer
+    assert "const dz=(up-down)*(j===0||j===ny-1?invYEdge:invYInner)" in renderer
     assert "idx[ix++]=a;idx[ix++]=c;idx[ix++]=b;" in renderer
 
 
@@ -121,7 +122,7 @@ def test_stock_checkpoints_are_evenly_spaced_by_cutter_path_progress():
 
     targets = _playback_checkpoint_targets(moves, 1.0, 6)
     total = sum(counts)
-    expected = np.linspace(0.0, float(total), 5, dtype=np.float64)[1:-1]
+    expected = np.linspace(0.0, float(total), 6, dtype=np.float64)[1:-1]
 
     assert np.allclose(targets, expected)
     intervals = np.diff(np.concatenate(([0.0], targets, [float(total)])))
