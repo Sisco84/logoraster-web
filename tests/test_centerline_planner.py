@@ -542,8 +542,8 @@ def test_centerline_sweep_budgets_are_shared_across_all_cleanup_rounds(tmp_path,
         sweep_budgets.append((max_paths, max_points))
         sweep_calls["count"] += 1
         path = [
-            (frame.col_x(24 + sweep_calls["count"]), frame.row_y(32), 0.2),
-            (frame.col_x(25 + sweep_calls["count"]), frame.row_y(32), 0.2),
+            (frame.col_x(8 + sweep_calls["count"]), frame.row_y(12), 0.2),
+            (frame.col_x(9 + sweep_calls["count"]), frame.row_y(12), 0.2),
         ]
         return [path], False
 
