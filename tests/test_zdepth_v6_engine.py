@@ -777,6 +777,7 @@ def test_nearest_order_reverses_compact_runs_without_copying_point_buffers():
 
     ordered = Z._nearest_order(runs, (5.0, 1.5), bidirectional=True)
 
-    assert len(ordered) == 1
+    assert len(ordered) == 2
+    assert ordered[0]["row"] == 0
     assert np.shares_memory(ordered[0]["pts"], runs[0]["pts"])
     assert ordered[0]["pts"][0, 0] > ordered[0]["pts"][-1, 0]
