@@ -71,11 +71,14 @@
           ib=gl.createBuffer();
           if(!ib)throw new Error('No se pudo reservar el buffer de índices.');
           gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
-          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices instanceof Uint32Array?indices:new Uint32Array(indices),gl.STATIC_DRAW);
+          const indexData=(indices instanceof Uint16Array||indices instanceof Uint32Array)
+            ?indices:new Uint32Array(indices);
+          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indexData,gl.STATIC_DRAW);
           count=indices.length;
         }
         gl.bindVertexArray(null);
-        const mesh={vao,buffers,ib,count,mode:mode||gl.TRIANGLES,indexed:!!ib};
+        const mesh={vao,buffers,ib,count,mode:mode||gl.TRIANGLES,indexed:!!ib,
+          indexType:indices instanceof Uint16Array?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT};
         if(pendingMeshes)pendingMeshes.push(mesh);
         return mesh;
       }catch(error){
@@ -108,7 +111,11 @@
       const maxDim=Math.max(frame.width,frame.height,stats.stock_thickness,1);modelScale=maxDim;
       verticalScale=1.0;
       const cx=frame.x_min+frame.width/2,cy=frame.y_min+frame.height/2;
-      const pos=new Float32Array(nx*ny*3),norm=new Float32Array(nx*ny*3),col=new Float32Array(nx*ny*3),idx=new Uint32Array((ny-1)*(nx-1)*6);let vtx=0,ix=0;
+      const pos=new Float32Array(nx*ny*3),norm=new Float32Array(nx*ny*3),col=new Float32Array(nx*ny*3);
+      // WebGL2 supports 16-bit element indices; use half the index memory for
+      // common low/medium-resolution grids without changing vertex precision.
+      const IndexArray=nx*ny<=65535?Uint16Array:Uint32Array;
+      const idx=new IndexArray((ny-1)*(nx-1)*6);let vtx=0,ix=0;
       const heights=new Float32Array(hmap.length), xvals=new Float32Array(nx), zvals=new Float32Array(ny);
       for(let i=0;i<nx;i++)xvals[i]=(frame.x_min+i*frame.step-cx)/maxDim;
       for(let j=0;j<ny;j++)zvals[j]=-(frame.y_min+frame.height-j*frame.step-cy)/maxDim;
@@ -277,7 +284,7 @@
       const cp=Math.cos(pitch),eye=[target[0]+distance*cp*Math.sin(yaw),target[1]+distance*Math.sin(pitch),target[2]+distance*cp*Math.cos(yaw)];
       return multiply(matPerspective(Math.PI/4,width/Math.max(1,height),.01,80),matLookAt(eye,target,[0,1,0]));
     }
-    function drawMesh(mesh,offset=[0,0,0],alpha=1){if(!mesh)return;gl.bindVertexArray(mesh.vao);gl.uniform3fv(uniforms.offset,offset);gl.uniform1f(uniforms.alpha,alpha);if(mesh.indexed)gl.drawElements(mesh.mode,mesh.count,gl.UNSIGNED_INT,0);else gl.drawArrays(mesh.mode,0,mesh.count);}
+    function drawMesh(mesh,offset=[0,0,0],alpha=1){if(!mesh)return;gl.bindVertexArray(mesh.vao);gl.uniform3fv(uniforms.offset,offset);gl.uniform1f(uniforms.alpha,alpha);if(mesh.indexed)gl.drawElements(mesh.mode,mesh.count,mesh.indexType||gl.UNSIGNED_INT,0);else gl.drawArrays(mesh.mode,0,mesh.count);}
     function sampleIndices(count, maxSamples=100) {
       if (count <= 1) return [0];
       const stride = Math.max(1, Math.ceil((count - 1) / (maxSamples - 1)));
