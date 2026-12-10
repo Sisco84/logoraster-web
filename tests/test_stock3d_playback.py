@@ -335,3 +335,15 @@ def test_failed_stock_replacement_keeps_previous_webgl_scene_alive():
     assert "buildStock() already releases every partially allocated GPU mesh." in loader
     assert "console.error('Stock3D:',e);return false;" in loader
     assert "meshes=null;return false;" not in loader
+
+
+
+def test_stock_wall_geometry_reads_heights_from_the_position_buffer():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    builder = renderer.split("function buildStockUnsafe(data){", 1)[1].split(
+        "function buildStock(data)", 1
+    )[0]
+    assert "heights[" not in builder
+    assert "pos[i*3+1]" in builder
+    assert "pos[k0*3+1]" in builder
+    assert "pos[r1*3+1]" in builder
