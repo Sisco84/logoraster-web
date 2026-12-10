@@ -174,6 +174,17 @@ def _normalise_tool_type(value: str | None) -> str:
         raise HTTPException(400, f"Tipo de herramienta no compatible: {value}. Usa V-bit, plana o esférica.") from exc
 
 
+def _json_safe(value: Any) -> Any:
+    """Convert NumPy scalar values recursively before returning API payloads."""
+    if isinstance(value, np.generic):
+        return value.item()
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
+
+
 def _tool_meta(meta: dict[str, str] | None) -> dict[str, Any]:
     meta = meta or {}
     def num(key: str, default: float) -> float:
@@ -207,7 +218,7 @@ def _moves_json(parsed: GS.ParsedProgram, limit: int = 250_000) -> list[dict[str
         "source_motion": m.source_motion,
         "start": [round(float(v), 4) for v in m.start],
         "end": [round(float(v), 4) for v in m.end],
-        "feed": m.feed, "cutting": bool(m.cutting), "dwell_seconds": float(m.dwell_seconds),
+        "feed": None if m.feed is None else float(m.feed), "cutting": bool(m.cutting), "dwell_seconds": float(m.dwell_seconds),
     } for m in moves]
 
 
@@ -512,8 +523,10 @@ def zdepth(
                 "tool_radius_mm", "residual_pixels",
                 "overcut_pixels", "optimized_travel_mm", "unoptimized_travel_mm", "max_path_depth")}
             metrics["time_breakdown"] = summary["time_breakdown"]
-            return {"ok": True, "filename": Path(file.filename or "heightmap").stem + "_zdepth.nc",
-                    "nc": nc_text, "preview_png": _image_b64(preview), "metrics": metrics, **summary}
+            return _json_safe({
+                "ok": True, "filename": Path(file.filename or "heightmap").stem + "_zdepth.nc",
+                "nc": nc_text, "preview_png": _image_b64(preview), "metrics": metrics, **summary,
+            })
         except Exception as exc:
             raise HTTPException(400, str(exc)) from exc
 
