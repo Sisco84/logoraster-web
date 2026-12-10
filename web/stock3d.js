@@ -111,7 +111,7 @@
       const maxDim=Math.max(frame.width,frame.height,stats.stock_thickness,1);modelScale=maxDim;
       verticalScale=1.0;
       const cx=frame.x_min+frame.width/2,cy=frame.y_min+frame.height/2;
-      const pos=new Float32Array(nx*ny*3),norm=new Float32Array(nx*ny*3),col=new Float32Array(nx*ny*3);
+      const pos=new Float32Array(nx*ny*3),heights=new Float32Array(nx*ny),norm=new Float32Array(nx*ny*3),col=new Float32Array(nx*ny*3);
       // WebGL2 supports 16-bit element indices; use half the index memory for
       // common low/medium-resolution grids without changing vertex precision.
       const IndexArray=nx*ny<=65535?Uint16Array:Uint32Array;
@@ -119,22 +119,22 @@
       const xvals=new Float32Array(nx), zvals=new Float32Array(ny);
       for(let i=0;i<nx;i++)xvals[i]=(frame.x_min+i*frame.step-cx)/maxDim;
       for(let j=0;j<ny;j++)zvals[j]=-(frame.y_min+frame.height-j*frame.step-cy)/maxDim;
-      // Populate the position/color buffers first; their Y component is also
-      // the canonical CPU heightfield, so no fourth per-vertex height array is
-      // needed while building normals or updating playback frames.
+      // Keep only one CPU height value per cell for playback. The full
+      // position buffer is needed to upload the initial mesh and build the
+      // stock walls, but is released after scene construction.
       for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
         const k=j*nx+i,q=k*3,depth=Math.max(0,-hmap[k]);
         const ratio=clamp(depth/Math.max(0.05,-stats.minimum_z),0,1);
-        pos[q]=xvals[i];pos[q+1]=hmap[k]/maxDim*verticalScale;pos[q+2]=zvals[j];
+        heights[k]=hmap[k]/maxDim*verticalScale;
+        pos[q]=xvals[i];pos[q+1]=heights[k];pos[q+2]=zvals[j];
         if(depth<0.003){col[q]=.16;col[q+1]=.55;col[q+2]=.65;}
         else{col[q]=.91-.13*ratio;col[q+1]=.59-.20*ratio;col[q+2]=.22+.025*ratio;}
       }
-      // Compute normals only after every position has been populated, reading
-      // neighboring heights directly from the position buffer.
+      // Compute normals only after every height has been populated.
       for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
         const k=j*nx+i,q=k*3;
-        const left=pos[(j*nx+Math.max(0,i-1))*3+1],right=pos[(j*nx+Math.min(nx-1,i+1))*3+1];
-        const down=pos[(Math.max(0,j-1)*nx+i)*3+1],up=pos[(Math.min(ny-1,j+1)*nx+i)*3+1];
+        const left=heights[j*nx+Math.max(0,i-1)],right=heights[j*nx+Math.min(nx-1,i+1)];
+        const down=heights[Math.max(0,j-1)*nx+i],up=heights[Math.min(ny-1,j+1)*nx+i];
         const dx=(right-left)/(Math.max(1,Math.min(nx-1,i+1)-Math.max(0,i-1))*frame.step/maxDim);
         const dz=(up-down)/(Math.max(1,Math.min(ny-1,j+1)-Math.max(0,j-1))*frame.step/maxDim);
         let nxn=-dx,nyn=1,nzn=-dz,nn=Math.hypot(nxn,nyn,nzn)||1;nxn/=nn;nyn/=nn;nzn/=nn;
@@ -264,7 +264,7 @@
         for(let q=0;q<4;q++){gridN.push(0,1,0);gridC.push(.16,.27,.34);}
       }
       const grid=makeMesh(gridP,gridN,gridC,null,gl.LINES);
-      return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,contactMesh,contactPositions,contactVisible:false,contactRadius:0,toolSpec:{kind,diameter,angle:Number(t.angle)||120,tipDiameter:tip},toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfacePositions:pos,playbackNormalScratch:new Float32Array(Math.min(nx,8192)*3),playbackColorScratch:new Float32Array(Math.min(nx,8192)*3)};
+      return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,contactMesh,contactPositions,contactVisible:false,contactRadius:0,toolSpec:{kind,diameter,angle:Number(t.angle)||120,tipDiameter:tip},toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfaceHeights:heights,playbackPositionScratch:new Float32Array(Math.min(nx,8192)*3),playbackNormalScratch:new Float32Array(Math.min(nx,8192)*3),playbackColorScratch:new Float32Array(Math.min(nx,8192)*3)};
     }
     function buildStock(data){
       pendingMeshes=[];
@@ -635,15 +635,15 @@
       }
       if(!scanBounds){lastPlaybackFrame=frameKey;return true;}
       const [scanMinI,scanMinJ,scanMaxI,scanMaxJ]=scanBounds;
-      const {surfacePositions:pos,playbackNormalScratch,playbackColorScratch,maxDim,verticalScale,frame,stats}=meshes;
+      const {surfaceHeights:heights,playbackPositionScratch,playbackNormalScratch,playbackColorScratch,maxDim,verticalScale,frame,stats}=meshes;
       const halfLookup=getHalfFloatLookup();
       let minI=nx,minJ=ny,maxI=-1,maxJ=-1;
       for(let j=scanMinJ;j<=scanMaxJ;j++)for(let i=scanMinI;i<=scanMaxI;i++){
         const k=j*nx+i,q=k*3;
         const a=halfLookup[playbackSurfaceFrames[offset0+k]],b=halfLookup[playbackSurfaceFrames[offset1+k]];
         const value=a+(b-a)*blend,nextHeight=value/maxDim*verticalScale;
-        if(Math.abs(nextHeight-pos[q+1])<1e-9)continue;
-        pos[q+1]=nextHeight;
+        if(Math.abs(nextHeight-heights[k])<1e-9)continue;
+        heights[k]=nextHeight;
         minI=Math.min(minI,i);maxI=Math.max(maxI,i);minJ=Math.min(minJ,j);maxJ=Math.max(maxJ,j);
       }
       if(maxI<0){lastPlaybackFrame=frameKey;return true;}
@@ -658,19 +658,21 @@
       // This avoids retaining two additional 3-float-per-vertex arrays for the
       // lifetime of a large stock scene.
       for(let j=minJ;j<=maxJ;j++){
-        const rowStart=j*nx+minI,rowEnd=j*nx+maxI+1,start=rowStart*3,end=rowEnd*3;
-        gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[0]);
-        gl.bufferSubData(gl.ARRAY_BUFFER,start*4,pos.subarray(start,end));
         for(let chunkI=minI;chunkI<=maxI;chunkI+=8192){
           const chunkEnd=Math.min(maxI+1,chunkI+8192),count=chunkEnd-chunkI;
           for(let i=chunkI;i<chunkEnd;i++){
-            const k=j*nx+i,q=k*3,s=(i-chunkI)*3;
-            const depth=Math.max(0,-pos[q+1]*maxDim/verticalScale);
+            const k=j*nx+i,s=(i-chunkI)*3;
+            playbackPositionScratch[s]=(frame.x_min+i*frame.step-meshes.cx)/maxDim;
+            playbackPositionScratch[s+1]=heights[k];
+            playbackPositionScratch[s+2]=-(frame.y_min+frame.height-j*frame.step-meshes.cy)/maxDim;
+            const depth=Math.max(0,-heights[k]*maxDim/verticalScale);
             const ratio=clamp(depth/Math.max(.05,-stats.minimum_z),0,1);
             if(depth<.003){playbackColorScratch[s]=.16;playbackColorScratch[s+1]=.55;playbackColorScratch[s+2]=.65;}
             else{playbackColorScratch[s]=.91-.13*ratio;playbackColorScratch[s+1]=.59-.20*ratio;playbackColorScratch[s+2]=.22+.025*ratio;}
           }
           const offset=(j*nx+chunkI)*3;
+          gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[0]);
+          gl.bufferSubData(gl.ARRAY_BUFFER,offset*4,playbackPositionScratch.subarray(0,count*3));
           gl.bindBuffer(gl.ARRAY_BUFFER,meshes.top.buffers[2]);
           gl.bufferSubData(gl.ARRAY_BUFFER,offset*4,playbackColorScratch.subarray(0,count*3));
         }
@@ -680,8 +682,8 @@
           const chunkEnd=Math.min(normalMaxI+1,chunkI+8192),count=chunkEnd-chunkI;
           for(let i=chunkI;i<chunkEnd;i++){
             const k=j*nx+i,q=k*3,s=(i-chunkI)*3;
-            const left=pos[(j*nx+Math.max(0,i-1))*3+1],right=pos[(j*nx+Math.min(nx-1,i+1))*3+1];
-            const down=pos[(Math.max(0,j-1)*nx+i)*3+1],up=pos[(Math.min(ny-1,j+1)*nx+i)*3+1];
+            const left=heights[j*nx+Math.max(0,i-1)],right=heights[j*nx+Math.min(nx-1,i+1)];
+            const down=heights[Math.max(0,j-1)*nx+i],up=heights[Math.min(ny-1,j+1)*nx+i];
             const dx=(right-left)*(i===0||i===nx-1?invXEdge:invXInner);
             const dz=(up-down)*(j===0||j===ny-1?invYEdge:invYInner);
             let ax=-dx,ay=1,az=-dz,n=Math.hypot(ax,ay,az)||1;
