@@ -913,7 +913,7 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         f"(Tool {tool_type}; dia {tool_diameter:g}; tip {tool_tip_diameter:g}; angle {tool_angle:g}; effective radius {tool_radius:.3f} mm)",
         f"(Cutter compensation {'ON' if compensate_tool else 'OFF'}; nearest-run optimization {'ON' if optimize_paths else 'OFF'})",
         "(Disconnected areas retract to Z travel; safe connected links follow sampled heightmap)",
-        "G21", "G90", "G17", "G94", "G54", f"G0 Z{z_safe:.3f}", "G0 X0.000 Y0.000"]
+        "G21", "G90", "G17", "G94", f"G0 Z{z_safe:.3f}", "G0 X0.000 Y0.000"]
 
     minutes = 0.0
     rapid_xy_length = cut_length = 0.0
