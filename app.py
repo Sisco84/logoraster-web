@@ -96,6 +96,16 @@ def _image_b64(image) -> str:
     return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
+
+def _residual_mask_preview(mask: np.ndarray | None) -> str | None:
+    """Encode the final CAM residual mask as a transparent red overlay PNG."""
+    if mask is None:
+        return None
+    residual = np.asarray(mask, dtype=bool)
+    rgba = np.zeros((*residual.shape, 4), dtype=np.uint8)
+    rgba[residual] = (245, 72, 58, 118)
+    return _image_b64(Image.fromarray(rgba, mode="RGBA"))
+
 def _mask_crop_bounds(mask: np.ndarray) -> tuple[int, int, int, int] | None:
     """Use the shared V-Carve engine helper for preview crop alignment."""
     return E._mask_crop_bounds(mask)
@@ -447,6 +457,7 @@ def vcarve(
                 int(threshold), bool(invert), bool(crop), bool(keep_ratio),
             )
             aligned_preview = _image_b64(aligned_color_preview)
+            residual_preview = _residual_mask_preview(result.get("residual_cleanup_mask"))
             moves = _parse_payload(nc_text)
             metrics = {k: result[k] for k in (
                 "step", "resolution", "planner", "residual_cleanup_paths", "residual_cleanup_pixels", "residual_cleanup_skeleton_pixels", "residual_cleanup_passes", "residual_cleanup_max_rounds", "residual_cleanup_remaining_pixels", "rapid_moves", "chains", "pixels", "black_pixels",
@@ -456,7 +467,8 @@ def vcarve(
             metrics["time_breakdown"] = moves["time_breakdown"]
             return {"ok": True, "filename": Path(file.filename or "output").stem + ".nc",
                     "nc": nc_text, "preview_png": preview, "depth_preview_png": depth_preview,
-                    "aligned_preview_png": aligned_preview, "metrics": metrics, **moves}
+                    "aligned_preview_png": aligned_preview, "residual_preview_png": residual_preview,
+                    "metrics": metrics, **moves}
         except HTTPException:
             raise
         except Exception as exc:
