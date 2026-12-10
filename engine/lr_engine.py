@@ -1649,7 +1649,7 @@ def build_raster_program(mask, safe_depth, *, size_mm=None, step=None, depth_mm=
     active = np.asarray(mask, dtype=bool) & (q >= 0.03)
 
     g = Emitter(rapid, (0.0, 0.0, z_safe))
-    for word in ("G21", "G90", "G17", "G94", "G54"):
+    for word in ("G21", "G90", "G17", "G94"):
         g.raw(word)
     g.g0(z=z_safe)
     g.g0(x=0.0, y=0.0)
