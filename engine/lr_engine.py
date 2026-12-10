@@ -1445,6 +1445,8 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
     if not target.any() or not paths:
         return [], 0, 0
     sy, sx = float(frame.step_y), float(frame.step_x)
+    tan_half = math.tan(math.radians(float(tool_angle) * 0.5))
+    tip_radius = max(0.0, float(tool_tip_diameter)) * 0.5
     residual = _centerline_uncovered_mask(
         paths, target, frame, tool_angle, tool_tip_diameter
     )
