@@ -451,7 +451,7 @@ def test_stock_sweep_in_place_masking_matches_boolean_index_scatter_at_edges():
     rr = centers_y[:, None] + oy[None, :]
     cc = centers_x[:, None] + ox[None, :]
     valid = (rr >= 0) & (rr < 20) & (cc >= 0) & (cc < 20)
-    cut_surface = np.maximum(-machine_z[:, None] + rise[None, :], -result.tool_max_depth)
+    cut_surface = np.maximum(-float(result.depth_sign) * machine_z[:, None] + rise[None, :], -result.tool_max_depth)
     cut_surface = np.maximum(cut_surface, -result.stock_thickness_mm)
     np.minimum.at(expected, (rr[valid], cc[valid]), cut_surface[valid])
 
