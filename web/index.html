@@ -59,9 +59,9 @@
                 </div>
                 <div class="v-preview-overlays">
                   <label class="v-toolpath-toggle" id="vToolpathToggle" hidden><input type="checkbox" id="vShowToolpath" checked> Trayectoria NC <span class="v-toolpath-legend"><i class="path-cut"></i>Corte <i class="path-rapid"></i>Rápido</span></label>
-                  <label class="v-residual-toggle" id="vResidualToggle" hidden><input type="checkbox" id="vShowResidual" checked> Restos estimados <i class="path-residual"></i></label>
+                  <label class="v-residual-toggle" id="vResidualToggle" hidden><input type="checkbox" id="vShowResidual" checked> Restos estimados <span class="v-residual-legend"><i class="path-residual"></i> Pasada segura posible <i class="path-narrow"></i> Sin eje seguro</span></label>
                 </div>
-                <small class="v-toolpath-note">La capa roja marca celdas del dibujo que el cálculo no considera cubiertas por completo; es una estimación raster.</small>
+                <small class="v-toolpath-note">Rojo: componente con eje para una pasada adicional segura. Ámbar: no se detecta un eje seguro con esta herramienta y profundidad mínima. Estimación raster.</small>
               </div>
               <div class="v-workpiece-viewport" id="vWorkpieceViewport" hidden>
                 <img id="vPreviewImage" alt="Imagen original cargada" hidden />
