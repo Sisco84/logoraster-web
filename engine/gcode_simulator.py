@@ -883,7 +883,9 @@ def _playback_checkpoint_targets(moves: Iterable[Move], step: float,
                         for move in moves if move.cutting)
     if total_samples <= 0:
         return np.empty(0, dtype=np.float64)
-    return np.linspace(0.0, float(total_samples), requested - 1,
+    # frame_count is the total number of snapshots, including the
+    # untouched blank and final surface. Reserve those two endpoints here.
+    return np.linspace(0.0, float(total_samples), requested,
                        dtype=np.float64)[1:-1]
 
 
@@ -1188,12 +1190,10 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
             continue
         move_start_time = move_times[move_index]
         move_duration = max(0.0, move_times[move_index+1]-move_start_time)
-        if not first_cut_seen and move_start_time > 1e-9:
-            # Hold the raw blank during preceding G0/plunge motions; never interpolate
-            # material removal before the first actual cutting move.
-            frames.append(surface.astype(np.float16))
-            frame_move_indices.append(move_index-1)
-            frame_elapsed_times.append(move_start_time)
+        # The initial checkpoint already represents the untouched blank.
+        # Do not store a duplicate full surface just because cutting starts
+        # after a rapid/plunge; playback holds that initial state until the
+        # first cutting sample is reached.
         first_cut_seen = True
         samples = _move_sample_count(move,step)
         last_applied = -1
