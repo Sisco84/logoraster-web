@@ -1,5 +1,13 @@
 # LogoRaster V8 · Aether
 
+## V8.7.6 · barrido local de bolsas residuales
+
+- El contorneado central añade barridos locales solapados para bolsas de material accesibles que persistan tras la limpieza por eje central.
+- Cada punto limita la profundidad por la holgura de la máscara original y por la profundidad geométrica efectiva de la V-bit.
+- Las pasadas solo se incorporan al NC si la comprobación continua de cobertura confirma una reducción estricta del material residual.
+- Presupuesto acotado: tres rondas locales, 8.000 trazados y 75.000 puntos; se muestran métricas de pasadas y trazados.
+- Se mantienen la cancelación de rondas sin mejora introducida en V8.7.5 y la clasificación de restos con profundidad efectiva de V8.7.4.
+
 ## V8.7.5 · descartar pasadas de limpieza sin mejora
 
 - Una ronda residual solo se acepta si la simulación geométrica de cobertura reduce estrictamente las celdas objetivo que permanecen sin cubrir.
