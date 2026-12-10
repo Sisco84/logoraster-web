@@ -1596,6 +1596,168 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
 
 
 
+
+def _centerline_residual_sweep_paths(
+    residual_mask, target_mask, frame, tool_angle, tool_tip_diameter,
+    max_depth, max_paths=8000, max_points=75000, lane_phase=0,
+):
+    """Generate bounded local lane passes for broad residual centreline pockets.
+
+    This complements medial-axis cleanup: each lane follows contiguous
+    residual CAM cells, and its V-bit depth is clamped by the original target
+    mask. The caller must validate the continuous tool sweep before accepting
+    any generated path into the NC program.
+    """
+    from scipy import ndimage
+
+    target = np.asarray(target_mask, dtype=bool)
+    residual_input = np.asarray(residual_mask, dtype=bool)
+    if residual_input.shape != target.shape:
+        raise ValueError("La máscara residual y la máscara objetivo deben tener la misma forma.")
+    residual = residual_input & target
+    if not residual.any():
+        return []
+
+    depth_limit = float(max_depth)
+    angle = float(tool_angle)
+    tip_diameter = float(tool_tip_diameter)
+    path_limit = int(max_paths)
+    point_limit = int(max_points)
+    if (not math.isfinite(depth_limit) or depth_limit < 0.03
+            or not math.isfinite(angle) or not 0.0 < angle < 180.0
+            or not math.isfinite(tip_diameter) or tip_diameter < 0.0
+            or path_limit <= 0 or point_limit < 2):
+        return []
+
+    tan_half = math.tan(math.radians(angle * 0.5))
+    if tan_half <= 1e-9:
+        return []
+
+    sy, sx = float(frame.step_y), float(frame.step_x)
+    if not math.isfinite(sy) or not math.isfinite(sx) or sy <= 0.0 or sx <= 0.0:
+        return []
+    tip_radius = tip_diameter * 0.5
+    half_cell_diagonal = 0.5 * math.hypot(sx, sy)
+    target_clearance = ndimage.distance_transform_edt(target, sampling=(sy, sx))
+
+    # Lane pitch is a conservative fraction of the full maximum cutter
+    # diameter, not the radius. The final sweep is re-simulated and rejected
+    # if this raster spacing leaves the physical coverage unchanged.
+    maximum_radius = tip_radius + depth_limit * tan_half
+    lane_pitch = max(0.05, 0.8 * 2.0 * maximum_radius)
+
+    labels, component_count = ndimage.label(
+        residual, structure=np.ones((3, 3), dtype=np.uint8)
+    )
+    if component_count == 0 or component_count > 25_000:
+        return []
+    component_slices = ndimage.find_objects(labels)
+    output = []
+    total_points = 0
+    truncated = False
+
+    def append_path(path):
+        nonlocal total_points, truncated
+        if len(path) < 2:
+            return
+        if len(output) >= path_limit:
+            truncated = True
+            return
+        available = point_limit - total_points
+        if available < 2:
+            truncated = True
+            return
+        accepted = path if len(path) <= available else path[:available]
+        if len(accepted) >= 2:
+            output.append(accepted)
+            total_points += len(accepted)
+        if len(accepted) < len(path) or len(output) >= path_limit or total_points >= point_limit:
+            truncated = True
+
+    for component_id, bounds in enumerate(component_slices, start=1):
+        if bounds is None or truncated:
+            break
+        row_slice, col_slice = bounds
+        row_start, row_stop = int(row_slice.start), int(row_slice.stop)
+        col_start, col_stop = int(col_slice.start), int(col_slice.stop)
+        height_mm = (row_stop - row_start) * sy
+        width_mm = (col_stop - col_start) * sx
+        horizontal_lanes = width_mm >= height_mm
+
+        cross_step = sy if horizontal_lanes else sx
+        stride = max(1, int(math.floor(lane_pitch / cross_step)))
+        cross_count = ((row_stop - row_start) if horizontal_lanes
+                       else (col_stop - col_start))
+        phase = int(lane_phase) % stride
+        lane_offsets = range(phase, cross_count, stride)
+
+        def process_lane(lane_offset):
+            nonlocal truncated
+            if horizontal_lanes:
+                row = row_start + lane_offset
+                indices = np.flatnonzero(
+                    labels[row, col_start:col_stop] == component_id
+                ) + col_start
+            else:
+                col = col_start + lane_offset
+                indices = np.flatnonzero(
+                    labels[row_start:row_stop, col] == component_id
+                ) + row_start
+            if indices.size < 2:
+                return
+
+            split_points = np.where(np.diff(indices) > 1)[0] + 1
+            for run in np.split(indices, split_points):
+                if run.size < 2 or truncated:
+                    continue
+                path = []
+                for index in run:
+                    if horizontal_lanes:
+                        row, col = row_start + lane_offset, int(index)
+                    else:
+                        row, col = int(index), col_start + lane_offset
+
+                    safe_radius = max(
+                        0.0,
+                        float(target_clearance[row, col])
+                        - half_cell_diagonal - 0.05,
+                    )
+                    depth = min(
+                        depth_limit,
+                        max(0.0, (safe_radius - tip_radius) / tan_half),
+                    )
+                    if depth < 0.03:
+                        append_path(path)
+                        path = []
+                        if truncated:
+                            break
+                        continue
+
+                    x = frame.xmin + (float(col) + 0.5) * sx
+                    y = frame.ymax - (float(row) + 0.5) * sy
+                    path.append((x, y, depth))
+                append_path(path)
+                if truncated:
+                    break
+
+        for lane_offset in lane_offsets:
+            process_lane(lane_offset)
+            if truncated:
+                break
+
+        # Always inspect both component edges. On later sweep rounds the
+        # interior lane phase shifts, filling gaps left by coarse CAM pixels.
+        if not truncated:
+            for edge_offset in (0, cross_count - 1):
+                if phase <= edge_offset and (edge_offset - phase) % stride == 0:
+                    continue
+                process_lane(edge_offset)
+                if truncated:
+                    break
+
+    return _order_centerline_paths(output) if output else []
+
+
 def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5, tool_angle=90.0):
     """Reduce G1 point count while bounding 3D deviation and segment length."""
     points = np.array(path, dtype=float, copy=True)
@@ -2046,6 +2208,8 @@ def png_to_gcode(
     residual_cleanup_passes = 0
     residual_cleanup_max_rounds = 0
     residual_cleanup_stalled = False
+    residual_cleanup_sweep_paths = 0
+    residual_cleanup_sweep_passes = 0
     residual_cleanup_mask = None
     residual_cleanup_machinable_mask = None
     residual_cleanup_too_narrow_mask = None
@@ -2122,6 +2286,46 @@ def png_to_gcode(
             residual_cleanup_mask, target_mask, frame,
             tool_angle, tool_tip_diameter, max_depth=effective_max_depth,
         )
+
+        # Skeleton lanes handle thin branches efficiently; overlapping local
+        # lanes can clear broad pockets left inside wide letters or strokes.
+        for sweep_round in range(3):
+            if not residual_cleanup_machinable_mask.any():
+                break
+            sweep_paths = _centerline_residual_sweep_paths(
+                residual_cleanup_machinable_mask, target_mask, frame,
+                tool_angle, tool_tip_diameter, effective_max_depth,
+                lane_phase=sweep_round,
+            )
+            if not sweep_paths:
+                break
+
+            trial_paths = working_centerline_paths + sweep_paths
+            residual_after_mask = _centerline_uncovered_mask(
+                trial_paths, target_mask, frame, tool_angle, tool_tip_diameter
+            )
+            residual_after = int(residual_after_mask.sum())
+            if residual_after >= residual_cleanup_remaining_pixels:
+                residual_cleanup_stalled = True
+                break
+
+            residual_cleanup_paths.extend(sweep_paths)
+            working_centerline_paths = trial_paths
+            residual_cleanup_sweep_paths += len(sweep_paths)
+            residual_cleanup_sweep_passes += 1
+            residual_cleanup_mask = residual_after_mask
+            residual_cleanup_remaining_pixels = residual_after
+            (
+                residual_cleanup_machinable_mask,
+                residual_cleanup_too_narrow_mask,
+                residual_cleanup_machinable_components,
+                residual_cleanup_too_narrow_components,
+            ) = _classify_centerline_residual_mask(
+                residual_cleanup_mask, target_mask, frame,
+                tool_angle, tool_tip_diameter, max_depth=effective_max_depth,
+            )
+            if residual_after == 0:
+                break
     g, n_runs = build_raster_program(
         mask, safe_adaptive_depth, depth_mm=depth_mm, frame=frame, planner=planner,
         adaptive=adaptive_vcarve, feed_cut=feed_cut, feed_plunge=feed_plunge,
@@ -2149,7 +2353,7 @@ def png_to_gcode(
         f"(Husillo S{int(spindle)} | Z seguridad {z_safe:g} | Z desplazamiento {z_travel:g})",
         f"(Pixels negros: {black_pixels:,}/{mask.size:,} ({black_percent:.1f}%) | planificador {planner} | pasadas: {n_runs})",
         *([f"(Eje central nativo: {centerline_source_size[0]}x{centerline_source_size[1]} px | puntos: {centerline_pixels:,})"] if centerline_source_size else []),
-        *([f"(Limpieza residual: {residual_cleanup_passes}/{residual_cleanup_max_rounds} rondas | {len(residual_cleanup_paths)} trazados | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas | {'estancada: sin mejora adicional' if residual_cleanup_stalled else 'continua'})"] if planner == "centerline" else []),
+        *([f"(Limpieza residual: {residual_cleanup_passes}/{residual_cleanup_max_rounds} rondas | {len(residual_cleanup_paths)} trazados | barrido local: {residual_cleanup_sweep_passes} pasadas/{residual_cleanup_sweep_paths} trazados | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas | {'estancada: sin mejora adicional' if residual_cleanup_stalled else 'continua'})"] if planner == "centerline" else []),
         f"(Distancia corte aprox: {g.cut_distance:.1f} mm | rapido eje dominante: {g.rapid_distance_axis:.1f} mm)",
         f"(Tiempo teorico: {fmt_time(g.minutes)}; sin aceleraciones ni retardos)",
         f"(Estimacion practica orientativa: {fmt_time(g.minutes * 1.20)} a {fmt_time(g.minutes * 1.40)})",
@@ -2195,6 +2399,8 @@ def png_to_gcode(
         "residual_cleanup_passes": int(residual_cleanup_passes),
         "residual_cleanup_max_rounds": int(residual_cleanup_max_rounds),
         "residual_cleanup_stalled": bool(residual_cleanup_stalled),
+        "residual_cleanup_sweep_paths": int(residual_cleanup_sweep_paths),
+        "residual_cleanup_sweep_passes": int(residual_cleanup_sweep_passes),
         "residual_cleanup_remaining_pixels": int(residual_cleanup_remaining_pixels),
         "residual_cleanup_mask": residual_cleanup_mask,
         "residual_cleanup_machinable_mask": residual_cleanup_machinable_mask,
