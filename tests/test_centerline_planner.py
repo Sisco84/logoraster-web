@@ -241,6 +241,43 @@ def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator():
 
 
 
+
+def test_centerline_cleanup_paths_reduce_uncovered_target_cells_each_round():
+    frame = E.WorkFrame(60.0, 60.0, 60, 60)
+    target = np.zeros((60, 60), dtype=bool)
+    target[10:50, 10:50] = True
+    first_pass = [
+        (frame.col_x(10), frame.row_y(30), 0.8),
+        (frame.col_x(49), frame.row_y(30), 0.8),
+    ]
+    angle = 120.0
+    tip = 0.2
+    initial_mask = E._centerline_uncovered_mask(
+        [first_pass], target, frame, angle, tip,
+    )
+    cleanup, _count, _skeleton, cleanup_mask = E._centerline_residual_paths(
+        [first_pass], target, frame, angle, tip, 0.8,
+    )
+    assert cleanup
+    assert int(cleanup_mask.sum()) == int(initial_mask.sum())
+
+    paths_after_first = [first_pass] + cleanup
+    after_first_mask = E._centerline_uncovered_mask(
+        paths_after_first, target, frame, angle, tip,
+    )
+    assert int(after_first_mask.sum()) < int(initial_mask.sum())
+
+    second_cleanup, _count2, _skeleton2, second_mask = E._centerline_residual_paths(
+        paths_after_first, target, frame, angle, tip, 0.8,
+    )
+    assert int(second_mask.sum()) == int(after_first_mask.sum())
+    if second_cleanup:
+        after_second_mask = E._centerline_uncovered_mask(
+            paths_after_first + second_cleanup, target, frame, angle, tip,
+        )
+        assert int(after_second_mask.sum()) < int(after_first_mask.sum())
+
+
 def test_centerline_cleanup_round_budget_scales_with_tool_angle(tmp_path):
     source = tmp_path / "wide_stroke.png"
     image = np.full((40, 100), 255, dtype=np.uint8)
