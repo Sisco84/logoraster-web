@@ -1347,6 +1347,111 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
 
 
 
+def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_diameter, max_depth):
+    """Find uncut target cells and generate safe centreline cleanup passes.
+
+    Coverage is estimated from the real V-bit radius at each interpolated
+    centreline position. Cleanup paths are then skeletonized from uncovered
+    interior material and depth-limited against the original target boundary.
+    """
+    from scipy import ndimage
+
+    target = np.asarray(target_mask, dtype=bool)
+    if not target.any() or not paths:
+        return [], 0, 0
+    sy, sx = float(frame.step_y), float(frame.step_x)
+    tan_half = math.tan(math.radians(float(tool_angle) * 0.5))
+    tip_radius = max(0.0, float(tool_tip_diameter)) * 0.5
+    path_radius = np.zeros(target.shape, dtype=np.float32)
+    sample_spacing = max(0.025, min(sx, sy) * 0.5)
+
+    # Rasterize each 3D centreline at half-cell intervals, retaining the
+    # largest physical cutting radius that reaches each CAM cell.
+    for path in paths:
+        points = np.asarray(path, dtype=np.float64)
+        if len(points) < 2:
+            continue
+        for start, end in zip(points[:-1], points[1:]):
+            length = math.hypot(float(end[0] - start[0]), float(end[1] - start[1]))
+            count = max(1, int(math.ceil(length / sample_spacing)))
+            for index in range(count + 1):
+                fraction = index / count
+                x = float(start[0] + (end[0] - start[0]) * fraction)
+                y = float(start[1] + (end[1] - start[1]) * fraction)
+                depth = max(0.0, float(start[2] + (end[2] - start[2]) * fraction))
+                row, col = frame.cell_of(x, y)
+                if 0 <= row < target.shape[0] and 0 <= col < target.shape[1]:
+                    radius = tip_radius + depth * tan_half
+                    if radius > path_radius[row, col]:
+                        path_radius[row, col] = radius
+
+    path_cells = path_radius > 0.0
+    if not path_cells.any():
+        return [], int(target.sum()), 0
+    distances, nearest = ndimage.distance_transform_edt(
+        ~path_cells, sampling=(sy, sx), return_indices=True
+    )
+    nearest_radius = path_radius[nearest[0], nearest[1]]
+    residual = target & (distances > nearest_radius + 1e-6)
+    residual_pixels = int(residual.sum())
+    del distances, nearest, nearest_radius, path_radius, path_cells
+    if residual_pixels < 4:
+        return [], residual_pixels, 0
+
+    labels, component_count = ndimage.label(residual, structure=np.ones((3, 3), dtype=np.uint8))
+    if component_count:
+        sizes = np.bincount(labels.ravel())
+        keep = sizes >= 4
+        keep[0] = False
+        residual &= keep[labels]
+    if not residual.any():
+        return [], residual_pixels, 0
+
+    skeleton = _zhang_suen_skeleton(residual)
+    pixel_paths = _join_centerline_paths(_trace_centerline_paths(skeleton))
+    if not pixel_paths:
+        return [], residual_pixels, int(skeleton.sum())
+
+    clearance = ndimage.distance_transform_edt(target, sampling=(sy, sx))
+    half_pixel_diagonal = 0.5 * math.hypot(sx, sy)
+    output = []
+    for path in pixel_paths:
+        world = []
+
+        def flush_segment():
+            nonlocal world
+            if len(world) >= 2:
+                output.append(_simplify_centerline_world(world, tool_angle=tool_angle))
+            world = []
+
+        smooth_path = _smooth_centerline_path(path, residual, clearance)
+        for row, col, radius in smooth_path:
+            nearest_row = int(np.clip(np.rint(row), 0, target.shape[0] - 1))
+            nearest_col = int(np.clip(np.rint(col), 0, target.shape[1] - 1))
+            point_offset = math.hypot(
+                (float(row) - nearest_row) * sy,
+                (float(col) - nearest_col) * sx,
+            )
+            safe_radius = min(
+                max(0.0, float(radius)),
+                max(0.0, float(clearance[nearest_row, nearest_col])
+                    - point_offset - half_pixel_diagonal),
+            )
+            depth = min(
+                float(max_depth),
+                max(0.0, (safe_radius - tip_radius) / max(tan_half, 1e-9)),
+            )
+            if depth < 0.03:
+                flush_segment()
+                continue
+            x = frame.xmin + (float(col) + 0.5) * sx
+            y = frame.ymax - (float(row) + 0.5) * sy
+            world.append((x, y, depth))
+        flush_segment()
+
+    return _order_centerline_paths(output), residual_pixels, int(skeleton.sum())
+
+
 def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5, tool_angle=90.0):
     """Reduce G1 point count while bounding 3D deviation and segment length."""
     points = np.array(path, dtype=float, copy=True)
@@ -1638,7 +1743,7 @@ def _emit_centerline(g, paths, frame, depths, feed_cut, feed_plunge, z_travel):
 
 def build_raster_program(mask, safe_depth, *, size_mm=None, step=None, depth_mm=None, adaptive=True,
                          feed_cut, feed_plunge, rapid, z_safe, z_travel, spindle,
-                         frame=None, planner="islands", centerline_paths=None, tool_angle=90.0):
+                         frame=None, planner="islands", centerline_paths=None, residual_paths=None, tool_angle=90.0):
     """Genera NC V-Carve raster, islas, filas o contorneado central (V8.7)."""
     ny, nx = mask.shape
     if frame is None:
@@ -1664,6 +1769,13 @@ def build_raster_program(mask, safe_depth, *, size_mm=None, step=None, depth_mm=
     elif planner == "centerline":
         if centerline_paths is not None:
             chains = _emit_centerline_world(g, centerline_paths, feed_cut, feed_plunge, z_travel, tool_angle)
+            if residual_paths:
+                # The first centreline pass may leave enclosed pockets. Retract
+                # before moving to the independent residual-cleanup trajectories.
+                g.g0(z=z_travel)
+                chains += _emit_centerline_world(
+                    g, residual_paths, feed_cut, feed_plunge, z_travel, tool_angle
+                )
         else:
             # Compatibilidad con llamadas antiguas del motor: el generador
             # principal usa la extracción nativa de la imagen original.
