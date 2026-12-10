@@ -167,15 +167,15 @@
       function quad(a,b,c,d,n){sideTri(a,b,c,n);sideTri(a,c,d,n);}
       for(let i=0;i<nx-1;i++){
         const x0=xvals[i],x1=xvals[i+1],z0=zvals[0],z1=zvals[ny-1];
-        quad([x0,heights[i],z0],[x1,heights[i+1],z0],[x1,bottom,z0],[x0,bottom,z0],[0,0,-1]);
+        quad([x0,pos[i*3+1],z0],[x1,pos[(i+1)*3+1],z0],[x1,bottom,z0],[x0,bottom,z0],[0,0,-1]);
         const k0=(ny-1)*nx+i,k1=k0+1;
-        quad([x0,heights[k0],z1],[x0,bottom,z1],[x1,bottom,z1],[x1,heights[k1],z1],[0,0,1]);
+        quad([x0,pos[k0*3+1],z1],[x0,bottom,z1],[x1,bottom,z1],[x1,pos[k1*3+1],z1],[0,0,1]);
       }
       for(let j=0;j<ny-1;j++){
         const z0=zvals[j],z1=zvals[j+1],k0=j*nx,k1=(j+1)*nx;
-        quad([xvals[0],heights[k0],z0],[xvals[0],bottom,z0],[xvals[0],bottom,z1],[xvals[0],heights[k1],z1],[-1,0,0]);
+        quad([xvals[0],pos[k0*3+1],z0],[xvals[0],bottom,z0],[xvals[0],bottom,z1],[xvals[0],pos[k1*3+1],z1],[-1,0,0]);
         const r0=j*nx+nx-1,r1=(j+1)*nx+nx-1;
-        quad([xvals[nx-1],heights[r0],z0],[xvals[nx-1],heights[r1],z1],[xvals[nx-1],bottom,z1],[xvals[nx-1],bottom,z0],[1,0,0]);
+        quad([xvals[nx-1],pos[r0*3+1],z0],[xvals[nx-1],pos[r1*3+1],z1],[xvals[nx-1],bottom,z1],[xvals[nx-1],bottom,z0],[1,0,0]);
       }
       // dark bottom plate
       quad([xvals[0],bottom,zvals[0]],[xvals[nx-1],bottom,zvals[0]],[xvals[nx-1],bottom,zvals[ny-1]],[xvals[0],bottom,zvals[ny-1]],[0,-1,0]);
