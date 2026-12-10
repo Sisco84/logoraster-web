@@ -54,3 +54,7 @@ def test_stock3d_validates_checkpoint_limits_before_base64_decode_or_inflate():
     assert loader.index("data.playback_frames.length>MAX_PLAYBACK_BASE64_CHARS") < loader.index(
         "decodeBase64Bytes(data.playback_frames)"
     )
+    assert "const reader=stream.getReader(),bytes=new Uint8Array(expectedBytes)" in loader
+    assert "offset+value.byteLength>expectedBytes" in loader
+    assert "bytes.set(value,offset);offset+=value.byteLength" in loader
+    assert "new Response(stream).arrayBuffer()" not in loader
