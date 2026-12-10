@@ -41,8 +41,11 @@ from geometry_v5 import (build_distance_field, build_vbit_depth_map, build_vbit_
 from zdepth_v6 import (load_heightmap, zdepth_grid, shaded_relief, generate_zdepth_gcode,
                        compensate_toolpath_heightmap, simulate_tool_sweep, validate_gcode_file)
 
-VERSION = "8.7.6"
+VERSION = "8.7.7"
 FIRST_APPROACH_FEED = 300.0  # mm/min: aproximación inicial XY y descenso a Z Travel
+MAX_CENTERLINE_SWEEP_ROUNDS = 3
+MAX_CENTERLINE_SWEEP_PATHS = 8_000
+MAX_CENTERLINE_SWEEP_POINTS = 75_000
 
 
 def sanitize_comment(text):
@@ -1599,7 +1602,8 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
 
 def _centerline_residual_sweep_paths(
     residual_mask, target_mask, frame, tool_angle, tool_tip_diameter,
-    max_depth, max_paths=8000, max_points=75000, lane_phase=0,
+    max_depth, max_paths=MAX_CENTERLINE_SWEEP_PATHS,
+    max_points=MAX_CENTERLINE_SWEEP_POINTS, lane_phase=0,
     target_clearance_map=None,
 ):
     """Generate bounded local lane passes for broad residual centreline pockets.
@@ -1646,12 +1650,6 @@ def _centerline_residual_sweep_paths(
         if target_clearance.shape != target.shape:
             raise ValueError("El mapa de holgura y la máscara objetivo deben tener la misma forma.")
 
-    # Lane pitch is a conservative fraction of the full maximum cutter
-    # diameter, not the radius. The final sweep is re-simulated and rejected
-    # if this raster spacing leaves the physical coverage unchanged.
-    maximum_radius = tip_radius + depth_limit * tan_half
-    lane_pitch = max(0.05, 0.8 * 2.0 * maximum_radius)
-
     labels, component_count = ndimage.label(
         residual, structure=np.ones((3, 3), dtype=np.uint8)
     )
@@ -1660,6 +1658,13 @@ def _centerline_residual_sweep_paths(
     if component_count > 25_000:
         return [], True
     component_slices = ndimage.find_objects(labels)
+    # Calculate each component's minimum physically reachable depth once.
+    # Using the requested maximum depth here would space lanes according to a
+    # cutter diameter that shallow edge segments may never actually attain.
+    component_min_clearances = ndimage.minimum(
+        target_clearance, labels,
+        index=np.arange(1, component_count + 1, dtype=np.int32),
+    )
     output = []
     total_points = 0
     truncated = False
@@ -1668,18 +1673,22 @@ def _centerline_residual_sweep_paths(
         nonlocal total_points, truncated
         if len(path) < 2:
             return
-        if len(output) >= path_limit:
+        if len(output) >= path_limit or total_points + 2 > point_limit:
             truncated = True
             return
-        available = point_limit - total_points
-        if available < 2:
-            truncated = True
-            return
-        accepted = path if len(path) <= available else path[:available]
-        if len(accepted) >= 2:
-            output.append(accepted)
-            total_points += len(accepted)
-        if len(accepted) < len(path) or len(output) >= path_limit or total_points >= point_limit:
+
+        # A local lane is straight by construction: all XY samples share
+        # their cross-axis coordinate. Keep its shallowest safe depth and emit
+        # only its endpoints. This preserves the exact swept segment while
+        # greatly reducing NC points and allowing sub-pixel lane placement.
+        lane_depth = min(float(point[2]) for point in path)
+        first, last = path[0], path[-1]
+        output.append([
+            (float(first[0]), float(first[1]), lane_depth),
+            (float(last[0]), float(last[1]), lane_depth),
+        ])
+        total_points += 2
+        if len(output) >= path_limit or total_points >= point_limit:
             truncated = True
 
     for component_id, bounds in enumerate(component_slices, start=1):
@@ -1693,14 +1702,31 @@ def _centerline_residual_sweep_paths(
         horizontal_lanes = width_mm >= height_mm
 
         cross_step = sy if horizontal_lanes else sx
-        stride = max(1, int(math.floor(lane_pitch / cross_step)))
+        component_clearance = float(component_min_clearances[component_id - 1])
+        component_safe_radius = max(
+            0.0, component_clearance - half_cell_diagonal - 0.05
+        )
+        component_safe_depth = min(
+            depth_limit,
+            max(0.0, (component_safe_radius - tip_radius) / tan_half),
+        )
+        # Every emitted lane is flattened to at least 0.03 mm. Derive the
+        # component spacing from that shallowest reachable depth, not from
+        # the requested maximum depth, so broad-angle tools do not leave
+        # avoidable strips between lanes near narrow residual boundaries.
+        component_safe_depth = max(0.03, component_safe_depth)
+        component_radius = tip_radius + component_safe_depth * tan_half
+        component_lane_pitch = max(0.05, 0.8 * 2.0 * component_radius)
+        stride = max(1, int(math.floor(component_lane_pitch / cross_step)))
         cross_count = ((row_stop - row_start) if horizontal_lanes
                        else (col_stop - col_start))
         phase = int(lane_phase) % stride
         lane_offsets = range(phase, cross_count, stride)
 
-        def process_lane(lane_offset):
+        def process_lane(lane_offset, lane_position_mm=None, cross_error_mm=0.0):
             nonlocal truncated
+            if lane_position_mm is None:
+                lane_position_mm = lane_offset * cross_step
             if horizontal_lanes:
                 row = row_start + lane_offset
                 indices = np.flatnonzero(
@@ -1725,10 +1751,14 @@ def _centerline_residual_sweep_paths(
                     else:
                         row, col = int(index), col_start + lane_offset
 
+                    # A sub-pixel lane is offset from the sampled raster row
+                    # or column. Subtract that offset as well as the cell
+                    # diagonal so the V-bit envelope remains inside the
+                    # original target mask at the actual XY coordinate.
                     safe_radius = max(
                         0.0,
                         float(target_clearance[row, col])
-                        - half_cell_diagonal - 0.05,
+                        - half_cell_diagonal - cross_error_mm - 0.05,
                     )
                     depth = min(
                         depth_limit,
@@ -1741,27 +1771,63 @@ def _centerline_residual_sweep_paths(
                             break
                         continue
 
-                    x = frame.xmin + (float(col) + 0.5) * sx
-                    y = frame.ymax - (float(row) + 0.5) * sy
+                    if horizontal_lanes:
+                        x = frame.xmin + (float(col) + 0.5) * sx
+                        y = frame.ymax - (
+                            row_start + lane_position_mm / sy + 0.5
+                        ) * sy
+                    else:
+                        x = frame.xmin + (
+                            col_start + lane_position_mm / sx + 0.5
+                        ) * sx
+                        y = frame.ymax - (float(row) + 0.5) * sy
                     path.append((x, y, depth))
                 append_path(path)
                 if truncated:
                     break
 
-        for lane_offset in lane_offsets:
-            process_lane(lane_offset)
-            if truncated:
-                break
-
-        # Always inspect both component edges. On later sweep rounds the
-        # interior lane phase shifts, filling gaps left by coarse CAM pixels.
-        if not truncated:
-            for edge_offset in (0, cross_count - 1):
-                if phase <= edge_offset and (edge_offset - phase) % stride == 0:
-                    continue
-                process_lane(edge_offset)
+        cross_count = ((row_stop - row_start) if horizontal_lanes
+                       else (col_stop - col_start))
+        cross_extent = max(0.0, (cross_count - 1) * cross_step)
+        if component_lane_pitch < cross_step - 1e-9:
+            # The physical cutter is narrower than one CAM cell. Place lanes
+            # between raster rows/columns instead of leaving an uncut band
+            # that the grid cannot represent. The cell-to-lane offset is
+            # explicitly deducted from safe clearance above.
+            lane_spacing = component_lane_pitch
+            phase_shift = (int(lane_phase) % 3) * lane_spacing / 3.0
+            process_lane(0, 0.0, 0.0)
+            position = phase_shift
+            last_position = 0.0
+            while position < cross_extent - 1e-9 and not truncated:
+                if position > 1e-9:
+                    lane_offset = int(math.floor(position / cross_step + 0.5))
+                    lane_offset = min(cross_count - 1, max(0, lane_offset))
+                    cross_error = abs(position - lane_offset * cross_step)
+                    process_lane(lane_offset, position, cross_error)
+                    last_position = position
+                position += lane_spacing
+            if not truncated and cross_extent > last_position + 1e-9:
+                lane_offset = cross_count - 1
+                cross_error = abs(cross_extent - lane_offset * cross_step)
+                process_lane(lane_offset, cross_extent, cross_error)
+        else:
+            stride = max(1, int(math.floor(component_lane_pitch / cross_step)))
+            phase = int(lane_phase) % stride
+            for lane_offset in range(phase, cross_count, stride):
+                process_lane(lane_offset, lane_offset * cross_step, 0.0)
                 if truncated:
                     break
+
+            # Always inspect both component edges. On later sweep rounds the
+            # interior lane phase shifts, filling gaps left by coarse CAM pixels.
+            if not truncated:
+                for edge_offset in (0, cross_count - 1):
+                    if phase <= edge_offset and (edge_offset - phase) % stride == 0:
+                        continue
+                    process_lane(edge_offset, edge_offset * cross_step, 0.0)
+                    if truncated:
+                        break
 
     return (_order_centerline_paths(output) if output else []), bool(truncated)
 
@@ -2218,6 +2284,7 @@ def png_to_gcode(
     residual_cleanup_stalled = False
     residual_cleanup_sweep_paths = 0
     residual_cleanup_sweep_passes = 0
+    residual_cleanup_sweep_points = 0
     residual_cleanup_sweep_truncated = False
     residual_cleanup_mask = None
     residual_cleanup_machinable_mask = None
@@ -2298,12 +2365,21 @@ def png_to_gcode(
 
         # Skeleton lanes handle thin branches efficiently; overlapping local
         # lanes can clear broad pockets left inside wide letters or strokes.
-        for sweep_round in range(3):
+        for sweep_round in range(MAX_CENTERLINE_SWEEP_ROUNDS):
             if not residual_cleanup_machinable_mask.any():
+                break
+            # The limits apply to all accepted local sweep rounds combined,
+            # not independently to each round. Keep the final NC size bounded.
+            remaining_paths = MAX_CENTERLINE_SWEEP_PATHS - residual_cleanup_sweep_paths
+            remaining_points = MAX_CENTERLINE_SWEEP_POINTS - residual_cleanup_sweep_points
+            if remaining_paths < 1 or remaining_points < 2:
+                residual_cleanup_sweep_truncated = True
                 break
             sweep_paths, sweep_truncated = _centerline_residual_sweep_paths(
                 residual_cleanup_machinable_mask, target_mask, frame,
                 tool_angle, tool_tip_diameter, effective_max_depth,
+                max_paths=remaining_paths,
+                max_points=remaining_points,
                 lane_phase=sweep_round,
                 target_clearance_map=target_clearance,
             )
@@ -2326,6 +2402,7 @@ def png_to_gcode(
             working_centerline_paths = trial_paths
             residual_cleanup_sweep_paths += len(sweep_paths)
             residual_cleanup_sweep_passes += 1
+            residual_cleanup_sweep_points += sum(len(path) for path in sweep_paths)
             residual_cleanup_mask = residual_after_mask
             residual_cleanup_remaining_pixels = residual_after
             (
@@ -2366,7 +2443,7 @@ def png_to_gcode(
         f"(Husillo S{int(spindle)} | Z seguridad {z_safe:g} | Z desplazamiento {z_travel:g})",
         f"(Pixels negros: {black_pixels:,}/{mask.size:,} ({black_percent:.1f}%) | planificador {planner} | pasadas: {n_runs})",
         *([f"(Eje central nativo: {centerline_source_size[0]}x{centerline_source_size[1]} px | puntos: {centerline_pixels:,})"] if centerline_source_size else []),
-        *([f"(Limpieza residual: {residual_cleanup_passes}/{residual_cleanup_max_rounds} rondas | {len(residual_cleanup_paths)} trazados | barrido local: {residual_cleanup_sweep_passes} pasadas/{residual_cleanup_sweep_paths} trazados{' | límite de barrido alcanzado' if residual_cleanup_sweep_truncated else ''} | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas | {'estancada: sin mejora adicional' if residual_cleanup_stalled else 'continua'})"] if planner == "centerline" else []),
+        *([f"(Limpieza residual: {residual_cleanup_passes}/{residual_cleanup_max_rounds} rondas | {len(residual_cleanup_paths)} trazados | barrido local: {residual_cleanup_sweep_passes} pasadas/{residual_cleanup_sweep_paths} trazados/{residual_cleanup_sweep_points} puntos{' | límite de barrido alcanzado' if residual_cleanup_sweep_truncated else ''} | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas | {'estancada: sin mejora adicional' if residual_cleanup_stalled else 'continua'})"] if planner == "centerline" else []),
         f"(Distancia corte aprox: {g.cut_distance:.1f} mm | rapido eje dominante: {g.rapid_distance_axis:.1f} mm)",
         f"(Tiempo teorico: {fmt_time(g.minutes)}; sin aceleraciones ni retardos)",
         f"(Estimacion practica orientativa: {fmt_time(g.minutes * 1.20)} a {fmt_time(g.minutes * 1.40)})",
@@ -2414,6 +2491,7 @@ def png_to_gcode(
         "residual_cleanup_stalled": bool(residual_cleanup_stalled),
         "residual_cleanup_sweep_paths": int(residual_cleanup_sweep_paths),
         "residual_cleanup_sweep_passes": int(residual_cleanup_sweep_passes),
+        "residual_cleanup_sweep_points": int(residual_cleanup_sweep_points),
         "residual_cleanup_sweep_truncated": bool(residual_cleanup_sweep_truncated),
         "residual_cleanup_remaining_pixels": int(residual_cleanup_remaining_pixels),
         "residual_cleanup_mask": residual_cleanup_mask,
