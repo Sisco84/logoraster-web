@@ -1963,6 +1963,7 @@ def png_to_gcode(
     residual_cleanup_remaining_pixels = 0
     residual_cleanup_passes = 0
     residual_cleanup_max_rounds = 0
+    residual_cleanup_mask = None
     if planner == "centerline":
         from scipy import ndimage
 
@@ -2013,6 +2014,14 @@ def png_to_gcode(
             residual_cleanup_remaining_pixels = residual_after
             if residual_after >= residual_before or residual_after == 0:
                 break
+        # Keep the exact final uncovered cells for a transparent visual QA
+        # overlay. This is an estimate on the CAM raster, not a guarantee of
+        # physical stock removal or a collision/safety certification.
+        residual_cleanup_mask = _centerline_uncovered_mask(
+            working_centerline_paths, target_mask, frame,
+            tool_angle, tool_tip_diameter,
+        )
+        residual_cleanup_remaining_pixels = int(residual_cleanup_mask.sum())
     g, n_runs = build_raster_program(
         mask, safe_adaptive_depth, depth_mm=depth_mm, frame=frame, planner=planner,
         adaptive=adaptive_vcarve, feed_cut=feed_cut, feed_plunge=feed_plunge,
@@ -2086,6 +2095,7 @@ def png_to_gcode(
         "residual_cleanup_passes": int(residual_cleanup_passes),
         "residual_cleanup_max_rounds": int(residual_cleanup_max_rounds),
         "residual_cleanup_remaining_pixels": int(residual_cleanup_remaining_pixels),
+        "residual_cleanup_mask": residual_cleanup_mask,
         "rapid_moves": g.rapid_moves,
         "chains": n_runs,
         "pixels": mask.size,
