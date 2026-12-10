@@ -31,6 +31,7 @@ def test_centerline_strategy_generates_real_nc_and_keeps_default_islands(tmp_pat
     image[18:30, 12:84] = 0
     Image.fromarray(image, mode="L").save(source)
 
+
     result = E.png_to_gcode(
         str(source), str(output),
         size_x_mm=48, size_y_mm=24, keep_ratio=False, crop=True,
@@ -469,6 +470,117 @@ def test_centerline_discards_cleanup_round_when_coverage_does_not_improve(tmp_pa
     assert "estancada: sin mejora adicional" in nc
     assert "X3.5" not in nc  # centred frame: candidate column 15 maps to X3.5 mm
 
+
+
+
+
+def test_centerline_pipeline_uses_local_sweeps_on_a_wide_enclosed_region(tmp_path, monkeypatch):
+    source = tmp_path / "wide_enclosed_region.png"
+    output = tmp_path / "wide_enclosed_region.nc"
+    image = np.full((64, 64), 255, dtype=np.uint8)
+    image[16:48, 16:48] = 0
+    Image.fromarray(image, mode="L").save(source)
+
+    def fake_native_paths(input_file, frame, threshold, invert, crop,
+                          tool_angle, tool_tip_diameter, max_depth):
+        return [[
+            (frame.col_x(24), frame.row_y(32), 0.4),
+            (frame.col_x(40), frame.row_y(32), 0.4),
+        ]], (64, 64), 17
+
+    def fake_residual_paths(paths, target_mask, frame, tool_angle,
+                            tool_tip_diameter, max_depth):
+        residual = np.asarray(target_mask, dtype=bool).copy()
+        return [], int(residual.sum()), 0, residual
+
+    monkeypatch.setattr(E, "_centerline_paths_from_image", fake_native_paths)
+    monkeypatch.setattr(E, "_centerline_residual_paths", fake_residual_paths)
+
+    result = E.png_to_gcode(
+        str(source), str(output),
+        size_x_mm=80, size_y_mm=80, keep_ratio=False, crop=False,
+        threshold=128, depth_mm=1.2, step_mm=0.8,
+        tool_angle=90, tool_diameter=18, tool_tip_diameter=0.2,
+        tool_cut_length=12, feed_cut=800, feed_plunge=250, rapid=5000,
+        z_safe=10, z_travel=1, spindle=10000, planner="centerline",
+    )
+
+    assert result["planner"] == "centerline"
+    assert result["residual_cleanup_sweep_passes"] > 0
+    assert result["residual_cleanup_sweep_paths"] > 0
+    assert result["residual_cleanup_sweep_points"] >= 2 * result["residual_cleanup_sweep_paths"]
+    assert result["residual_cleanup_remaining_pixels"] < result["residual_cleanup_pixels"]
+    nc = output.read_text(encoding="utf-8")
+    assert "barrido local:" in nc
+
+
+def test_centerline_sweep_budgets_are_shared_across_all_cleanup_rounds(tmp_path, monkeypatch):
+    source = tmp_path / "wide_target.png"
+    output = tmp_path / "bounded_sweep.nc"
+    Image.fromarray(np.zeros((24, 24), dtype=np.uint8), mode="L").save(source)
+
+    sweep_budgets = []
+    sweep_calls = {"count": 0}
+    coverage_calls = {"count": 0}
+
+    def fake_native_paths(input_file, frame, threshold, invert, crop,
+                          tool_angle, tool_tip_diameter, max_depth):
+        return [[
+            (frame.col_x(2), frame.row_y(2), 0.4),
+            (frame.col_x(5), frame.row_y(2), 0.4),
+        ]], (24, 24), 6
+
+    def fake_residual_paths(paths, target_mask, frame, tool_angle,
+                            tool_tip_diameter, max_depth):
+        residual = np.asarray(target_mask, dtype=bool).copy()
+        return [], int(residual.sum()), 0, residual
+
+    def fake_classifier(residual_mask, target_mask, frame, tool_angle,
+                        tool_tip_diameter, min_depth=0.03, max_depth=None):
+        residual = np.asarray(residual_mask, dtype=bool).copy()
+        return residual, np.zeros_like(residual), 1 if residual.any() else 0, 0
+
+    def fake_sweep_paths(residual_mask, target_mask, frame, tool_angle,
+                         tool_tip_diameter, max_depth, max_paths, max_points,
+                         lane_phase=0, target_clearance_map=None):
+        sweep_budgets.append((max_paths, max_points))
+        sweep_calls["count"] += 1
+        path = [
+            (frame.col_x(8 + sweep_calls["count"]), frame.row_y(12), 0.2),
+            (frame.col_x(9 + sweep_calls["count"]), frame.row_y(12), 0.2),
+        ]
+        return [path], False
+
+    def fake_uncovered_mask(paths, target_mask, frame, tool_angle, tool_tip_diameter):
+        coverage_calls["count"] += 1
+        residual = np.asarray(target_mask, dtype=bool).copy()
+        residual.ravel()[-coverage_calls["count"]:] = False
+        return residual
+
+    monkeypatch.setattr(E, "_centerline_paths_from_image", fake_native_paths)
+    monkeypatch.setattr(E, "_centerline_residual_paths", fake_residual_paths)
+    monkeypatch.setattr(E, "_classify_centerline_residual_mask", fake_classifier)
+    monkeypatch.setattr(E, "_centerline_residual_sweep_paths", fake_sweep_paths)
+    monkeypatch.setattr(E, "_centerline_uncovered_mask", fake_uncovered_mask)
+
+    result = E.png_to_gcode(
+        str(source), str(output),
+        size_x_mm=24, size_y_mm=24, keep_ratio=False, crop=False,
+        threshold=128, depth_mm=0.5, step_mm=1.0,
+        tool_angle=90, tool_diameter=3.175, tool_tip_diameter=0.2,
+        tool_cut_length=12, feed_cut=600, feed_plunge=180, rapid=5000,
+        z_safe=10, z_travel=1, spindle=10000, planner="centerline",
+    )
+
+    assert sweep_calls["count"] == 3
+    assert sweep_budgets == [
+        (8000, 75000),
+        (7999, 74998),
+        (7998, 74996),
+    ]
+    assert result["residual_cleanup_sweep_paths"] == 3
+    assert result["residual_cleanup_sweep_points"] == 6
+    assert result["residual_cleanup_sweep_truncated"] is False
 
 
 def test_centerline_residual_sweep_clears_accessible_wide_pockets_with_safe_lanes():
