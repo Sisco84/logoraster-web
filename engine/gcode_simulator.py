@@ -182,7 +182,7 @@ def frame_elapsed_seconds(moves: Iterable[Move], frame_move_indices: Iterable[in
         exact = [max(0.0, float(value)) for value in frame_elapsed_times]
         if len(exact) == len(frame_indices):
             return exact
-    move_list = list(moves)
+    move_list = moves if isinstance(moves, list) else list(moves)
     if not frame_indices:
         return []
     cumulative = move_timeline_seconds(move_list, rapid_feed=rapid_feed, default_feed=default_feed)
