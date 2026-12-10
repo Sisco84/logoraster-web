@@ -971,10 +971,15 @@ def _apply_move_sample_range(surface: np.ndarray, result: StockResult, move: Mov
         valid = (rr >= 0) & (rr < ny) & (cc >= 0) & (cc < nx)
         if not np.any(valid):
             continue
-        cut_surface = np.maximum(zs[:, None] + rise[None, :], -result.tool_max_depth)
+        # Store the envelope directly as float32, matching the stock
+        # heightfield. Supplying out= avoids a full-size float64 sum/max
+        # temporary while preserving the float64 addition before conversion.
+        cut_surface = np.empty((zs.size, rise.size), dtype=np.float32)
+        np.add(zs[:, None], rise[None, :], out=cut_surface, casting="unsafe")
+        np.maximum(cut_surface, -float(result.tool_max_depth), out=cut_surface)
         # The cutter can remove material only down to the physical bottom of
         # the configured blank. Deeper NC motion is reported as a warning.
-        cut_surface = np.maximum(cut_surface, -float(result.stock_thickness_mm))
+        np.maximum(cut_surface, -float(result.stock_thickness_mm), out=cut_surface)
         # Mask invalid contacts in place and clamp their indices to the
         # nearest edge. Since the stock surface is never above Z0, a zero-depth
         # update cannot remove material. This avoids three large boolean-index
