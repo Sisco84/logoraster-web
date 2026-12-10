@@ -41,7 +41,7 @@ from geometry_v5 import (build_distance_field, build_vbit_depth_map, build_vbit_
 from zdepth_v6 import (load_heightmap, zdepth_grid, shaded_relief, generate_zdepth_gcode,
                        compensate_toolpath_heightmap, simulate_tool_sweep, validate_gcode_file)
 
-VERSION = "8.7.4"
+VERSION = "8.7.5"
 FIRST_APPROACH_FEED = 300.0  # mm/min: aproximación inicial XY y descenso a Z Travel
 
 
@@ -2045,6 +2045,7 @@ def png_to_gcode(
     residual_cleanup_remaining_pixels = 0
     residual_cleanup_passes = 0
     residual_cleanup_max_rounds = 0
+    residual_cleanup_stalled = False
     residual_cleanup_mask = None
     residual_cleanup_machinable_mask = None
     residual_cleanup_too_narrow_mask = None
@@ -2094,13 +2095,20 @@ def png_to_gcode(
                 trial_paths, target_mask, frame, tool_angle,
                 tool_tip_diameter, effective_max_depth,
             )
+            # Only keep a cleanup round when the same physical sweep model
+            # confirms that it strictly reduces uncovered target cells. A
+            # non-improving candidate would add NC moves without measurable
+            # stock-removal benefit, so discard it and preserve the prior mask.
+            if residual_after >= residual_before:
+                residual_cleanup_stalled = True
+                break
             residual_cleanup_paths.extend(new_cleanup_paths)
             residual_cleanup_skeleton_pixels += skeleton_pixels
             residual_cleanup_passes += 1
             working_centerline_paths = trial_paths
             residual_cleanup_mask = residual_mask_after
             residual_cleanup_remaining_pixels = residual_after
-            if residual_after >= residual_before or residual_after == 0:
+            if residual_after == 0:
                 break
         # The mask is reused from the final coverage pass, avoiding a second
         # full cKDTree query over the target raster just to paint the overlay.
@@ -2141,7 +2149,7 @@ def png_to_gcode(
         f"(Husillo S{int(spindle)} | Z seguridad {z_safe:g} | Z desplazamiento {z_travel:g})",
         f"(Pixels negros: {black_pixels:,}/{mask.size:,} ({black_percent:.1f}%) | planificador {planner} | pasadas: {n_runs})",
         *([f"(Eje central nativo: {centerline_source_size[0]}x{centerline_source_size[1]} px | puntos: {centerline_pixels:,})"] if centerline_source_size else []),
-        *([f"(Limpieza residual: {residual_cleanup_passes}/{residual_cleanup_max_rounds} rondas | {len(residual_cleanup_paths)} trazados | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas)"] if planner == "centerline" else []),
+        *([f"(Limpieza residual: {residual_cleanup_passes}/{residual_cleanup_max_rounds} rondas | {len(residual_cleanup_paths)} trazados | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas | {'estancada: sin mejora adicional' if residual_cleanup_stalled else 'continua'})"] if planner == "centerline" else []),
         f"(Distancia corte aprox: {g.cut_distance:.1f} mm | rapido eje dominante: {g.rapid_distance_axis:.1f} mm)",
         f"(Tiempo teorico: {fmt_time(g.minutes)}; sin aceleraciones ni retardos)",
         f"(Estimacion practica orientativa: {fmt_time(g.minutes * 1.20)} a {fmt_time(g.minutes * 1.40)})",
@@ -2186,6 +2194,7 @@ def png_to_gcode(
         "residual_cleanup_skeleton_pixels": int(residual_cleanup_skeleton_pixels),
         "residual_cleanup_passes": int(residual_cleanup_passes),
         "residual_cleanup_max_rounds": int(residual_cleanup_max_rounds),
+        "residual_cleanup_stalled": bool(residual_cleanup_stalled),
         "residual_cleanup_remaining_pixels": int(residual_cleanup_remaining_pixels),
         "residual_cleanup_mask": residual_cleanup_mask,
         "residual_cleanup_machinable_mask": residual_cleanup_machinable_mask,

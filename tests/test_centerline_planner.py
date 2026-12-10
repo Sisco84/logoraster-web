@@ -420,6 +420,56 @@ def test_centerline_cleanup_round_budget_scales_with_tool_angle(tmp_path):
     assert 3 <= wide_angle["residual_cleanup_max_rounds"] < 8
 
 
+
+def test_centerline_discards_cleanup_round_when_coverage_does_not_improve(tmp_path, monkeypatch):
+    source = tmp_path / "filled_target.png"
+    output = tmp_path / "no_noop_cleanup.nc"
+    Image.fromarray(np.zeros((24, 24), dtype=np.uint8), mode="L").save(source)
+
+    calls = {"count": 0}
+    candidate_cleanup_path = None
+
+    def fake_native_paths(input_file, frame, threshold, invert, crop,
+                          tool_angle, tool_tip_diameter, max_depth):
+        native = [[
+            (frame.col_x(3), frame.row_y(3), 0.4),
+            (frame.col_x(8), frame.row_y(3), 0.4),
+        ]]
+        return native, (24, 24), 6
+
+    def fake_residual_paths(paths, target_mask, frame, tool_angle,
+                            tool_tip_diameter, max_depth):
+        calls["count"] += 1
+        residual = np.asarray(target_mask, dtype=bool).copy()
+        if calls["count"] == 1:
+            candidate = [
+                (frame.col_x(15), frame.row_y(15), 0.2),
+                (frame.col_x(19), frame.row_y(15), 0.2),
+            ]
+            return [candidate], int(residual.sum()), 4, residual
+        return [], int(residual.sum()), 0, residual
+
+    monkeypatch.setattr(E, "_centerline_paths_from_image", fake_native_paths)
+    monkeypatch.setattr(E, "_centerline_residual_paths", fake_residual_paths)
+
+    result = E.png_to_gcode(
+        str(source), str(output),
+        size_x_mm=24, size_y_mm=24, keep_ratio=False, crop=False,
+        threshold=128, depth_mm=0.5, step_mm=1.0,
+        tool_angle=90, tool_diameter=3.175, tool_tip_diameter=0.2,
+        tool_cut_length=12, feed_cut=600, feed_plunge=180, rapid=5000,
+        z_safe=10, z_travel=1, spindle=10000, planner="centerline",
+    )
+
+    nc = output.read_text(encoding="utf-8")
+    assert calls["count"] == 2
+    assert result["residual_cleanup_paths"] == 0
+    assert result["residual_cleanup_passes"] == 0
+    assert result["residual_cleanup_stalled"] is True
+    assert "estancada: sin mejora adicional" in nc
+    assert "X3.5" not in nc  # centred frame: candidate column 15 maps to X3.5 mm
+
+
 def test_native_centerline_vbit_sweep_stays_inside_original_stroke(tmp_path):
     source = tmp_path / "centerline_sweep.png"
     output = tmp_path / "centerline_sweep.nc"
