@@ -623,10 +623,11 @@
     if(prefix==='v'){
       $('vTime').textContent=metrics.time_text;
       const passes=metrics.residual_cleanup_passes||0;
+      const maxRounds=metrics.residual_cleanup_max_rounds||0;
       const paths=metrics.residual_cleanup_paths||0;
       const remaining=Math.max(0,Number(metrics.residual_cleanup_remaining_pixels)||0);
       const cleanupNote=metrics.planner==='centerline'
-        ? ' · Limpieza residual: '+passes+' rondas / '+paths+' trazados · '+
+        ? ' · Limpieza residual: '+passes+'/'+maxRounds+' rondas / '+paths+' trazados · '+
           (remaining>0?fmt(remaining,0)+' celdas residuales estimadas':'sin residuo detectable')
         : '';
       $('vCalcStatus').textContent='Estimación calculada · NC listo para abrir'+cleanupNote;
