@@ -425,3 +425,35 @@ def test_cutter_footprint_can_be_clipped_to_finite_stock_without_geometry_change
     assert clipped_y.min() >= -2 and clipped_y.max() <= 2
     assert clipped_x.min() >= -3 and clipped_x.max() <= 3
     assert len(clipped_y) < len(full_y) // 10
+
+
+
+def test_stock_sweep_in_place_masking_matches_boolean_index_scatter_at_edges():
+    result = SimpleNamespace(
+        step=0.25, depth_sign=-1, x_min=0.0, y_min=0.0,
+        height=4.75, width=4.75, tool_max_depth=3.0,
+        stock_thickness_mm=3.0,
+    )
+    move = G.Move(0, 1, 1, (-1.0, -1.0, -1.0), (5.0, 5.0, -2.0), 600.0, True)
+    offsets = G._tool_offsets(0.25, "flat", 1.0, 90.0, 0.2)
+    oy, ox, rise = offsets
+    samples = _move_sample_count(move, result.step)
+    expected = np.zeros((20, 20), dtype=np.float32)
+
+    js = np.arange(samples + 1, dtype=np.float64)
+    t = js / float(samples)
+    xs = move.start[0] + (move.end[0] - move.start[0]) * t
+    ys = move.start[1] + (move.end[1] - move.start[1]) * t
+    machine_z = move.start[2] + (move.end[2] - move.start[2]) * t
+    centers_x = np.rint((xs - result.x_min) / result.step).astype(np.int32)
+    centers_y = np.rint((result.y_min + result.height - ys) / result.step).astype(np.int32)
+    rr = centers_y[:, None] + oy[None, :]
+    cc = centers_x[:, None] + ox[None, :]
+    valid = (rr >= 0) & (rr < 20) & (cc >= 0) & (cc < 20)
+    cut_surface = np.maximum(-machine_z[:, None] + rise[None, :], -result.tool_max_depth)
+    cut_surface = np.maximum(cut_surface, -result.stock_thickness_mm)
+    np.minimum.at(expected, (rr[valid], cc[valid]), cut_surface[valid])
+
+    actual = np.zeros_like(expected)
+    G._apply_move_sample_range(actual, result, move, offsets, 0, samples)
+    assert np.array_equal(actual, expected)
