@@ -8,7 +8,7 @@
   else window.addEventListener('load',warmStockRenderer,{once:true});
   const state = {
     mode: 'vcarve', lastMode: 'nc', vImage: null, zImage: null, vAspect: 1, zAspect: 1,
-    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vFabricability: null, vCamera: {zoom:1,panX:0,panY:0,pointers:new Map(),pinch:null}, vHistogramBins: null, vToolpathMoves: [], vResidualImage: null, ncText: '', ncName: '', moves: [],
+    vOrigin: [0.5, 0.5], zOrigin: [0.5, 0.5], vPreviewMode: 'image', vPreviewTimer: null, vPreviewToken: 0, vDepthReady: false, vDepthCrop: null, vDepthGray: null, vDepthMax: 0, vFabricability: null, vCamera: {zoom:1,panX:0,panY:0,pointers:new Map(),pinch:null}, vHistogramBins: null, vToolpathMoves: [], vResidualImage: null, vResidualToken: 0, vResidualPending: false, ncText: '', ncName: '', moves: [],
     currentMove: 0, selectedLine: 1, playing: false, timer: null, lastTick: 0,
     moveElapsed: 0, hasPlaybackTime: false, followScrollFrame: null, followScrollTarget: null,
     parseTimer: null, decorTimer: null, parseToken: 0, dirty: false, simTab: 'trajectory', trajectoryView: '2d', trajectory3d: { yaw: 0.72, pitch: 0.78, zoom: 1, panX: 0, panY: 0 }, trajectory3dCache: null, trajectory3dProject: null, trajectory2d: { zoom: 1, panX: 0, panY: 0 },
@@ -217,6 +217,8 @@
     ctx.restore();
   }
   function clearVResidualPreview(){
+    state.vResidualToken++;
+    state.vResidualPending=false;
     state.vResidualImage=null;
     const toggle=$('vResidualToggle'),checkbox=$('vShowResidual');
     if(toggle)toggle.hidden=true;
@@ -225,14 +227,19 @@
   function setVResidualPreview(encoded,planner){
     clearVResidualPreview();
     if(planner!=='centerline'||!encoded)return;
+    const token=++state.vResidualToken;
+    state.vResidualPending=true;
     const image=new Image();
     image.onload=()=>{
+      if(token!==state.vResidualToken)return;
+      state.vResidualPending=false;
       state.vResidualImage=image;
       $('vResidualToggle').hidden=false;
       $('vShowResidual').checked=true;
       renderVWorkpiece();
     };
     image.onerror=()=>{
+      if(token!==state.vResidualToken)return;
       clearVResidualPreview();
       toast('No se pudo cargar el mapa de restos estimados.',true);
     };
@@ -256,7 +263,7 @@
     });
   }
   function invalidateVToolpath(){
-    if(!state.vToolpathMoves.length&&!state.vResidualImage)return;
+    if(!state.vToolpathMoves.length&&!state.vResidualImage&&!state.vResidualPending)return;
     restoreVOriginalPreview();
     state.vToolpathMoves=[];
     $('vToolpathToggle').hidden=true;$('vShowToolpath').checked=false;
