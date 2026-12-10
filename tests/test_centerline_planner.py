@@ -791,3 +791,61 @@ def test_centerline_residual_cleanup_keeps_small_two_cell_pockets():
         for cleanup_path in cleanup
         for x, y, _depth in cleanup_path
     )
+
+
+
+def test_centerline_residual_sweep_clears_accessible_wide_pockets_with_safe_lanes():
+    frame = E.WorkFrame(30.0, 30.0, 60, 60)
+    target = np.zeros((60, 60), dtype=bool)
+    target[8:52, 8:52] = True
+
+    paths = E._centerline_residual_sweep_paths(
+        target, target, frame,
+        tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.8,
+    )
+
+    assert paths
+    assert all(len(path) >= 2 for path in paths)
+    for path in paths:
+        for x, y, depth in path:
+            row, col = frame.cell_of(x, y)
+            assert target[row, col]
+            assert 0.03 <= depth <= 0.8
+
+    remaining = E._centerline_uncovered_mask(
+        paths, target, frame, tool_angle=90.0, tool_tip_diameter=0.2,
+    )
+    assert int(remaining.sum()) < int(target.sum())
+
+
+def test_centerline_residual_sweep_orients_lanes_along_long_vertical_pockets():
+    frame = E.WorkFrame(30.0, 30.0, 60, 60)
+    target = np.zeros((60, 60), dtype=bool)
+    target[5:55, 25:30] = True
+
+    paths = E._centerline_residual_sweep_paths(
+        target, target, frame,
+        tool_angle=90.0, tool_tip_diameter=0.0, max_depth=1.0,
+    )
+
+    assert paths
+    assert any(
+        abs(path[0][0] - path[-1][0]) < 1e-9
+        and abs(path[0][1] - path[-1][1]) > 5.0
+        for path in paths
+    )
+    for path in paths:
+        assert all(
+            target[frame.cell_of(x, y)]
+            for x, y, _depth in path
+        )
+
+
+def test_centerline_residual_sweep_respects_effective_minimum_depth():
+    frame = E.WorkFrame(12.0, 12.0, 12, 12)
+    target = np.ones((12, 12), dtype=bool)
+
+    assert E._centerline_residual_sweep_paths(
+        target, target, frame,
+        tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.02,
+    ) == []
