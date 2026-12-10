@@ -209,6 +209,9 @@ def test_stock_playback_async_load_cannot_overwrite_a_newer_nc_simulation():
     loader = renderer.split("async function loadPlaybackFrames(data){", 1)[1].split(
         "function updatePlayback(elapsed)", 1
     )[0]
+    assert "function decodeBase64Bytes(value)" in renderer
+    assert "Uint8Array.fromBase64==='function'" in renderer
+    assert "const compressed=decodeBase64Bytes(data.playback_frames)" in loader
     stock_load = renderer.split("function load(data){", 1)[1].split(
         "function resize()", 1
     )[0]
