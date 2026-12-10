@@ -41,8 +41,11 @@ from geometry_v5 import (build_distance_field, build_vbit_depth_map, build_vbit_
 from zdepth_v6 import (load_heightmap, zdepth_grid, shaded_relief, generate_zdepth_gcode,
                        compensate_toolpath_heightmap, simulate_tool_sweep, validate_gcode_file)
 
-VERSION = "8.7.6"
+VERSION = "8.7.7"
 FIRST_APPROACH_FEED = 300.0  # mm/min: aproximación inicial XY y descenso a Z Travel
+MAX_CENTERLINE_SWEEP_ROUNDS = 3
+MAX_CENTERLINE_SWEEP_PATHS = 8_000
+MAX_CENTERLINE_SWEEP_POINTS = 75_000
 
 
 def sanitize_comment(text):
@@ -1599,7 +1602,8 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
 
 def _centerline_residual_sweep_paths(
     residual_mask, target_mask, frame, tool_angle, tool_tip_diameter,
-    max_depth, max_paths=8000, max_points=75000, lane_phase=0,
+    max_depth, max_paths=MAX_CENTERLINE_SWEEP_PATHS,
+    max_points=MAX_CENTERLINE_SWEEP_POINTS, lane_phase=0,
     target_clearance_map=None,
 ):
     """Generate bounded local lane passes for broad residual centreline pockets.
@@ -1677,6 +1681,15 @@ def _centerline_residual_sweep_paths(
             return
         accepted = path if len(path) <= available else path[:available]
         if len(accepted) >= 2:
+            # The NC emitter performs each XY move at the shallower endpoint
+            # depth, then plunges vertically at the end of the move. Keep a
+            # whole local lane at its minimum safe depth so the continuous
+            # sweep check cannot overestimate stock removal between nodes.
+            lane_depth = min(float(point[2]) for point in accepted)
+            accepted = [
+                (float(point[0]), float(point[1]), lane_depth)
+                for point in accepted
+            ]
             output.append(accepted)
             total_points += len(accepted)
         if len(accepted) < len(path) or len(output) >= path_limit or total_points >= point_limit:
@@ -2218,6 +2231,7 @@ def png_to_gcode(
     residual_cleanup_stalled = False
     residual_cleanup_sweep_paths = 0
     residual_cleanup_sweep_passes = 0
+    residual_cleanup_sweep_points = 0
     residual_cleanup_sweep_truncated = False
     residual_cleanup_mask = None
     residual_cleanup_machinable_mask = None
@@ -2298,12 +2312,21 @@ def png_to_gcode(
 
         # Skeleton lanes handle thin branches efficiently; overlapping local
         # lanes can clear broad pockets left inside wide letters or strokes.
-        for sweep_round in range(3):
+        for sweep_round in range(MAX_CENTERLINE_SWEEP_ROUNDS):
             if not residual_cleanup_machinable_mask.any():
+                break
+            # The limits apply to all accepted local sweep rounds combined,
+            # not independently to each round. Keep the final NC size bounded.
+            remaining_paths = MAX_CENTERLINE_SWEEP_PATHS - residual_cleanup_sweep_paths
+            remaining_points = MAX_CENTERLINE_SWEEP_POINTS - residual_cleanup_sweep_points
+            if remaining_paths < 1 or remaining_points < 2:
+                residual_cleanup_sweep_truncated = True
                 break
             sweep_paths, sweep_truncated = _centerline_residual_sweep_paths(
                 residual_cleanup_machinable_mask, target_mask, frame,
                 tool_angle, tool_tip_diameter, effective_max_depth,
+                max_paths=remaining_paths,
+                max_points=remaining_points,
                 lane_phase=sweep_round,
                 target_clearance_map=target_clearance,
             )
@@ -2326,6 +2349,7 @@ def png_to_gcode(
             working_centerline_paths = trial_paths
             residual_cleanup_sweep_paths += len(sweep_paths)
             residual_cleanup_sweep_passes += 1
+            residual_cleanup_sweep_points += sum(len(path) for path in sweep_paths)
             residual_cleanup_mask = residual_after_mask
             residual_cleanup_remaining_pixels = residual_after
             (
@@ -2366,7 +2390,7 @@ def png_to_gcode(
         f"(Husillo S{int(spindle)} | Z seguridad {z_safe:g} | Z desplazamiento {z_travel:g})",
         f"(Pixels negros: {black_pixels:,}/{mask.size:,} ({black_percent:.1f}%) | planificador {planner} | pasadas: {n_runs})",
         *([f"(Eje central nativo: {centerline_source_size[0]}x{centerline_source_size[1]} px | puntos: {centerline_pixels:,})"] if centerline_source_size else []),
-        *([f"(Limpieza residual: {residual_cleanup_passes}/{residual_cleanup_max_rounds} rondas | {len(residual_cleanup_paths)} trazados | barrido local: {residual_cleanup_sweep_passes} pasadas/{residual_cleanup_sweep_paths} trazados{' | límite de barrido alcanzado' if residual_cleanup_sweep_truncated else ''} | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas | {'estancada: sin mejora adicional' if residual_cleanup_stalled else 'continua'})"] if planner == "centerline" else []),
+        *([f"(Limpieza residual: {residual_cleanup_passes}/{residual_cleanup_max_rounds} rondas | {len(residual_cleanup_paths)} trazados | barrido local: {residual_cleanup_sweep_passes} pasadas/{residual_cleanup_sweep_paths} trazados/{residual_cleanup_sweep_points} puntos{' | límite de barrido alcanzado' if residual_cleanup_sweep_truncated else ''} | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas | {'estancada: sin mejora adicional' if residual_cleanup_stalled else 'continua'})"] if planner == "centerline" else []),
         f"(Distancia corte aprox: {g.cut_distance:.1f} mm | rapido eje dominante: {g.rapid_distance_axis:.1f} mm)",
         f"(Tiempo teorico: {fmt_time(g.minutes)}; sin aceleraciones ni retardos)",
         f"(Estimacion practica orientativa: {fmt_time(g.minutes * 1.20)} a {fmt_time(g.minutes * 1.40)})",
@@ -2414,6 +2438,7 @@ def png_to_gcode(
         "residual_cleanup_stalled": bool(residual_cleanup_stalled),
         "residual_cleanup_sweep_paths": int(residual_cleanup_sweep_paths),
         "residual_cleanup_sweep_passes": int(residual_cleanup_sweep_passes),
+        "residual_cleanup_sweep_points": int(residual_cleanup_sweep_points),
         "residual_cleanup_sweep_truncated": bool(residual_cleanup_sweep_truncated),
         "residual_cleanup_remaining_pixels": int(residual_cleanup_remaining_pixels),
         "residual_cleanup_mask": residual_cleanup_mask,
