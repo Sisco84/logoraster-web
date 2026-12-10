@@ -551,7 +551,7 @@ def test_centerline_residual_cleanup_finds_unmachined_interior_and_keeps_paths_i
         (frame.col_x(49), frame.row_y(30), 0.8),
     ]
 
-    cleanup, residual_pixels, skeleton_pixels = E._centerline_residual_paths(
+    cleanup, residual_pixels, skeleton_pixels, residual_mask = E._centerline_residual_paths(
         [path], target, frame, tool_angle=120.0,
         tool_tip_diameter=0.2, max_depth=0.8,
     )
@@ -628,6 +628,8 @@ def test_centerline_residual_cleanup_keeps_small_two_cell_pockets():
 
     assert residual_pixels > 0
     assert skeleton_pixels > 0
+    assert residual_mask.shape == target.shape
+    assert int(residual_mask.sum()) == residual_pixels
     assert cleanup
     assert any(
         frame.cell_of(x, y) in ((27, 27), (27, 28))
