@@ -1211,8 +1211,8 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
             _apply_move_sample_range(surface,playback_result,move,playback_offsets,last_applied+1,samples)
         path_sample_elapsed = move_sample_end
         cut_index += 1
-        if progress and (cut_index == len(cut_moves) or cut_index % max(1, len(cut_moves)//100) == 0):
-            progress(cut_index / len(cut_moves))
+        if progress and (cut_index == cut_move_count or cut_index % max(1, cut_move_count//100) == 0):
+            progress(cut_index / cut_move_count)
     frames.append(surface.astype(np.float16))
     frame_move_indices.append(len(moves)-1)
     frame_elapsed_times.append(move_times[-1])
@@ -1231,10 +1231,10 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     if max_cut_depth > blank_thickness + 1e-4:
         warnings.append(f"El NC profundiza {max_cut_depth:.2f} mm, más que el espesor del bloque ({blank_thickness:.2f} mm): se representa la salida por la cara inferior.")
     outside = []
-    for axis, low, high, values in (("X",requested_xmin,requested_xmax,[p[0] for p in points]),
-                                    ("Y",requested_ymin,requested_ymax,[p[1] for p in points])):
-        if min(values) < low-1e-5 or max(values) > high+1e-5:
-            outside.append(axis)
+    if xmin0 < requested_xmin-1e-5 or xmax0 > requested_xmax+1e-5:
+        outside.append("X")
+    if ymin0 < requested_ymin-1e-5 or ymax0 > requested_ymax+1e-5:
+        outside.append("Y")
     if outside:
         warnings.append("La trayectoria de corte sale del bloque bruto por el eje " + "/".join(outside) + "; la parte exterior no puede retirar material del bloque.")
     if frame_count < requested_frames:
