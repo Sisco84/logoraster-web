@@ -272,7 +272,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 ("units", not units_declared, "No se ha declarado G20/G21; el análisis asume milímetros."),
                 ("distance", not distance_mode_declared, "No se ha declarado G90/G91; el cálculo provisional asume coordenadas absolutas."),
                 ("motion", not motion_declared, "No se ha declarado G0/G1/G2/G3; el bloque depende del modo de movimiento previo del control."),
-                ("wcs", not wcs_declared, "No se ha declarado un sistema de coordenadas de trabajo; el origen depende del estado del control."),
+                ("wcs", not wcs_declared, "No se ha declarado G54-G59; el origen de trabajo depende del estado del control."),
             )
             for key, missing, message in missing_modal:
                 if missing and key not in modal_missing_reported:
