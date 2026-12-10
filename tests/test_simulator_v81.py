@@ -305,3 +305,32 @@ def test_stock_envelope_scans_cutting_endpoints_without_move_sized_lists():
     assert "cut_moves = [m for m in moves if m.cutting]" not in solver
     assert "points = [p for m in cut_moves" not in solver
     assert "max_cut_depth = max(0.0, max_cut_depth)" in solver
+
+
+@pytest.mark.parametrize("tool_type", ["V-bit", "fresa v", "flat", "ball"])
+def test_tool_offsets_vectorized_footprints_preserve_cutter_geometry(tool_type):
+    step = 0.25
+    diameter = 2.0
+    angle = 90.0
+    tip_diameter = 0.2
+    oy, ox, rise = G._tool_offsets(
+        step, tool_type, diameter, angle, tip_diameter, 5.0
+    )
+    assert oy.dtype == np.int32
+    assert ox.dtype == np.int32
+    assert rise.dtype == np.float32
+    assert len(oy) == len(ox) == len(rise) > 1
+    radial = np.hypot(ox * step, oy * step)
+    if tool_type == "flat":
+        assert np.all(rise == 0)
+        assert np.max(radial) <= diameter / 2 + step * 0.35 + 1e-6
+    elif tool_type == "ball":
+        expected = diameter / 2 - np.sqrt(
+            np.maximum(0.0, (diameter / 2) ** 2 - np.minimum(radial, diameter / 2) ** 2)
+        )
+        np.testing.assert_allclose(rise, expected, atol=1e-6)
+    else:
+        profile = vbit_profile({"tool_type": "V-bit", "diameter": diameter,
+            "angle": angle, "tip_diameter": tip_diameter, "cut_length": 5.0})
+        expected = np.maximum(0.0, radial - profile["tip_radius"]) / profile["tan_half"]
+        np.testing.assert_allclose(rise, expected, atol=1e-6)
