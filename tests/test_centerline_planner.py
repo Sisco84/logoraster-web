@@ -476,12 +476,13 @@ def test_centerline_residual_sweep_clears_accessible_wide_pockets_with_safe_lane
     target = np.zeros((60, 60), dtype=bool)
     target[8:52, 8:52] = True
 
-    paths = E._centerline_residual_sweep_paths(
+    paths, truncated = E._centerline_residual_sweep_paths(
         target, target, frame,
         tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.8,
     )
 
     assert paths
+    assert not truncated
     assert all(len(path) >= 2 for path in paths)
     for path in paths:
         for x, y, depth in path:
@@ -500,12 +501,13 @@ def test_centerline_residual_sweep_orients_lanes_along_long_vertical_pockets():
     target = np.zeros((60, 60), dtype=bool)
     target[5:55, 25:30] = True
 
-    paths = E._centerline_residual_sweep_paths(
+    paths, truncated = E._centerline_residual_sweep_paths(
         target, target, frame,
         tool_angle=90.0, tool_tip_diameter=0.0, max_depth=1.0,
     )
 
     assert paths
+    assert not truncated
     assert any(
         abs(path[0][0] - path[-1][0]) < 1e-9
         and abs(path[0][1] - path[-1][1]) > 5.0
@@ -522,10 +524,12 @@ def test_centerline_residual_sweep_respects_effective_minimum_depth():
     frame = E.WorkFrame(12.0, 12.0, 12, 12)
     target = np.ones((12, 12), dtype=bool)
 
-    assert E._centerline_residual_sweep_paths(
+    paths, truncated = E._centerline_residual_sweep_paths(
         target, target, frame,
         tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.02,
-    ) == []
+    )
+    assert paths == []
+    assert not truncated
 
 
 
@@ -539,17 +543,18 @@ def test_centerline_residual_sweep_reuses_precomputed_target_clearance():
         target, sampling=(frame.step_y, frame.step_x)
     )
 
-    cached_paths = E._centerline_residual_sweep_paths(
+    cached_paths, cached_truncated = E._centerline_residual_sweep_paths(
         target, target, frame,
         tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.8,
         target_clearance_map=clearance,
     )
-    direct_paths = E._centerline_residual_sweep_paths(
+    direct_paths, direct_truncated = E._centerline_residual_sweep_paths(
         target, target, frame,
         tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.8,
     )
 
     assert cached_paths == direct_paths
+    assert cached_truncated == direct_truncated
     with pytest.raises(ValueError, match="misma forma"):
         E._centerline_residual_sweep_paths(
             target, target, frame,
@@ -562,12 +567,13 @@ def test_centerline_residual_sweep_honours_hard_path_and_point_budgets():
     frame = E.WorkFrame(30.0, 30.0, 60, 60)
     target = np.ones((60, 60), dtype=bool)
 
-    paths = E._centerline_residual_sweep_paths(
+    paths, truncated = E._centerline_residual_sweep_paths(
         target, target, frame,
         tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.8,
         max_paths=1, max_points=5,
     )
 
+    assert truncated
     assert len(paths) == 1
     assert len(paths[0]) <= 5
     assert len(paths[0]) >= 2
@@ -579,12 +585,13 @@ def test_centerline_residual_sweep_rejects_cells_outside_the_target_mask():
     target[5:35, 5:35] = True
     residual = np.ones((40, 40), dtype=bool)
 
-    paths = E._centerline_residual_sweep_paths(
+    paths, truncated = E._centerline_residual_sweep_paths(
         residual, target, frame,
         tool_angle=90.0, tool_tip_diameter=0.1, max_depth=0.8,
     )
 
     assert paths
+    assert not truncated
     assert all(target[frame.cell_of(x, y)] for path in paths for x, y, _ in path)
 
 
