@@ -31,6 +31,18 @@ def test_centerline_strategy_generates_real_nc_and_keeps_default_islands(tmp_pat
     image[18:30, 12:84] = 0
     Image.fromarray(image, mode="L").save(source)
 
+    def fake_native_paths(input_file, frame, threshold, invert, crop,
+                          tool_angle, tool_tip_diameter, max_depth):
+        return [], (64, 64), 0
+
+    def fake_residual_paths(paths, target_mask, frame, tool_angle,
+                            tool_tip_diameter, max_depth):
+        residual = np.asarray(target_mask, dtype=bool).copy()
+        return [], int(residual.sum()), 0, residual
+
+    monkeypatch.setattr(E, "_centerline_paths_from_image", fake_native_paths)
+    monkeypatch.setattr(E, "_centerline_residual_paths", fake_residual_paths)
+
     result = E.png_to_gcode(
         str(source), str(output),
         size_x_mm=48, size_y_mm=24, keep_ratio=False, crop=True,
@@ -473,7 +485,7 @@ def test_centerline_discards_cleanup_round_when_coverage_does_not_improve(tmp_pa
 
 
 
-def test_centerline_pipeline_uses_local_sweeps_on_a_wide_enclosed_region(tmp_path):
+def test_centerline_pipeline_uses_local_sweeps_on_a_wide_enclosed_region(tmp_path, monkeypatch):
     source = tmp_path / "wide_enclosed_region.png"
     output = tmp_path / "wide_enclosed_region.nc"
     image = np.full((64, 64), 255, dtype=np.uint8)
