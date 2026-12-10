@@ -141,8 +141,8 @@ def test_webgl_fallback_and_accessible_control_names_are_improved():
 def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/style.css?v=tool-cloud-sync-1"' in html
-    assert '<script src="/assets/app.js?v=project-recovery-3"></script>' in html
+    assert 'href="/assets/style.css?v=centerline-residual-overlay-1"' in html
+    assert '<script src="/assets/app.js?v=centerline-residual-overlay-1"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
     assert 'href="/assets/ui-aether.css?v=aula-control-states-6"' in html
@@ -228,10 +228,10 @@ def test_aula_theme_toggle_has_explicit_action_label_and_full_light_nc_editor():
 def test_repaired_frontend_assets_have_fresh_cache_versions():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/style.css?v=tool-cloud-sync-1"' in html
+    assert 'href="/assets/style.css?v=centerline-residual-overlay-1"' in html
     assert 'href="/assets/ui-aether.css?v=aula-control-states-6"' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
-    assert '<script src="/assets/app.js?v=project-recovery-3"></script>' in html
+    assert '<script src="/assets/app.js?v=centerline-residual-overlay-1"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
 
 
@@ -299,7 +299,7 @@ def test_cam_mobile_light_fix_busts_frontend_cache():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
     assert 'href="/assets/ui-aether.css?v=aula-control-states-6"' in html
-    assert '<script src="/assets/app.js?v=project-recovery-3"></script>' in html
+    assert '<script src="/assets/app.js?v=centerline-residual-overlay-1"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
 
 
