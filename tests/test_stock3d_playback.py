@@ -106,7 +106,7 @@ def test_light_theme_scrollbars_active_controls_and_editor_action_icons_are_visi
     assert "icons.undo+'<span>Deshacer</span>'" in ui
     assert "icons.redo+'<span>Rehacer</span>'" in ui
     assert "icons.search+'<span>Buscar</span>'" in ui
-    assert "ui-aether.css?v=aula-switch-contrast-5" in html
+    assert "ui-aether.css?v=aula-control-states-6" in html
     assert "ui-aether.js?v=nc-editor-icons-2" in html
 
 
