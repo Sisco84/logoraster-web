@@ -560,6 +560,14 @@
     let playbackSurfaceFrames=null,playbackSurfaceTimes=null,playbackSurfaceDirtyBounds=null,lastPlaybackFrame=-1;
     let playbackLoadToken=0;
     function halfToFloat(h){const sign=(h&0x8000)?-1:1,exp=(h>>10)&31,mant=h&1023;if(exp===0)return sign*Math.pow(2,-14)*(mant/1024);if(exp===31)return mant?NaN:sign*Infinity;return sign*Math.pow(2,exp-15)*(1+mant/1024);}
+    let halfFloatLookup=null;
+    function getHalfFloatLookup(){
+      if(halfFloatLookup)return halfFloatLookup;
+      const lookup=new Float32Array(65536);
+      for(let value=0;value<lookup.length;value++)lookup[value]=halfToFloat(value);
+      halfFloatLookup=lookup;
+      return lookup;
+    }
     async function loadPlaybackFrames(data){
       const loadToken=++playbackLoadToken;
       playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;lastPlaybackFrame=-1;
@@ -612,10 +620,11 @@
       if(!scanBounds){lastPlaybackFrame=frameKey;return true;}
       const [scanMinI,scanMinJ,scanMaxI,scanMaxJ]=scanBounds;
       const {surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights,maxDim,verticalScale,frame,stats}=meshes;
+      const halfLookup=getHalfFloatLookup();
       let minI=nx,minJ=ny,maxI=-1,maxJ=-1;
       for(let j=scanMinJ;j<=scanMaxJ;j++)for(let i=scanMinI;i<=scanMaxI;i++){
         const k=j*nx+i,q=k*3;
-        const a=halfToFloat(playbackSurfaceFrames[offset0+k]),b=halfToFloat(playbackSurfaceFrames[offset1+k]);
+        const a=halfLookup[playbackSurfaceFrames[offset0+k]],b=halfLookup[playbackSurfaceFrames[offset1+k]];
         const value=a+(b-a)*blend,nextHeight=value/maxDim*verticalScale;
         if(Math.abs(nextHeight-heights[k])<1e-9)continue;
         heights[k]=nextHeight;pos[q+1]=nextHeight;
