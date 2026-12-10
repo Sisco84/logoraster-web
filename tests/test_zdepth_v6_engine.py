@@ -136,6 +136,7 @@ def test_generated_zdepth_program_passes_its_own_safety_validator(tmp_path):
     assert result["segments"] > 0
     assert result["cut_moves"] > 0
     assert "G0 Z5.000" in program
+    assert "G54" not in program
     assert report["ok"], report["issues"]
     assert report["bounds"]["z_min"] >= -1.0
     assert report["bounds"]["z_max"] == pytest.approx(5.0)
