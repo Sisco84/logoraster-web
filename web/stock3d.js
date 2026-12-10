@@ -115,22 +115,30 @@
       // WebGL2 supports 16-bit element indices; use half the index memory for
       // common low/medium-resolution grids without changing vertex precision.
       const IndexArray=nx*ny<=65535?Uint16Array:Uint32Array;
-      const idx=new IndexArray((ny-1)*(nx-1)*6);let vtx=0,ix=0;
-      const heights=new Float32Array(hmap.length), xvals=new Float32Array(nx), zvals=new Float32Array(ny);
+      const idx=new IndexArray((ny-1)*(nx-1)*6);let ix=0;
+      const xvals=new Float32Array(nx), zvals=new Float32Array(ny);
       for(let i=0;i<nx;i++)xvals[i]=(frame.x_min+i*frame.step-cx)/maxDim;
       for(let j=0;j<ny;j++)zvals[j]=-(frame.y_min+frame.height-j*frame.step-cy)/maxDim;
-      for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)heights[j*nx+i]=hmap[j*nx+i]/maxDim*verticalScale;
+      // Populate the position/color buffers first; their Y component is also
+      // the canonical CPU heightfield, so no fourth per-vertex height array is
+      // needed while building normals or updating playback frames.
       for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
-        const k=j*nx+i, left=heights[j*nx+Math.max(0,i-1)],right=heights[j*nx+Math.min(nx-1,i+1)];
-        const down=heights[Math.max(0,j-1)*nx+i],up=heights[Math.min(ny-1,j+1)*nx+i];
+        const k=j*nx+i,q=k*3,depth=Math.max(0,-hmap[k]);
+        const ratio=clamp(depth/Math.max(0.05,-stats.minimum_z),0,1);
+        pos[q]=xvals[i];pos[q+1]=hmap[k]/maxDim*verticalScale;pos[q+2]=zvals[j];
+        if(depth<0.003){col[q]=.16;col[q+1]=.55;col[q+2]=.65;}
+        else{col[q]=.91-.13*ratio;col[q+1]=.59-.20*ratio;col[q+2]=.22+.025*ratio;}
+      }
+      // Compute normals only after every position has been populated, reading
+      // neighboring heights directly from the position buffer.
+      for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+        const k=j*nx+i,q=k*3;
+        const left=pos[(j*nx+Math.max(0,i-1))*3+1],right=pos[(j*nx+Math.min(nx-1,i+1))*3+1];
+        const down=pos[(Math.max(0,j-1)*nx+i)*3+1],up=pos[(Math.min(ny-1,j+1)*nx+i)*3+1];
         const dx=(right-left)/(Math.max(1,Math.min(nx-1,i+1)-Math.max(0,i-1))*frame.step/maxDim);
         const dz=(up-down)/(Math.max(1,Math.min(ny-1,j+1)-Math.max(0,j-1))*frame.step/maxDim);
         let nxn=-dx,nyn=1,nzn=-dz,nn=Math.hypot(nxn,nyn,nzn)||1;nxn/=nn;nyn/=nn;nzn/=nn;
-        const depth=Math.max(0,-hmap[k]),ratio=clamp(depth/Math.max(0.05,-stats.minimum_z),0,1);
-        let r,g,b;
-        if(depth<0.003){r=.16;g=.55;b=.65;}
-        else {r=.91-.13*ratio;g=.59-.20*ratio;b=.22+.025*ratio;}
-        const q=k*3;pos[q]=xvals[i];pos[q+1]=heights[k];pos[q+2]=zvals[j];norm[q]=nxn;norm[q+1]=nyn;norm[q+2]=nzn;col[q]=r;col[q+1]=g;col[q+2]=b;vtx++;
+        norm[q]=nxn;norm[q+1]=nyn;norm[q+2]=nzn;
       }
       for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
         const a=j*nx+i,b=a+1,c=a+nx,d=c+1;idx[ix++]=a;idx[ix++]=c;idx[ix++]=b;idx[ix++]=b;idx[ix++]=c;idx[ix++]=d;
