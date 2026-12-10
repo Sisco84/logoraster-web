@@ -1450,6 +1450,7 @@
     switchSimTab('stock');
     const setLoadPhase=(label)=>{if(loadStatus){loadStatus.hidden=false;const text=loadStatus.querySelector('[data-load-label]');if(text)text.textContent=label;}};
     setLoadPhase('Calculando el bloque y simulando la retirada de material…');
+    const playbackNotice=$('stockPlaybackNotice');if(playbackNotice)playbackNotice.hidden=true;
     btn.disabled=true;btn.textContent='Calculando…';
     if(applyBtn){applyBtn.disabled=true;applyBtn.textContent='Calculando…';}
     try{
@@ -1472,10 +1473,16 @@
       setLoadPhase('Cálculo terminado. Construyendo el modelo 3D final…');
       $('stockEmpty').hidden=true;
       const stockViewReady=!!(window.Stock3D&&window.Stock3D.load(result));
+      let playbackReady=false;
       if(stockViewReady&&window.Stock3D.loadPlaybackFrames){
         setLoadPhase('Preparando la simulación progresiva de la herramienta…');
-        await window.Stock3D.loadPlaybackFrames(result);
+        playbackReady=await window.Stock3D.loadPlaybackFrames(result);
         if(!isLatest())return;
+      }
+      if(playbackNotice){
+        playbackNotice.hidden=!stockViewReady||playbackReady;
+        if(stockViewReady&&!playbackReady)playbackNotice.textContent=
+          'La vista muestra el material en su estado final. No se pudo cargar el historial de checkpoints; la retirada progresiva durante la reproducción no estará disponible.';
       }
       if(!stockViewReady&&!result.image_png){
         const fallback=await api('/api/nc/stock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...requestBody,include_preview:true})});
