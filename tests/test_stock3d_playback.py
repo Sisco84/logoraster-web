@@ -25,9 +25,14 @@ def test_live_stock_snapshots_are_connected_to_webgl_playback():
     assert "surfaceHeights:heights" not in renderer
     assert "normalMinI=Math.max(0,minI-1)" in renderer
     assert "pos.subarray(start,end)" in renderer
-    assert "norm.subarray(start,end)" in renderer
-    assert "col.subarray(start,end)" in renderer
+    assert "playbackNormalScratch.subarray(0,count*3)" in renderer
+    assert "playbackColorScratch.subarray(0,count*3)" in renderer
     assert "gl.bufferSubData(gl.ARRAY_BUFFER,0,pos)" not in renderer
+    assert "surfaceNormals:norm" not in renderer
+    assert "surfaceColors:col" not in renderer
+    assert "playbackNormalScratch:new Float32Array(Math.min(nx,8192)*3)" in renderer
+    assert "playbackColorScratch:new Float32Array(Math.min(nx,8192)*3)" in renderer
+
     assert "function updatePlayback(elapsed)" in renderer
     assert "window.Stock3D.updatePlayback(getStockPlaybackElapsed())" in app
     assert "loadPlaybackFrames(result)" in app
