@@ -58,3 +58,15 @@ def test_stock3d_validates_checkpoint_limits_before_base64_decode_or_inflate():
     assert "offset+value.byteLength>expectedBytes" in loader
     assert "bytes.set(value,offset);offset+=value.byteLength" in loader
     assert "new Response(stream).arrayBuffer()" not in loader
+
+
+def test_stock3d_base64_fallback_decodes_large_payloads_in_bounded_chunks():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    decoder = renderer.split("function decodeBase64Bytes(value){", 1)[1].split(
+        "function halfToFloat(h)", 1
+    )[0]
+
+    assert "const chunkChars=65536" in decoder
+    assert "value.slice(start,Math.min(value.length,start+chunkChars))" in decoder
+    assert "const binary=atob(value)" not in decoder
+    assert "const bytes=new Uint8Array(Math.floor(value.length*3/4)-padding)" in decoder
