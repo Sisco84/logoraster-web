@@ -978,8 +978,8 @@ def create_stock_playback_state(result: StockResult) -> StockPlaybackState:
     """Create an untouched block and cache the cutter footprint for live playback."""
     offsets=_tool_offsets(result.step,result.tool_type,result.tool_diameter,
                           result.tool_angle,result.tool_tip_diameter,result.tool_cut_length,
-                          max_x_offset=result.shape[1]-1,
-                          max_y_offset=result.shape[0]-1)
+                          max_x_offset=result.grid_shape[1]-1,
+                          max_y_offset=result.grid_shape[0]-1)
     initial=np.asarray(result.frames[0],dtype=np.float32).copy()
     return StockPlaybackState(initial,-1,-1,0.0,offsets)
 
@@ -1003,8 +1003,8 @@ def restore_stock_playback_state(result: StockResult, frame_index: int,
             sample_index=count
     offsets=_tool_offsets(result.step,result.tool_type,result.tool_diameter,
                           result.tool_angle,result.tool_tip_diameter,result.tool_cut_length,
-                          max_x_offset=result.shape[1]-1,
-                          max_y_offset=result.shape[0]-1)
+                          max_x_offset=result.grid_shape[1]-1,
+                          max_y_offset=result.grid_shape[0]-1)
     surface=np.asarray(result.frames[index],dtype=np.float32).copy()
     return StockPlaybackState(surface,move_index,sample_index,float(elapsed),offsets)
 
