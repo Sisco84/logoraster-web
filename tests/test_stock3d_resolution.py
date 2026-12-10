@@ -22,3 +22,14 @@ def test_stock_3d_quality_presets_and_effective_resolution_feedback():
     assert '"playback_encoding": "zlib-float16-le"' in backend
     assert "math.sqrt(width_nominal*height_nominal/int(max_cells))" in engine
     assert "'ncGridPreset','ncGridStep','ncToolType'" in app
+
+from pathlib import Path
+
+
+def test_stock3d_uses_16_bit_indices_when_the_heightfield_fits():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+
+    assert "const IndexArray=nx*ny<=65535?Uint16Array:Uint32Array;" in renderer
+    assert "indices instanceof Uint16Array?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT" in renderer
+    assert "mesh.indexType||gl.UNSIGNED_INT" in renderer
+    assert "indices instanceof Uint16Array||indices instanceof Uint32Array" in renderer
