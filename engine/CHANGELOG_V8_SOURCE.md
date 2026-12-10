@@ -1,5 +1,14 @@
 # LogoRaster V8 · Aether
 
+## V8.7.1 · cobertura física y limpieza residual de línea central
+
+- La detección de material pendiente ya no ajusta cada punto de corte al centro de una celda CAM: conserva las coordenadas XY físicas de la pasada y usa un índice espacial de muestras de la V-bit.
+- Una celda solo se considera retirada cuando la envolvente de la herramienta cubre su rectángulo completo, no únicamente su centro. Se incluye un margen conservador por el muestreo entre puntos.
+- La limpieza residual puede repetir hasta tres rondas, volviendo a calcular la cobertura después de cada una para encontrar bolsillos que permanecían ocultos.
+- Se conservan componentes residuales pequeños de dos celdas que antes se descartaban como ruido.
+- La limpieza sigue limitando la profundidad y la huella de la fresa a la máscara original del dibujo.
+- Añadidas regresiones para la cuantización subcelda, la cobertura completa de celda y pequeños restos desconectados.
+
 ## V8.1.0 — Simulador de mecanizado
 
 ### Simulación 3D y geometría V-bit

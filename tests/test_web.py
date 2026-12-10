@@ -28,7 +28,7 @@ def png_bytes():
 
 def test_health():
     r=client.get('/api/health')
-    assert r.status_code==200 and r.json()['engine']=='LogoRaster V8.7.0' and r.json()['version']=='3.1.0'
+    assert r.status_code==200 and r.json()['engine']=='LogoRaster V8.7.1' and r.json()['version']=='3.1.0'
 
 
 def test_vcarve_geometry_matches_effective_crop_and_inversion():
@@ -80,6 +80,33 @@ def test_vcarve():
     j=r.json(); assert 'G21' in j['nc'] and j['moves'] and j['preview_png'] and j['depth_preview_png']
     assert '(LR_META:TOOL_ANGLE=120.0)' in j['nc']
     assert '(#DGWZ RECT' in j['nc']
+
+
+
+def test_centerline_endpoint_exposes_residual_cleanup_diagnostics():
+    fields = {
+        'size_x_mm':'80','size_y_mm':'50','keep_ratio':'true','threshold':'128',
+        'invert':'false','crop':'true','depth_mm':'0.5','step_mm':'1.0',
+        'tool_angle':'120','tool_diameter':'3.175','tool_tip_diameter':'0.2',
+        'tool_cut_length':'12','feed_cut':'1000','feed_plunge':'300',
+        'rapid':'3000','z_safe':'10','z_travel':'1','spindle':'10000',
+        'fx':'0.5','fy':'0.5','planner':'centerline',
+    }
+    response = client.post(
+        '/api/vcarve', data=fields,
+        files={'file':('centerline.png',png_bytes(),'image/png')},
+        headers=csrf_headers(),
+    )
+    assert response.status_code == 200, response.text[:2000]
+    payload = response.json()
+    metrics = payload['metrics']
+    assert metrics['planner'] == 'centerline'
+    assert isinstance(metrics['residual_cleanup_passes'], int)
+    assert 0 <= metrics['residual_cleanup_passes'] <= 3
+    assert isinstance(metrics['residual_cleanup_paths'], int)
+    assert isinstance(metrics['residual_cleanup_pixels'], int)
+    assert isinstance(metrics['residual_cleanup_remaining_pixels'], int)
+    assert '(Limpieza residual:' in payload['nc']
 
 
 def test_vcarve_preview_is_the_real_vbit_distance_field():

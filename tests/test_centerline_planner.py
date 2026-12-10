@@ -562,3 +562,50 @@ def test_centerline_residual_cleanup_returns_empty_when_first_pass_covers_target
     assert residual_pixels == 0
     assert skeleton_pixels == 0
     assert cleanup == []
+
+
+
+def test_centerline_coverage_uses_physical_path_and_full_cell_footprint():
+    frame = E.WorkFrame(40.0, 40.0, 40, 40)
+    target = np.ones((40, 40), dtype=bool)
+
+    # The real path lies near the left edge of column 20. Snapping it to the
+    # centre of that CAM cell would falsely mark column 21 as cut at radius 1.3.
+    path_x = frame.col_x(20) - 0.49
+    path = [
+        (path_x, frame.row_y(35), 1.3),
+        (path_x, frame.row_y(4), 1.3),
+    ]
+
+    residual = E._centerline_uncovered_mask(
+        [path], target, frame, tool_angle=90.0, tool_tip_diameter=0.0,
+    )
+
+    assert not residual[20, 20]
+    assert residual[20, 21]
+
+
+def test_centerline_residual_cleanup_keeps_small_two_cell_pockets():
+    frame = E.WorkFrame(30.0, 30.0, 30, 30)
+    target = np.zeros((30, 30), dtype=bool)
+    target[5:25, 5:25] = True
+    target[27, 27:29] = True  # disconnected two-cell island
+    # A low-depth first-pass line leaves both target components uncovered.
+    path = [
+        (frame.col_x(10), frame.row_y(5), 0.1),
+        (frame.col_x(10), frame.row_y(24), 0.1),
+    ]
+
+    cleanup, residual_pixels, skeleton_pixels = E._centerline_residual_paths(
+        [path], target, frame, tool_angle=90.0,
+        tool_tip_diameter=0.0, max_depth=1.0,
+    )
+
+    assert residual_pixels > 0
+    assert skeleton_pixels > 0
+    assert cleanup
+    assert any(
+        frame.cell_of(x, y) in ((27, 27), (27, 28))
+        for cleanup_path in cleanup
+        for x, y, _depth in cleanup_path
+    )
