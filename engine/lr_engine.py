@@ -1617,7 +1617,7 @@ def _centerline_residual_sweep_paths(
         raise ValueError("La máscara residual y la máscara objetivo deben tener la misma forma.")
     residual = residual_input & target
     if not residual.any():
-        return []
+        return [], False
 
     depth_limit = float(max_depth)
     angle = float(tool_angle)
@@ -1628,15 +1628,15 @@ def _centerline_residual_sweep_paths(
             or not math.isfinite(angle) or not 0.0 < angle < 180.0
             or not math.isfinite(tip_diameter) or tip_diameter < 0.0
             or path_limit <= 0 or point_limit < 2):
-        return []
+        return [], False
 
     tan_half = math.tan(math.radians(angle * 0.5))
     if tan_half <= 1e-9:
-        return []
+        return [], False
 
     sy, sx = float(frame.step_y), float(frame.step_x)
     if not math.isfinite(sy) or not math.isfinite(sx) or sy <= 0.0 or sx <= 0.0:
-        return []
+        return [], False
     tip_radius = tip_diameter * 0.5
     half_cell_diagonal = 0.5 * math.hypot(sx, sy)
     if target_clearance_map is None:
@@ -1655,8 +1655,10 @@ def _centerline_residual_sweep_paths(
     labels, component_count = ndimage.label(
         residual, structure=np.ones((3, 3), dtype=np.uint8)
     )
-    if component_count == 0 or component_count > 25_000:
-        return []
+    if component_count == 0:
+        return [], False
+    if component_count > 25_000:
+        return [], True
     component_slices = ndimage.find_objects(labels)
     output = []
     total_points = 0
@@ -1761,7 +1763,7 @@ def _centerline_residual_sweep_paths(
                 if truncated:
                     break
 
-    return _order_centerline_paths(output) if output else []
+    return (_order_centerline_paths(output) if output else []), bool(truncated)
 
 
 def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5, tool_angle=90.0):
@@ -2216,6 +2218,7 @@ def png_to_gcode(
     residual_cleanup_stalled = False
     residual_cleanup_sweep_paths = 0
     residual_cleanup_sweep_passes = 0
+    residual_cleanup_sweep_truncated = False
     residual_cleanup_mask = None
     residual_cleanup_machinable_mask = None
     residual_cleanup_too_narrow_mask = None
@@ -2298,11 +2301,14 @@ def png_to_gcode(
         for sweep_round in range(3):
             if not residual_cleanup_machinable_mask.any():
                 break
-            sweep_paths = _centerline_residual_sweep_paths(
+            sweep_paths, sweep_truncated = _centerline_residual_sweep_paths(
                 residual_cleanup_machinable_mask, target_mask, frame,
                 tool_angle, tool_tip_diameter, effective_max_depth,
                 lane_phase=sweep_round,
                 target_clearance_map=target_clearance,
+            )
+            residual_cleanup_sweep_truncated = (
+                residual_cleanup_sweep_truncated or bool(sweep_truncated)
             )
             if not sweep_paths:
                 break
@@ -2360,7 +2366,7 @@ def png_to_gcode(
         f"(Husillo S{int(spindle)} | Z seguridad {z_safe:g} | Z desplazamiento {z_travel:g})",
         f"(Pixels negros: {black_pixels:,}/{mask.size:,} ({black_percent:.1f}%) | planificador {planner} | pasadas: {n_runs})",
         *([f"(Eje central nativo: {centerline_source_size[0]}x{centerline_source_size[1]} px | puntos: {centerline_pixels:,})"] if centerline_source_size else []),
-        *([f"(Limpieza residual: {residual_cleanup_passes}/{residual_cleanup_max_rounds} rondas | {len(residual_cleanup_paths)} trazados | barrido local: {residual_cleanup_sweep_passes} pasadas/{residual_cleanup_sweep_paths} trazados | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas | {'estancada: sin mejora adicional' if residual_cleanup_stalled else 'continua'})"] if planner == "centerline" else []),
+        *([f"(Limpieza residual: {residual_cleanup_passes}/{residual_cleanup_max_rounds} rondas | {len(residual_cleanup_paths)} trazados | barrido local: {residual_cleanup_sweep_passes} pasadas/{residual_cleanup_sweep_paths} trazados{' | límite de barrido alcanzado' if residual_cleanup_sweep_truncated else ''} | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas | {'estancada: sin mejora adicional' if residual_cleanup_stalled else 'continua'})"] if planner == "centerline" else []),
         f"(Distancia corte aprox: {g.cut_distance:.1f} mm | rapido eje dominante: {g.rapid_distance_axis:.1f} mm)",
         f"(Tiempo teorico: {fmt_time(g.minutes)}; sin aceleraciones ni retardos)",
         f"(Estimacion practica orientativa: {fmt_time(g.minutes * 1.20)} a {fmt_time(g.minutes * 1.40)})",
@@ -2408,6 +2414,7 @@ def png_to_gcode(
         "residual_cleanup_stalled": bool(residual_cleanup_stalled),
         "residual_cleanup_sweep_paths": int(residual_cleanup_sweep_paths),
         "residual_cleanup_sweep_passes": int(residual_cleanup_sweep_passes),
+        "residual_cleanup_sweep_truncated": bool(residual_cleanup_sweep_truncated),
         "residual_cleanup_remaining_pixels": int(residual_cleanup_remaining_pixels),
         "residual_cleanup_mask": residual_cleanup_mask,
         "residual_cleanup_machinable_mask": residual_cleanup_machinable_mask,
