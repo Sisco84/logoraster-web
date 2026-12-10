@@ -1094,15 +1094,25 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
         raise ValueError("El límite de celdas debe ser de al menos 1.000.")
 
     depth_sign = infer_gcode_depth_sign(moves)
-    cut_moves = [m for m in moves if m.cutting]
-    if not cut_moves:
+    # Scan cutting endpoints once instead of materialising cut_moves and a
+    # second points list. NC programs with hundreds of thousands of segments
+    # otherwise retain two additional O(moves) Python reference collections.
+    cut_move_count = 0
+    xmin0 = ymin0 = math.inf
+    xmax0 = ymax0 = -math.inf
+    max_cut_depth = 0.0
+    for move in moves:
+        if not move.cutting:
+            continue
+        cut_move_count += 1
+        for point in (move.start, move.end):
+            px, py = float(point[0]), float(point[1])
+            xmin0 = min(xmin0, px); xmax0 = max(xmax0, px)
+            ymin0 = min(ymin0, py); ymax0 = max(ymax0, py)
+            max_cut_depth = max(max_cut_depth, depth_sign * float(point[2]))
+    if not cut_move_count:
         raise ValueError("No se han encontrado movimientos G1 que entren en el material (Z ≤ 0). No se ha fabricado una simulación ficticia.")
-    # G0 home/parking moves are not part of the machined area. Including them
-    # made the simulated stock grow to the distance between machine zero and
-    # the actual carving region, hiding the real pocket in a huge blank.
-    points = [p for m in cut_moves for p in (m.start, m.end)]
-    xmin0 = min(p[0] for p in points); xmax0 = max(p[0] for p in points)
-    ymin0 = min(p[1] for p in points); ymax0 = max(p[1] for p in points)
+    # G0 home/parking moves are deliberately excluded from the stock envelope.
 
     explicit_stock = stock_size is not None
     if explicit_stock:
@@ -1126,8 +1136,7 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
 
     width_nominal = requested_xmax-requested_xmin
     height_nominal = requested_ymax-requested_ymin
-    max_cut_depth = max((max(0.0, depth_sign*m.start[2], depth_sign*m.end[2])
-                         for m in cut_moves), default=0.0)
+    max_cut_depth = max(0.0, max_cut_depth)
     if stock_thickness is None:
         blank_thickness = max_cut_depth + 4.0
     else:
