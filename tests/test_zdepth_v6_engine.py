@@ -763,3 +763,19 @@ def test_extract_runs_groups_contiguous_pixels_without_changing_coordinates():
         assert points.shape == (len(expected_run), 5)
         np.testing.assert_allclose(points[:, :3], np.asarray(expected_run)[:, :3], atol=1e-6)
         np.testing.assert_array_equal(points[:, 3:], np.asarray(expected_run)[:, 3:])
+
+
+def test_nearest_order_reverses_compact_runs_without_copying_point_buffers():
+    active = np.zeros((2, 6), dtype=bool)
+    active[0, 1:5] = True
+    zmap = np.full((2, 6), -0.4, dtype=np.float32)
+    runs = Z._extract_runs(
+        active, zmap, size_x_mm=6.0, size_y_mm=2.0,
+        x_left=0.0, y_top=2.0,
+    )
+
+    ordered = Z._nearest_order(runs, (5.0, 1.5), bidirectional=True)
+
+    assert len(ordered) == 1
+    assert np.shares_memory(ordered[0]["pts"], runs[0]["pts"])
+    assert ordered[0]["pts"][0, 0] > ordered[0]["pts"][-1, 0]
