@@ -1184,7 +1184,6 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     cut_index = 0
     target_index = 0
     path_sample_elapsed = 0.0
-    first_cut_seen = False
     for move_index, move in enumerate(moves):
         if not move.cutting:
             continue
@@ -1194,7 +1193,6 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
         # Do not store a duplicate full surface just because cutting starts
         # after a rapid/plunge; playback holds that initial state until the
         # first cutting sample is reached.
-        first_cut_seen = True
         samples = _move_sample_count(move,step)
         last_applied = -1
         move_sample_end = path_sample_elapsed + samples
