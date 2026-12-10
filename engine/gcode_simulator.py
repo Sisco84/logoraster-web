@@ -856,10 +856,12 @@ def _tool_offsets(step: float, tool_type: str, diameter: float,
     edge_tolerance = 1e-9 if is_vbit else step * 0.35
     mask = radial_squared <= (radius + edge_tolerance) ** 2
     oy, ox = np.nonzero(mask)
-    # nonzero returns matrix indices; translate them back to signed offsets
-    # centred on the cutter tip before applying the footprint to the stock.
-    oy = oy.astype(np.int32) - lim_y
-    ox = ox.astype(np.int32) - lim_x
+    # nonzero returns int64 matrix indices. Shift those arrays in place before
+    # narrowing them, avoiding two additional int32 temporaries at peak memory.
+    oy -= lim_y
+    ox -= lim_x
+    oy = oy.astype(np.int32)
+    ox = ox.astype(np.int32)
     distances = np.sqrt(radial_squared[mask])
     if not oy.size:
         oy = np.array([0], dtype=np.int32)
