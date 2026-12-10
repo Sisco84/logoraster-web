@@ -258,24 +258,47 @@ def build_trajectory_batches(moves: Iterable[Move], z_scale: float = 1.0,
     if len(move_list) <= max_segments:
         selected_positions = None
     elif max_segments == 1:
-        selected_positions = {0}
+        selected_positions = np.array([0], dtype=np.int64)
     else:
-        selected_positions = set(np.linspace(0, len(move_list)-1, max_segments, dtype=np.int64).tolist())
-    categories = {key: [] for key in keys}
+        selected_positions = np.linspace(
+            0, len(move_list)-1, max_segments, dtype=np.int64
+        )
+
+    def selected_moves():
+        if selected_positions is None:
+            yield from enumerate(move_list)
+            return
+        selected_index = 0
+        for ordinal, move in enumerate(move_list):
+            if selected_index < selected_positions.size and ordinal == selected_positions[selected_index]:
+                yield ordinal, move
+                selected_index += 1
+
+    # Count first, then allocate exact typed buffers. Building Python lists of
+    # one tuple per vertex briefly costs many times more memory than the final
+    # Float32Array payload on large NC files.
+    counts = {key: 0 for key in keys}
+    for _ordinal, move in selected_moves():
+        counts[_trajectory_move_category(move, z_direction)] += 1
+    vertices_by_key = {
+        key: np.empty((counts[key] * 2, 3), dtype=np.float32) for key in keys
+    }
     indices = {key: [] for key in keys}
-    for ordinal, move in enumerate(move_list):
-        if selected_positions is not None and ordinal not in selected_positions:
-            continue
+    offsets = {key: 0 for key in keys}
+    for _ordinal, move in selected_moves():
         key = _trajectory_move_category(move, z_direction)
-        a = move.start; b = move.end
-        categories[key].append(trajectory_xyz_to_display(a, cx, cy, factor, z_direction))
-        categories[key].append(trajectory_xyz_to_display(b, cx, cy, factor, z_direction))
+        offset = offsets[key]
+        vertices = vertices_by_key[key]
+        vertices[offset] = trajectory_xyz_to_display(
+            move.start, cx, cy, factor, z_direction
+        )
+        vertices[offset + 1] = trajectory_xyz_to_display(
+            move.end, cx, cy, factor, z_direction
+        )
+        offsets[key] = offset + 2
         indices[key].append(int(move.index))
 
-    batches = {}
-    for key in keys:
-        vertices = np.asarray(categories[key], dtype=np.float32).reshape((-1, 3)) if categories[key] else np.empty((0, 3), np.float32)
-        batches[key] = (vertices, indices[key])
+    batches = {key: (vertices_by_key[key], indices[key]) for key in keys}
     extent = max(xmax-xmin, ymax-ymin, (zmax-zmin)*factor, 1.0)
     return batches, (cx, cy, extent)
 
