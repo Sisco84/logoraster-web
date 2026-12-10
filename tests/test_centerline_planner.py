@@ -309,6 +309,35 @@ def test_centerline_residual_classifier_responds_to_vbit_tip_and_angle():
     assert wide_tip_review.sum() == 2
 
 
+
+def test_centerline_residual_classifier_respects_effective_depth_cap():
+    frame = E.WorkFrame(30.0, 30.0, 30, 30)
+    target = np.zeros((30, 30), dtype=bool)
+    target[8:22, 8:22] = True
+
+    machinable, too_shallow, machinable_components, too_shallow_components = (
+        E._classify_centerline_residual_mask(
+            target, target, frame,
+            tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.02,
+        )
+    )
+    assert machinable.sum() == 0
+    assert too_shallow.sum() == int(target.sum())
+    assert machinable_components == 0
+    assert too_shallow_components == 1
+
+    machinable, too_shallow, machinable_components, too_shallow_components = (
+        E._classify_centerline_residual_mask(
+            target, target, frame,
+            tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.5,
+        )
+    )
+    assert machinable.sum() == int(target.sum())
+    assert too_shallow.sum() == 0
+    assert machinable_components == 1
+    assert too_shallow_components == 0
+
+
 def test_centerline_residual_classifier_handles_empty_masks_and_rejects_mismatched_shapes():
     frame = E.WorkFrame(12.0, 12.0, 12, 12)
     empty = np.zeros((12, 12), dtype=bool)
