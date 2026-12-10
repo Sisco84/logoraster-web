@@ -4,7 +4,7 @@ Estado: evolución integrada progresivamente en main mediante PR y CI. Varias fa
 
 ## Objetivo
 
-Convertir LogoRaster Web en una aplicación CAM/CNC completa, profesional y educativa, preservando las capacidades útiles de LogoRaster V8.6 y ampliándolas para el navegador. El aula, el taller CAM y NC Studio deben formar un único entorno, no productos separados.
+Convertir LogoRaster Web en una aplicación CAM/CNC completa, profesional y educativa, preservando las capacidades útiles de LogoRaster V8 y ampliándolas para el navegador y ampliándolas para el navegador. El aula, el taller CAM y NC Studio deben formar un único entorno, no productos separados.
 
 ## Reglas de desarrollo
 
@@ -23,15 +23,16 @@ La base actual ya contiene:
 - FastAPI y PostgreSQL/SQLite.
 - Cuentas de profesor/alumno, sesiones, CSRF y control de roles.
 - Clases, códigos de incorporación, actividades, entregas, notas y comentarios.
-- V-Carve, Z-Depth y NC Studio heredados de LogoRaster V8.6.
+- V-Carve, Z-Depth y NC Studio del motor LogoRaster V8; el motor CAM V-Carve está en V8.7.2.
+- El contorneado central de V-Carve detecta celdas que la huella física de la V-bit no cubre por completo y añade limpieza residual con presupuesto adaptativo de 3–8 rondas. Esta estimación se mantiene dentro de la máscara original y se informa en el NC y la interfaz.
 - Parser/análisis NC, trayectoria UGS y vista de retirada de material con WebGL2.
 - Pruebas pytest de motores, API, cuentas, roles y aula.
 
-Estado real en main (auditoría 2026-12-08):
-- Los proyectos privados admiten instantánea versionada, imagen original y restauración. La biblioteca de herramientas se sincroniza manualmente entre dispositivos. Los proyectos ya guardados se autosalvan; IndexedDB conserva borradores locales por cuenta y el servidor impide sobrescrituras con revisiones obsoletas. Pendiente: interfaz para comparar y resolver conflictos de edición.
+Estado real en main (auditoría 2026-12-10):
+- Los proyectos privados admiten instantánea versionada, imagen original y restauración. Los proyectos ya guardados se autosalvan; IndexedDB conserva borradores locales por cuenta y el servidor impide sobrescrituras con revisiones obsoletas. La biblioteca de herramientas ya puede sincronizarse por cuenta/dispositivo con subida y restauración explícita. Pendiente: interfaz para comparar y resolver conflictos de edición.
 - Z-Depth web admite V-bit, fresa plana y fresa esférica; el tipo elegido se transmite al generador y se incorpora a los metadatos NC.
 - NC Studio obtiene la geometría de herramienta de los metadatos o de una selección explícita; la simulación 2.5D muestra V-bit, plana y esférica. No equivale a simulación volumétrica.
-- La biblioteca de herramientas conserva modelos y perfiles por material en el almacenamiento local del navegador; todavía no sincroniza la biblioteca entre dispositivos/cuentas.
+- La biblioteca conserva modelos y perfiles por material en el navegador y ya dispone de sincronización por cuenta/dispositivo; su aplicación al mecanizado sigue siendo explícita.
 - WebGL2 representa el material mediante campo de alturas 2.5D; no resuelve socavados ni colisiones con mordazas, fijaciones y portaherramientas.
 - La interfaz Aether incorpora navegación, vistas y controles mejorados, pero el rediseño completo por Ribbon y el gestor contextual persistente entre modos siguen pendientes.
 - Hay migraciones aditivas propias para cambios de esquema, pero todavía no un flujo Alembic completo. También faltan recuperación de cuenta y verificación de correo.
@@ -65,6 +66,7 @@ Estado real en main (auditoría 2026-12-08):
 - [x] NC Studio interpreta metadatos y permite seleccionar herramienta para la simulación.
 - [x] Perfiles de corte por material aplicables expresamente a los campos que existen en cada modo, informando de los omitidos.
 - [x] Sincronizar la biblioteca por cuenta/dispositivo con subida/restauración explícita y control de revisiones.
+- [x] Limpieza residual del contorneado central: cobertura física de celdas, conservación de pequeñas islas y presupuesto adaptativo de rondas; mantener pruebas de que la V-bit no sale del trazo.
 - [ ] Convertirla en un gestor persistente contextual entre modos.
 - [ ] Ampliar perfiles de máquina/material con datos trazables y límites físicos reales; no inventar avances ni profundidades.
 
@@ -75,6 +77,7 @@ Estado real en main (auditoría 2026-12-08):
 - [x] Trayectoria 2D/3D y retirada de material 2.5D mediante WebGL2, con cámara navegable y control de calidad de malla.
 - [x] Geometría de herramienta V-bit, plana y esférica cuando hay parámetros suficientes; avisos explícitos cuando faltan.
 - [ ] Seguir mejorando fidelidad visual, rendimiento y adaptación de resolución, conservando el límite de memoria.
+- [ ] Mostrar sobre la vista de diseño un mapa/overlay de las celdas residuales estimadas del contorneado central y distinguir restos mecanizables de zonas demasiado estrechas para la herramienta.
 - [ ] Mantener diferenciadas la simulación 2.5D, la futura simulación volumétrica y la comprobación de colisiones.
 
 ### Fase 4 · Experiencia de taller
@@ -111,10 +114,11 @@ Estado real en main (auditoría 2026-12-08):
 - Los permisos de usuario/clase/proyecto se prueban con profesor y alumno.
 - Existe copia de seguridad restaurable y no se depende de un almacenamiento temporal para los proyectos.
 - Solo entonces se propone promover la rama a producción.
+- Para validar el contorneado: comparar la vista de restos estimados, revisar el NC y hacer una prueba en material de descarte con la fresa y parámetros reales; no asumir que 0 celdas residuales equivale a garantía absoluta.
 
 ## Preferencias funcionales a conservar
 
-- V-Carve con geometría V-bit real y compensación dentro del área mecanizable.
+- V-Carve con geometría V-bit real y compensación dentro del área mecanizable. El modo de línea central debe limpiar los restos interiores detectables, sin invadir el trazo; la cobertura de software no sustituye una prueba de corte real.
 - Z-Depth con negro como mayor profundidad y blanco como superficie/offset; rutas optimizadas y desplazamientos vacíos reducidos.
 - Herramientas iniciales: V-bit, cilíndrica plana y esférica.
 - Simulación que muestre la herramienta utilizada, incluyendo su forma y dimensiones declaradas.
