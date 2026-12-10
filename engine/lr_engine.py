@@ -1603,8 +1603,9 @@ def _centerline_residual_sweep_paths(residual_mask, target_mask, frame,
 
     This fallback complements medial-axis cleanup for broad leftover pockets.
     Lanes follow only contiguous residual cells and their local depth is clamped
-    to the original target-mask clearance. The caller rechecks the continuous
-    V-bit sweep before accepting any generated path into the NC program.
+    to the original target-mask clearance. Each lane uses one conservative
+    constant depth so the coverage model matches the emitted horizontal move.
+    The caller rechecks the continuous V-bit sweep before accepting the paths.
     """
     from scipy import ndimage
 
@@ -1625,6 +1626,8 @@ def _centerline_residual_sweep_paths(residual_mask, target_mask, frame,
     if tan_half <= 1e-9:
         return []
 
+    max_paths = max(1, int(max_paths))
+    max_points = max(2, int(max_points))
     sy, sx = float(frame.step_y), float(frame.step_x)
     tip_radius = max(0.0, float(tool_tip_diameter)) * 0.5
     half_cell_diagonal = 0.5 * math.hypot(sx, sy)
@@ -1644,6 +1647,22 @@ def _centerline_residual_sweep_paths(residual_mask, target_mask, frame,
     output = []
     total_points = 0
     truncated = False
+
+    def flush_path(points):
+        nonlocal total_points
+        if len(points) < 2:
+            return True
+        if len(output) >= max_paths or total_points + len(points) > max_points:
+            return False
+        # The emitter travels XY at the shallower of adjacent endpoint depths.
+        # Flatten every lane to its minimum safe depth so the physical sweep
+        # cannot be wider than the coverage model assumes along that segment.
+        lane_depth = min(float(point[2]) for point in points)
+        output.append([
+            (float(point[0]), float(point[1]), lane_depth) for point in points
+        ])
+        total_points += len(points)
+        return True
 
     for component_id, bounds in enumerate(component_slices, start=1):
         if bounds is None:
@@ -1701,25 +1720,32 @@ def _centerline_residual_sweep_paths(residual_mask, target_mask, frame,
                         max(0.0, (safe_radius - tip_radius) / tan_half),
                     )
                     if depth < 0.03:
-                        if len(path) >= 2:
-                            output.append(path)
-                            total_points += len(path)
+                        if len(path) >= 2 and not flush_path(path):
+                            truncated = True
+                            break
                         path = []
-                        if (len(output) >= int(max_paths)
-                                or total_points >= int(max_points)):
+                        if len(output) >= max_paths or total_points >= max_points:
                             truncated = True
                             break
                         continue
+
+                    if total_points + len(path) + 1 > max_points:
+                        if len(path) >= 2:
+                            if not flush_path(path):
+                                truncated = True
+                                break
+                            path = []
+                        truncated = True
+                        break
 
                     x = frame.xmin + (float(col) + 0.5) * sx
                     y = frame.ymax - (float(row) + 0.5) * sy
                     path.append((x, y, depth))
 
-                if len(path) >= 2:
-                    output.append(path)
-                    total_points += len(path)
-                if (len(output) >= int(max_paths)
-                        or total_points >= int(max_points)):
+                if len(path) >= 2 and not flush_path(path):
+                    truncated = True
+                if (truncated or len(output) >= max_paths
+                        or total_points >= max_points):
                     truncated = True
                     break
             if truncated:
