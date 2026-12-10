@@ -474,7 +474,7 @@ def vcarve(
             )
             moves = _parse_payload(nc_text)
             metrics = {k: result[k] for k in (
-                "step", "resolution", "planner", "residual_cleanup_paths", "residual_cleanup_pixels", "residual_cleanup_skeleton_pixels", "residual_cleanup_passes", "residual_cleanup_max_rounds", "residual_cleanup_stalled", "residual_cleanup_remaining_pixels", "residual_cleanup_machinable_pixels", "residual_cleanup_too_narrow_pixels", "residual_cleanup_machinable_components", "residual_cleanup_too_narrow_components", "rapid_moves", "chains", "pixels", "black_pixels",
+                "step", "resolution", "planner", "residual_cleanup_paths", "residual_cleanup_pixels", "residual_cleanup_skeleton_pixels", "residual_cleanup_passes", "residual_cleanup_max_rounds", "residual_cleanup_stalled", "residual_cleanup_sweep_paths", "residual_cleanup_sweep_passes", "residual_cleanup_sweep_truncated", "residual_cleanup_remaining_pixels", "residual_cleanup_machinable_pixels", "residual_cleanup_too_narrow_pixels", "residual_cleanup_machinable_components", "residual_cleanup_too_narrow_components", "rapid_moves", "chains", "pixels", "black_pixels",
                 "black_percent", "runs", "lines", "cut_distance", "rapid_axis_distance", "time_minutes",
                 "time_text", "time_practical_low", "time_practical_high", "effective_max_depth", "max_path_depth",
                 "model_width_mm", "model_height_mm", "geometry_alerts")}

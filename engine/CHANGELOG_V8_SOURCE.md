@@ -1,5 +1,14 @@
 # LogoRaster V8 · Aether
 
+## V8.7.6 · barrido local para bolsillos residuales amplios
+
+- Además de las pasadas por eje central, el contorneado puede añadir carriles locales sobre componentes residuales amplios y conectados, cubriendo bolsillos interiores que no se resuelven bien con un único esqueleto.
+- Los carriles siguen celdas residuales contiguas y limitan su profundidad con el mapa de holgura de la máscara original; las celdas fuera del dibujo nunca se usan.
+- Cada nueva pasada se valida con la misma envolvente física de la V-bit y solo se conserva cuando reduce estrictamente las celdas residuales.
+- El barrido alterna la fase de los carriles entre rondas, tiene límites duros de 8.000 trazados y 75.000 puntos y detiene la generación cuando alcanza esos presupuestos. Si se alcanza un límite, el motor lo devuelve como estado explícito y la interfaz advierte que quedan zonas por revisar.
+- El mapa de holgura del material se reutiliza entre rondas para evitar recalcular la distancia euclídea.
+- La interfaz y la cabecera NC muestran el número de rondas y trazados de barrido local, además de la limpieza por eje central.
+
 ## V8.7.5 · descartar pasadas de limpieza sin mejora
 
 - Una ronda residual solo se acepta si la simulación geométrica de cobertura reduce estrictamente las celdas objetivo que permanecen sin cubrir.
