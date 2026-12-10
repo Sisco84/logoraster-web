@@ -227,15 +227,15 @@ def _parse_summary(text: str) -> dict[str, Any]:
     for move in parsed.moves:
         if move.code == 0:
             rapid_moves += 1
-            rapid_length += move.length
+            rapid_length += float(move.length)
         if not move.cutting:
             continue
         cut_moves += 1
-        cut_length += move.length
-        max_depth = max(max_depth, 0.0, -min(move.start[2], move.end[2]))
+        cut_length += float(move.length)
+        max_depth = max(max_depth, 0.0, -min(float(move.start[2]), float(move.end[2])))
         for point in (move.start, move.end):
             for axis in range(3):
-                value = point[axis]
+                value = float(point[axis])
                 if value < bounds_min[axis]:
                     bounds_min[axis] = value
                 if value > bounds_max[axis]:
@@ -244,14 +244,14 @@ def _parse_summary(text: str) -> dict[str, Any]:
     bounds = None
     if cut_moves:
         bounds = {
-            "xmin": bounds_min[0], "xmax": bounds_max[0],
-            "ymin": bounds_min[1], "ymax": bounds_max[1],
-            "zmin": bounds_min[2], "zmax": bounds_max[2],
+            "xmin": float(bounds_min[0]), "xmax": float(bounds_max[0]),
+            "ymin": float(bounds_min[1]), "ymax": float(bounds_max[1]),
+            "zmin": float(bounds_min[2]), "zmax": float(bounds_max[2]),
         }
     stats = {
         "moves": len(parsed.moves), "cut_moves": cut_moves, "rapid_moves": rapid_moves,
-        "cut_length_mm": cut_length, "rapid_length_mm": rapid_length,
-        "max_depth_mm": max_depth,
+        "cut_length_mm": float(cut_length), "rapid_length_mm": float(rapid_length),
+        "max_depth_mm": float(max_depth),
     }
     return {"parsed": parsed, "stats": stats, "bounds": bounds}
 
