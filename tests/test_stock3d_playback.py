@@ -21,10 +21,10 @@ def test_live_stock_snapshots_are_connected_to_webgl_playback():
     assert "_encode_stock_playback_frames(result.frames)" in backend
     assert "np.stack(result.frames)" not in backend
     assert "new DecompressionStream('deflate')" in renderer
-    assert "if(Math.abs(nextHeight-pos[q+1])<1e-9)continue;" in renderer
-    assert "surfaceHeights:heights" not in renderer
+    assert "if(Math.abs(nextHeight-heights[k])<1e-9)continue;" in renderer
+    assert "surfaceHeights:heights" in renderer
     assert "normalMinI=Math.max(0,minI-1)" in renderer
-    assert "pos.subarray(start,end)" in renderer
+    assert "playbackPositionScratch.subarray(0,count*3)" in renderer
     assert "playbackNormalScratch.subarray(0,count*3)" in renderer
     assert "playbackColorScratch.subarray(0,count*3)" in renderer
     assert "gl.bufferSubData(gl.ARRAY_BUFFER,0,pos)" not in renderer
@@ -166,7 +166,7 @@ def test_restoring_mid_move_checkpoint_replays_only_the_remaining_cut_samples():
 def test_stock_playback_interpolates_only_inside_dirty_regions_without_a_full_size_scratch_buffer():
     renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
     assert "const value=a+(b-a)*blend,nextHeight=value/maxDim*verticalScale" in renderer
-    assert "const depth=Math.max(0,-pos[q+1]*maxDim/verticalScale)" in renderer
+    assert "const depth=Math.max(0,-heights[k]*maxDim/verticalScale)" in renderer
     assert "playbackInterpolatedValues" not in renderer
 
 
@@ -343,7 +343,9 @@ def test_stock_wall_geometry_reads_heights_from_the_position_buffer():
     builder = renderer.split("function buildStockUnsafe(data){", 1)[1].split(
         "function buildStock(data)", 1
     )[0]
-    assert "heights[" not in builder
-    assert "pos[i*3+1]" in builder
-    assert "pos[k0*3+1]" in builder
-    assert "pos[r1*3+1]" in builder
+    walls = builder.split("// Four stock walls", 1)[1]
+    assert "surfaceHeights:heights" in builder
+    assert "heights[" not in walls
+    assert "pos[i*3+1]" in walls
+    assert "pos[k0*3+1]" in walls
+    assert "pos[r1*3+1]" in walls
