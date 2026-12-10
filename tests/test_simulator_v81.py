@@ -458,3 +458,19 @@ def test_stock_sweep_in_place_masking_matches_boolean_index_scatter_at_edges():
     actual = np.zeros_like(expected)
     G._apply_move_sample_range(actual, result, move, offsets, 0, samples)
     assert np.array_equal(actual, expected)
+
+
+
+def test_move_timeline_uses_compact_float64_storage_and_supports_array_lookup():
+    program = _program(-1)
+    timeline = G.move_timeline_seconds(program.moves)
+    assert isinstance(timeline, np.ndarray)
+    assert timeline.dtype == np.float64
+    assert timeline.shape == (len(program.moves) + 1,)
+    assert timeline[0] == 0.0
+    index, progress, position = G.position_at_time(
+        program.moves, timeline, timeline[-1]
+    )
+    assert index == len(program.moves) - 1
+    assert progress == 1.0
+    np.testing.assert_allclose(position, program.moves[-1].end)
