@@ -852,7 +852,8 @@ def _tool_offsets(step: float, tool_type: str, diameter: float,
     # cells that can never intersect the finite workpiece.
     dy = coordinates_y[:, None].astype(np.float64)
     dx = coordinates_x[None, :].astype(np.float64)
-    radial_squared = (dy * dy + dx * dx) * (step * step)
+    radial_squared = dy * dy + dx * dx
+    radial_squared *= step * step
     edge_tolerance = 1e-9 if is_vbit else step * 0.35
     mask = radial_squared <= (radius + edge_tolerance) ** 2
     oy, ox = np.nonzero(mask)
