@@ -7,6 +7,7 @@
 - Se mantiene un límite duro de ocho rondas y se detiene antes cuando la estimación de material residual deja de disminuir.
 - La cabecera NC y la respuesta CAM exponen rondas ejecutadas, máximo calculado y celdas residuales estimadas.
 - La interfaz muestra el presupuesto de limpieza aplicado junto al número de trazados y el residuo estimado.
+- Añadida capa roja transparente y opcional «Restos estimados» en la vista de diseño. Se genera a partir de la máscara residual final del motor, se alinea con la previsualización CAM y se puede ocultar independientemente de la trayectoria NC. La capa es una estimación raster y no una simulación volumétrica del material.
 
 ## V8.7.1 · cobertura física y limpieza residual de línea central
 
