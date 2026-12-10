@@ -467,7 +467,7 @@ def test_centerline_discards_cleanup_round_when_coverage_does_not_improve(tmp_pa
     assert result["residual_cleanup_passes"] == 0
     assert result["residual_cleanup_stalled"] is True
     assert "estancada: sin mejora adicional" in nc
-    assert "X15.5" not in nc  # the candidate path was rejected, not emitted
+    assert "X3.5" not in nc  # centred frame: candidate column 15 maps to X3.5 mm
 
 
 def test_native_centerline_vbit_sweep_stays_inside_original_stroke(tmp_path):
