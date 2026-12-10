@@ -23,8 +23,8 @@ La base actual ya contiene:
 - FastAPI y PostgreSQL/SQLite.
 - Cuentas de profesor/alumno, sesiones, CSRF y control de roles.
 - Clases, códigos de incorporación, actividades, entregas, notas y comentarios.
-- V-Carve, Z-Depth y NC Studio del motor LogoRaster V8; el motor CAM V-Carve está en V8.7.2.
-- El contorneado central de V-Carve detecta celdas que la huella física de la V-bit no cubre por completo y añade limpieza residual con presupuesto adaptativo de 3–8 rondas. La vista de diseño muestra esas celdas como capa roja transparente activable, alineada con la imagen y separada de la trayectoria NC. Esta estimación se mantiene dentro de la máscara original y se informa en el NC y la interfaz.
+- V-Carve, Z-Depth y NC Studio del motor LogoRaster V8; el motor CAM V-Carve está en V8.7.3.
+- El contorneado central de V-Carve detecta celdas que la huella física de la V-bit no cubre por completo y añade limpieza residual con presupuesto adaptativo de 3–8 rondas. La vista de diseño muestra los componentes residuales como capa roja/ámbar activable, alineada con la imagen y separada de la trayectoria NC: rojo si el componente contiene un eje continuo seguro detectable; ámbar si no lo encuentra con la herramienta y profundidad mínima actuales. Es una clasificación raster por componente, no una simulación volumétrica.
 - Parser/análisis NC, trayectoria UGS y vista de retirada de material con WebGL2.
 - Pruebas pytest de motores, API, cuentas, roles y aula.
 
@@ -67,6 +67,7 @@ Estado real en main (auditoría 2026-12-10):
 - [x] Perfiles de corte por material aplicables expresamente a los campos que existen en cada modo, informando de los omitidos.
 - [x] Sincronizar la biblioteca por cuenta/dispositivo con subida/restauración explícita y control de revisiones.
 - [x] Limpieza residual del contorneado central: cobertura física de celdas, conservación de pequeñas islas y presupuesto adaptativo de rondas; mantener pruebas de que la V-bit no sale del trazo.
+- [x] Clasificar los componentes residuales en «eje seguro detectable» y «sin eje seguro con la herramienta actual», con capa visual roja/ámbar y recuentos en la respuesta CAM.
 - [ ] Convertirla en un gestor persistente contextual entre modos.
 - [ ] Ampliar perfiles de máquina/material con datos trazables y límites físicos reales; no inventar avances ni profundidades.
 
@@ -78,7 +79,8 @@ Estado real en main (auditoría 2026-12-10):
 - [x] Geometría de herramienta V-bit, plana y esférica cuando hay parámetros suficientes; avisos explícitos cuando faltan.
 - [ ] Seguir mejorando fidelidad visual, rendimiento y adaptación de resolución, conservando el límite de memoria.
 - [x] Mostrar sobre la vista de diseño un mapa/overlay de las celdas residuales estimadas del contorneado central, alineado con la imagen y conmutador independiente de la trayectoria NC.
-- [ ] Distinguir en el diagnóstico los restos mecanizables de las zonas demasiado estrechas para la herramienta; exigir prueba en material de descarte antes de considerar validada la eliminación completa.
+- [x] Distinguir por componente conectado los restos con un eje seguro detectable de las zonas sin eje seguro con la V-bit y profundidad mínima actuales.
+- [ ] Validar físicamente las pasadas y la clasificación en material de descarte; la estimación raster no garantiza la eliminación completa de restos.
 - [ ] Mantener diferenciadas la simulación 2.5D, la futura simulación volumétrica y la comprobación de colisiones.
 
 ### Fase 4 · Experiencia de taller
