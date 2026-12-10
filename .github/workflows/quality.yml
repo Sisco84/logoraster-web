@@ -3,6 +3,7 @@ name: LogoRaster quality checks
 on:
   push:
     branches:
+      - main
       - v3.0-dev
   pull_request:
     branches:
