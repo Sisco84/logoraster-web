@@ -288,6 +288,27 @@ def test_centerline_residual_classifier_accepts_a_short_but_connected_two_cell_p
 
 
 
+
+def test_centerline_residual_classifier_responds_to_vbit_tip_and_angle():
+    frame = E.WorkFrame(20.0, 20.0, 20, 20)
+    target = np.zeros((20, 20), dtype=bool)
+    target[8, 8:10] = True
+
+    narrow_tip, narrow_tip_review, *_ = E._classify_centerline_residual_mask(
+        target, target, frame,
+        tool_angle=90.0, tool_tip_diameter=0.0,
+    )
+    wide_tip, wide_tip_review, *_ = E._classify_centerline_residual_mask(
+        target, target, frame,
+        tool_angle=120.0, tool_tip_diameter=0.8,
+    )
+
+    assert narrow_tip.sum() == 2
+    assert narrow_tip_review.sum() == 0
+    assert wide_tip.sum() == 0
+    assert wide_tip_review.sum() == 2
+
+
 def test_centerline_residual_classifier_handles_empty_masks_and_rejects_mismatched_shapes():
     frame = E.WorkFrame(12.0, 12.0, 12, 12)
     empty = np.zeros((12, 12), dtype=bool)
