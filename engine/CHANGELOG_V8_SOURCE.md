@@ -1,5 +1,22 @@
 # LogoRaster V8 · Aether
 
+## V8.7.2 · limpieza residual adaptativa
+
+- El número máximo de rondas de limpieza del contorneado central se adapta al ancho máximo de las zonas objetivo y al radio físico de corte de la V-bit.
+- Las puntas estrechas reciben más rondas potenciales; las herramientas de mayor ángulo y alcance no repiten pasadas innecesarias.
+- Se mantiene un límite duro de ocho rondas y se detiene antes cuando la estimación de material residual deja de disminuir.
+- La cabecera NC y la respuesta CAM exponen rondas ejecutadas, máximo calculado y celdas residuales estimadas.
+- La interfaz muestra el presupuesto de limpieza aplicado junto al número de trazados y el residuo estimado.
+
+## V8.7.1 · cobertura física y limpieza residual de línea central
+
+- La detección de material pendiente ya no ajusta cada punto de corte al centro de una celda CAM: conserva las coordenadas XY físicas de la pasada y usa un índice espacial de muestras de la V-bit.
+- Una celda solo se considera retirada cuando la envolvente de la herramienta cubre su rectángulo completo, no únicamente su centro. Se incluye un margen conservador por el muestreo entre puntos.
+- La limpieza residual puede repetir hasta tres rondas, volviendo a calcular la cobertura después de cada una para encontrar bolsillos que permanecían ocultos.
+- Se conservan componentes residuales pequeños de dos celdas que antes se descartaban como ruido.
+- La limpieza sigue limitando la profundidad y la huella de la fresa a la máscara original del dibujo.
+- Añadidas regresiones para la cuantización subcelda, la cobertura completa de celda y pequeños restos desconectados.
+
 ## V8.7.1 · cobertura física y limpieza residual de línea central
 
 - La detección de material pendiente ya no ajusta cada punto de corte al centro de una celda CAM: conserva las coordenadas XY físicas de la pasada y usa un índice espacial de muestras de la V-bit.

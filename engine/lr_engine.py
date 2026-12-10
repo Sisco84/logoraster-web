@@ -41,7 +41,7 @@ from geometry_v5 import (build_distance_field, build_vbit_depth_map, build_vbit_
 from zdepth_v6 import (load_heightmap, zdepth_grid, shaded_relief, generate_zdepth_gcode,
                        compensate_toolpath_heightmap, simulate_tool_sweep, validate_gcode_file)
 
-VERSION = "8.7.1"
+VERSION = "8.7.2"
 FIRST_APPROACH_FEED = 300.0  # mm/min: aproximación inicial XY y descenso a Z Travel
 
 
@@ -1962,15 +1962,35 @@ def png_to_gcode(
     centerline_pixels = None
     residual_cleanup_remaining_pixels = 0
     residual_cleanup_passes = 0
+    residual_cleanup_max_rounds = 0
     if planner == "centerline":
+        from scipy import ndimage
+
         residual_cleanup_paths = []
         native_centerline_paths, centerline_source_size, centerline_pixels = _centerline_paths_from_image(
             input_file, frame, threshold, invert, crop, tool_angle, tool_tip_diameter, effective_max_depth
         )
         working_centerline_paths = list(native_centerline_paths)
-        # Re-evaluate the residual after each cleanup round. A second or third
-        # round can expose pockets that were hidden by the first raster estimate.
-        for cleanup_round in range(3):
+        # Adapt cleanup depth to the widest target region and the maximum
+        # physical V-bit radius. A small-angle tool needs more centreline
+        # passes than a wide-angle cutter; the hard cap bounds CAM time.
+        target_clearance = ndimage.distance_transform_edt(
+            target_mask, sampling=frame.spacing
+        )
+        max_target_clearance = float(target_clearance.max()) if target_clearance.size else 0.0
+        maximum_cut_radius = (
+            max(0.0, float(tool_tip_diameter) * 0.5)
+            + float(effective_max_depth) * tan_half
+        )
+        estimated_rounds = (
+            int(math.ceil(max(0.0, max_target_clearance - maximum_cut_radius)
+                          / max(0.1, 2.0 * maximum_cut_radius))) + 1
+            if maximum_cut_radius > 1e-9 else 8
+        )
+        residual_cleanup_max_rounds = min(8, max(3, estimated_rounds))
+        # Re-evaluate after every pass: each new skeleton can reveal another
+        # enclosed pocket. Stop early when the residual no longer decreases.
+        for cleanup_round in range(residual_cleanup_max_rounds):
             new_cleanup_paths, residual_before, skeleton_pixels = _centerline_residual_paths(
                 working_centerline_paths, target_mask, frame, tool_angle,
                 tool_tip_diameter, effective_max_depth,
@@ -2020,7 +2040,7 @@ def png_to_gcode(
         f"(Husillo S{int(spindle)} | Z seguridad {z_safe:g} | Z desplazamiento {z_travel:g})",
         f"(Pixels negros: {black_pixels:,}/{mask.size:,} ({black_percent:.1f}%) | planificador {planner} | pasadas: {n_runs})",
         *([f"(Eje central nativo: {centerline_source_size[0]}x{centerline_source_size[1]} px | puntos: {centerline_pixels:,})"] if centerline_source_size else []),
-        *([f"(Limpieza residual: {residual_cleanup_passes} pasadas | {len(residual_cleanup_paths)} trazados | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas)"] if planner == "centerline" else []),
+        *([f"(Limpieza residual: {residual_cleanup_passes}/{residual_cleanup_max_rounds} rondas | {len(residual_cleanup_paths)} trazados | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas)"] if planner == "centerline" else []),
         f"(Distancia corte aprox: {g.cut_distance:.1f} mm | rapido eje dominante: {g.rapid_distance_axis:.1f} mm)",
         f"(Tiempo teorico: {fmt_time(g.minutes)}; sin aceleraciones ni retardos)",
         f"(Estimacion practica orientativa: {fmt_time(g.minutes * 1.20)} a {fmt_time(g.minutes * 1.40)})",
@@ -2064,6 +2084,7 @@ def png_to_gcode(
         "residual_cleanup_pixels": int(residual_cleanup_pixels),
         "residual_cleanup_skeleton_pixels": int(residual_cleanup_skeleton_pixels),
         "residual_cleanup_passes": int(residual_cleanup_passes),
+        "residual_cleanup_max_rounds": int(residual_cleanup_max_rounds),
         "residual_cleanup_remaining_pixels": int(residual_cleanup_remaining_pixels),
         "rapid_moves": g.rapid_moves,
         "chains": n_runs,

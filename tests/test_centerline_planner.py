@@ -240,6 +240,31 @@ def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator():
 
 
 
+
+def test_centerline_cleanup_round_budget_scales_with_tool_angle(tmp_path):
+    source = tmp_path / "wide_stroke.png"
+    image = np.full((40, 100), 255, dtype=np.uint8)
+    image[12:28, 10:90] = 0  # 8 mm thick stroke in the 50 x 20 mm frame
+    Image.fromarray(image, mode="L").save(source)
+
+    def generate(angle, name):
+        return E.png_to_gcode(
+            str(source), str(tmp_path / name),
+            size_x_mm=50, size_y_mm=20, keep_ratio=False, crop=False,
+            threshold=128, depth_mm=0.5, step_mm=0.5,
+            tool_angle=angle, tool_diameter=18, tool_tip_diameter=0.2,
+            tool_cut_length=12, feed_cut=600, feed_plunge=180, rapid=5000,
+            z_safe=10, z_travel=1, spindle=10000, planner="centerline",
+        )
+
+    narrow_angle = generate(30, "narrow_angle.nc")
+    wide_angle = generate(120, "wide_angle.nc")
+
+    assert narrow_angle["residual_cleanup_max_rounds"] > wide_angle["residual_cleanup_max_rounds"]
+    assert narrow_angle["residual_cleanup_max_rounds"] == 8
+    assert 3 <= wide_angle["residual_cleanup_max_rounds"] < 8
+
+
 def test_native_centerline_vbit_sweep_stays_inside_original_stroke(tmp_path):
     source = tmp_path / "centerline_sweep.png"
     output = tmp_path / "centerline_sweep.nc"

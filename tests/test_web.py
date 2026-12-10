@@ -28,7 +28,7 @@ def png_bytes():
 
 def test_health():
     r=client.get('/api/health')
-    assert r.status_code==200 and r.json()['engine']=='LogoRaster V8.7.1' and r.json()['version']=='3.1.0'
+    assert r.status_code==200 and r.json()['engine']=='LogoRaster V8.7.2' and r.json()['version']=='3.1.0'
 
 
 def test_vcarve_geometry_matches_effective_crop_and_inversion():
@@ -102,7 +102,9 @@ def test_centerline_endpoint_exposes_residual_cleanup_diagnostics():
     metrics = payload['metrics']
     assert metrics['planner'] == 'centerline'
     assert isinstance(metrics['residual_cleanup_passes'], int)
-    assert 0 <= metrics['residual_cleanup_passes'] <= 3
+    assert isinstance(metrics['residual_cleanup_max_rounds'], int)
+    assert 3 <= metrics['residual_cleanup_max_rounds'] <= 8
+    assert 0 <= metrics['residual_cleanup_passes'] <= metrics['residual_cleanup_max_rounds']
     assert isinstance(metrics['residual_cleanup_paths'], int)
     assert isinstance(metrics['residual_cleanup_pixels'], int)
     assert isinstance(metrics['residual_cleanup_remaining_pixels'], int)
