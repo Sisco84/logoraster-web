@@ -483,3 +483,20 @@ def test_move_records_use_slots_to_reduce_large_nc_program_memory():
     assert move.start == (0.0, 0.0, 0.0)
     assert move.end == (1.0, 0.0, -1.0)
     assert move.length == pytest.approx(2 ** 0.5)
+
+
+
+def test_trajectory_batches_preallocate_float32_buffers_and_keep_decimation_endpoints():
+    program = _program(-1)
+    batches, _bounds = G.build_trajectory_batches(program.moves, max_segments=4)
+    selected = []
+    for vertices, indices in batches.values():
+        assert isinstance(vertices, np.ndarray)
+        assert vertices.dtype == np.float32
+        assert vertices.shape == (2 * len(indices), 3)
+        assert vertices.flags.c_contiguous
+        selected.extend(indices)
+    selected.sort()
+    assert len(selected) == 4
+    assert selected[0] == program.moves[0].index
+    assert selected[-1] == program.moves[-1].index
