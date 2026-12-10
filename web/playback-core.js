@@ -52,13 +52,18 @@
       const previousOffset = (frame - 1) * size;
       const currentOffset = frame * size;
       let minI = columns, minJ = rows, maxI = -1, maxJ = -1;
-      for (let k = 0; k < size; k++) {
-        if (frames[previousOffset + k] === frames[currentOffset + k]) continue;
-        const i = k % columns, j = Math.floor(k / columns);
-        if (i < minI) minI = i;
-        if (i > maxI) maxI = i;
-        if (j < minJ) minJ = j;
-        if (j > maxJ) maxJ = j;
+      // Walk row spans directly: avoid per-cell modulo/division while keeping
+      // the scan allocation-free for large checkpoint stacks.
+      for (let j = 0; j < rows; j++) {
+        const rowOffset = j * columns;
+        for (let i = 0; i < columns; i++) {
+          const k = rowOffset + i;
+          if (frames[previousOffset + k] === frames[currentOffset + k]) continue;
+          if (i < minI) minI = i;
+          if (i > maxI) maxI = i;
+          if (j < minJ) minJ = j;
+          if (j > maxJ) maxJ = j;
+        }
       }
       const offset = frame * 4;
       if (maxI >= 0) {
