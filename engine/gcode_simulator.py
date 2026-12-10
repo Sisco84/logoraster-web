@@ -819,37 +819,44 @@ def parse_gcode_file(path: str) -> ParsedProgram:
 
 def _tool_offsets(step: float, tool_type: str, diameter: float,
                   angle: float, tip_diameter: float, cut_length: float = 12.0) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Build the cutter footprint with NumPy instead of a Python tuple per cell."""
     radius = max(0.1, float(diameter) / 2.0)
-    family = str(tool_type).lower()
+    family = str(tool_type).lower().replace("_", "-").replace(" ", "")
     tip_radius = max(0.0, float(tip_diameter) / 2.0)
-    offsets = []
     tan_half = math.tan(math.radians(max(1.0, min(179.0, float(angle))) / 2.0))
-    if family in ("v-bit", "vbit", "v", "fresa v", "fresa tipo v"):
+    is_vbit = family in ("v-bit", "vbit", "v", "fresav", "fresatipov")
+    is_ball = family in ("esférica", "esferica", "ball", "ballnose", "ball-nose", "bola")
+    if is_vbit:
         from vbit_tool_model import vbit_profile
         profile = vbit_profile({"tool_type":"V-bit", "diameter":diameter,
             "angle":angle, "tip_diameter":tip_diameter, "cut_length":cut_length})
         radius = float(profile["cone_top_radius"])
         tip_radius = float(profile["tip_radius"])
         tan_half = float(profile["tan_half"])
+
     lim = int(math.ceil(radius / step))
-    for dy in range(-lim, lim + 1):
-        for dx in range(-lim, lim + 1):
-            r = math.hypot(dx * step, dy * step)
-            edge_tolerance = 1e-9 if family in ("v-bit", "vbit", "v", "fresa v", "fresa tipo v") else step * 0.35
-            if r > radius + edge_tolerance:
-                continue
-            if family in ("esférica", "esferica", "ball", "ballnose", "bola"):
-                R = radius
-                rise = R - math.sqrt(max(0.0, R * R - min(r, R) ** 2))
-            elif family in ("v-bit", "vbit", "v", "fresa tipo v"):
-                rise = max(0.0, r - tip_radius) / max(tan_half, 1e-6)
-            else:
-                rise = 0.0
-            offsets.append((dy, dx, rise))
-    if not offsets:
-        offsets = [(0, 0, 0.0)]
-    a = np.asarray(offsets, dtype=np.float32)
-    return a[:, 0].astype(np.int32), a[:, 1].astype(np.int32), a[:, 2]
+    coordinates = np.arange(-lim, lim + 1, dtype=np.int32)
+    dy_grid, dx_grid = np.meshgrid(coordinates, coordinates, indexing="ij")
+    radial_distance = np.hypot(dx_grid.astype(np.float64) * step,
+                               dy_grid.astype(np.float64) * step)
+    edge_tolerance = 1e-9 if is_vbit else step * 0.35
+    mask = radial_distance <= radius + edge_tolerance
+    oy = dy_grid[mask]
+    ox = dx_grid[mask]
+    distances = radial_distance[mask]
+    if not oy.size:
+        oy = np.array([0], dtype=np.int32)
+        ox = np.array([0], dtype=np.int32)
+        rise = np.array([0.0], dtype=np.float32)
+    elif is_ball:
+        rise = radius - np.sqrt(np.maximum(0.0, radius * radius -
+                                           np.minimum(distances, radius) ** 2))
+    elif is_vbit:
+        rise = np.maximum(0.0, distances - tip_radius) / max(tan_half, 1e-6)
+    else:
+        rise = np.zeros(oy.shape, dtype=np.float64)
+    return (np.asarray(oy, dtype=np.int32), np.asarray(ox, dtype=np.int32),
+            np.asarray(rise, dtype=np.float32))
 
 
 def _move_sample_count(move: Move, step: float) -> int:
