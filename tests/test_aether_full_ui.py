@@ -11,7 +11,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert 'href="/assets/ui-aether.css?v=aula-control-states-6"' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
-    assert '<script src="/assets/app.js?v=project-recovery-3"></script>' in html
+    assert '<script src="/assets/app.js?v=centerline-residual-overlay-1"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
@@ -33,6 +33,23 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert "body[data-theme=\"aula\"]" in css
     assert "aether-nc-layout-controls" in css
     assert '.nc-layout[data-aether-layout="split"]>.sim-panel{order:0}' in css
+
+
+
+def test_centerline_residual_stock_overlay_is_returned_aligned_and_toggleable():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    backend = Path("app.py").read_text(encoding="utf-8")
+    engine = Path("engine/lr_engine.py").read_text(encoding="utf-8")
+    css = Path("web/style.css").read_text(encoding="utf-8")
+
+    assert 'id="vResidualToggle"' in html and 'id="vShowResidual"' in html
+    assert "residual_preview_png" in backend and "_residual_mask_preview" in backend
+    assert '"residual_cleanup_mask": residual_cleanup_mask' in engine
+    assert "function setVResidualPreview(encoded,planner)" in app
+    assert "function drawVResidualPreview(ctx,width,height)" in app
+    assert "$('vShowResidual').addEventListener('change',renderVWorkpiece)" in app
+    assert ".v-residual-toggle" in css and ".path-residual" in css
 
 
 def test_centerline_and_time_breakdown_are_real_backend_features():
