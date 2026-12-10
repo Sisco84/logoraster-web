@@ -293,3 +293,15 @@ def test_g82_p_dwell_is_inserted_into_timeline_before_retract():
     assert next(i for i, move in enumerate(line_moves) if move.code == 4) > next(
         i for i, move in enumerate(line_moves) if move.code == 1
     )
+
+
+def test_stock_envelope_scans_cutting_endpoints_without_move_sized_lists():
+    engine = Path("engine/gcode_simulator.py").read_text(encoding="utf-8")
+    solver = engine.split("def simulate_stock_removal(", 1)[1]
+    solver = solver.split("def ", 1)[0]
+    assert "cut_move_count = 0" in solver
+    assert "for move in moves:" in solver
+    assert "for point in (move.start, move.end):" in solver
+    assert "cut_moves = [m for m in moves if m.cutting]" not in solver
+    assert "points = [p for m in cut_moves" not in solver
+    assert "max_cut_depth = max(0.0, max_cut_depth)" in solver
