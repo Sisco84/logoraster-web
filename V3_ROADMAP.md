@@ -4,7 +4,7 @@ Estado: evolución integrada progresivamente en main mediante PR y CI. Varias fa
 
 ## Objetivo
 
-Convertir LogoRaster Web en una aplicación CAM/CNC completa, profesional y educativa, preservando las capacidades útiles de LogoRaster V8 y ampliándolas para el navegador y ampliándolas para el navegador. El aula, el taller CAM y NC Studio deben formar un único entorno, no productos separados.
+Convertir LogoRaster Web en una aplicación CAM/CNC completa, profesional y educativa, preservando las capacidades útiles de LogoRaster V8 y ampliándolas para el navegador. El aula, el taller CAM y NC Studio deben formar un único entorno, no productos separados.
 
 ## Reglas de desarrollo
 
@@ -24,7 +24,7 @@ La base actual ya contiene:
 - Cuentas de profesor/alumno, sesiones, CSRF y control de roles.
 - Clases, códigos de incorporación, actividades, entregas, notas y comentarios.
 - V-Carve, Z-Depth y NC Studio del motor LogoRaster V8; el motor CAM V-Carve está en V8.7.2.
-- El contorneado central de V-Carve detecta celdas que la huella física de la V-bit no cubre por completo y añade limpieza residual con presupuesto adaptativo de 3–8 rondas. Esta estimación se mantiene dentro de la máscara original y se informa en el NC y la interfaz.
+- El contorneado central de V-Carve detecta celdas que la huella física de la V-bit no cubre por completo y añade limpieza residual con presupuesto adaptativo de 3–8 rondas. La vista de diseño muestra esas celdas como capa roja transparente activable, alineada con la imagen y separada de la trayectoria NC. Esta estimación se mantiene dentro de la máscara original y se informa en el NC y la interfaz.
 - Parser/análisis NC, trayectoria UGS y vista de retirada de material con WebGL2.
 - Pruebas pytest de motores, API, cuentas, roles y aula.
 
@@ -77,7 +77,8 @@ Estado real en main (auditoría 2026-12-10):
 - [x] Trayectoria 2D/3D y retirada de material 2.5D mediante WebGL2, con cámara navegable y control de calidad de malla.
 - [x] Geometría de herramienta V-bit, plana y esférica cuando hay parámetros suficientes; avisos explícitos cuando faltan.
 - [ ] Seguir mejorando fidelidad visual, rendimiento y adaptación de resolución, conservando el límite de memoria.
-- [ ] Mostrar sobre la vista de diseño un mapa/overlay de las celdas residuales estimadas del contorneado central y distinguir restos mecanizables de zonas demasiado estrechas para la herramienta.
+- [x] Mostrar sobre la vista de diseño un mapa/overlay de las celdas residuales estimadas del contorneado central, alineado con la imagen y conmutador independiente de la trayectoria NC.
+- [ ] Distinguir en el diagnóstico los restos mecanizables de las zonas demasiado estrechas para la herramienta; exigir prueba en material de descarte antes de considerar validada la eliminación completa.
 - [ ] Mantener diferenciadas la simulación 2.5D, la futura simulación volumétrica y la comprobación de colisiones.
 
 ### Fase 4 · Experiencia de taller
