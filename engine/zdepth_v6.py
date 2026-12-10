@@ -495,8 +495,13 @@ def _extract_runs(active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None):
         groups.append((a, b))
         y = y0 - (row + 0.5) * sy
         for a, b in groups:
-            cols_seq = list(range(a, b + 1))
-            pts = [(x0 + (c + 0.5) * sx, y, float(zmap[row, c]), row, c) for c in cols_seq]
+            # Build the required point list directly from the range. Keeping a
+            # second list of every active column duplicates O(active pixels)
+            # Python integers for large, dense reliefs.
+            pts = [
+                (x0 + (c + 0.5) * sx, y, float(zmap[row, c]), row, c)
+                for c in range(a, b + 1)
+            ]
             runs.append({"row": row, "pts": pts})
     return runs
 
