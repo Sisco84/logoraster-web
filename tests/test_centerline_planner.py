@@ -528,6 +528,36 @@ def test_centerline_residual_sweep_respects_effective_minimum_depth():
     ) == []
 
 
+
+def test_centerline_residual_sweep_reuses_precomputed_target_clearance():
+    from scipy import ndimage
+
+    frame = E.WorkFrame(24.0, 24.0, 48, 48)
+    target = np.zeros((48, 48), dtype=bool)
+    target[6:42, 6:42] = True
+    clearance = ndimage.distance_transform_edt(
+        target, sampling=(frame.step_y, frame.step_x)
+    )
+
+    cached_paths = E._centerline_residual_sweep_paths(
+        target, target, frame,
+        tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.8,
+        target_clearance_map=clearance,
+    )
+    direct_paths = E._centerline_residual_sweep_paths(
+        target, target, frame,
+        tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.8,
+    )
+
+    assert cached_paths == direct_paths
+    with pytest.raises(ValueError, match="misma forma"):
+        E._centerline_residual_sweep_paths(
+            target, target, frame,
+            tool_angle=90.0, tool_tip_diameter=0.2, max_depth=0.8,
+            target_clearance_map=np.zeros((4, 4), dtype=np.float64),
+        )
+
+
 def test_centerline_residual_sweep_honours_hard_path_and_point_budgets():
     frame = E.WorkFrame(30.0, 30.0, 60, 60)
     target = np.ones((60, 60), dtype=bool)
