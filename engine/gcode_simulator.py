@@ -70,7 +70,7 @@ def clamp_ribbon_scroll_offset(previous_offset: float, content_height: float,
     return min(maximum, max(0.0, previous))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Move:
     index: int
     source_line: int
