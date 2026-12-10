@@ -883,7 +883,7 @@ def _playback_checkpoint_targets(moves: Iterable[Move], step: float,
     are still mapped back to the exact G-code clock during stock generation.
     """
     requested = max(2, min(240, int(frame_count)))
-    if requested <= 3:
+    if requested <= 2:
         return np.empty(0, dtype=np.float64)
     total_samples = sum(_move_sample_count(move, step)
                         for move in moves if move.cutting)
