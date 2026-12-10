@@ -364,8 +364,8 @@ def _enforce_continuous_run_clearance(runs, target_surface, toolpath_z,
                 z1 = min(0.0, float(p1[2]) + lift1)
                 pts[index] = (*p0[:2], z0, *p0[3:])
                 pts[index + 1] = (*p1[:2], z1, *p1[3:])
-                toolpath_z[p0[3], p0[4]] = z0
-                toolpath_z[p1[3], p1[4]] = z1
+                toolpath_z[int(p0[3]), int(p0[4])] = z0
+                toolpath_z[int(p1[3]), int(p1[4])] = z1
                 segment_changed = True
             else:
                 # If numerical convergence is unusually slow, leave this tiny
@@ -373,8 +373,8 @@ def _enforce_continuous_run_clearance(runs, target_surface, toolpath_z,
                 p0, p1 = pts[index], pts[index + 1]
                 pts[index] = (*p0[:2], 0.0, *p0[3:])
                 pts[index + 1] = (*p1[:2], 0.0, *p1[3:])
-                toolpath_z[p0[3], p0[4]] = 0.0
-                toolpath_z[p1[3], p1[4]] = 0.0
+                toolpath_z[int(p0[3]), int(p0[4])] = 0.0
+                toolpath_z[int(p1[3]), int(p1[4])] = 0.0
                 segment_changed = True
             if segment_changed:
                 changed += 1
@@ -475,6 +475,13 @@ def shaded_relief(depth_map, max_depth, azimuth_deg=315.0, elevation_deg=42.0, e
 
 
 def _extract_runs(active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None):
+    """Extract contiguous raster rows into compact float32 point buffers.
+
+    A Python tuple per active pixel can consume hundreds of megabytes for a
+    dense 2.5M-cell relief. A contiguous five-column NumPy buffer stores the
+    same X/Y/Z/row/column data in 20 bytes per point and supports reversed
+    traversal through a zero-copy negative-stride view.
+    """
     rows, cols = active.shape
     sx, sy = size_x_mm / cols, size_y_mm / rows
     x0 = -size_x_mm / 2.0 if x_left is None else x_left
@@ -491,17 +498,18 @@ def _extract_runs(active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None):
             if c == b + 1:
                 b = c
             else:
-                groups.append((a, b)); a = b = c
+                groups.append((a, b))
+                a = b = c
         groups.append((a, b))
         y = y0 - (row + 0.5) * sy
         for a, b in groups:
-            # Build the required point list directly from the range. Keeping a
-            # second list of every active column duplicates O(active pixels)
-            # Python integers for large, dense reliefs.
-            pts = [
-                (x0 + (c + 0.5) * sx, y, float(zmap[row, c]), row, c)
-                for c in range(a, b + 1)
-            ]
+            columns = np.arange(a, b + 1, dtype=np.int32)
+            pts = np.empty((columns.size, 5), dtype=np.float32)
+            pts[:, 0] = x0 + (columns.astype(np.float64) + 0.5) * sx
+            pts[:, 1] = y
+            pts[:, 2] = zmap[row, a:b + 1]
+            pts[:, 3] = row
+            pts[:, 4] = columns
             runs.append({"row": row, "pts": pts})
     return runs
 
@@ -599,7 +607,8 @@ def _nearest_order(runs, start_xy, bidirectional=True, link_context=None):
                         best_cost, chosen = cost, (run_idx, reverse)
         run_idx, reverse = chosen
         run = runs[run_idx]
-        pts = list(reversed(run["pts"])) if reverse else run["pts"]
+        # NumPy runs reverse as a view (no per-point tuple/list copies).
+        pts = run["pts"][::-1] if reverse else run["pts"]
         ordered.append({"row": run["row"], "pts": pts})
         current[:] = (pts[-1][0], pts[-1][1])
         current_z = float(pts[-1][2])
