@@ -28,4 +28,4 @@ def test_light_theme_preview_switches_show_distinct_checked_and_unchecked_states
     assert 'border-color:#075e61!important' in css
     assert 'box-shadow:0 1px 3px rgba(0,35,35,.30)!important' in css
     assert 'outline:3px solid #087f85!important' in css
-    assert 'aula-switch-contrast-5' in html
+    assert 'aula-control-states-6' in html
