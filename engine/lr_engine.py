@@ -1650,12 +1650,6 @@ def _centerline_residual_sweep_paths(
         if target_clearance.shape != target.shape:
             raise ValueError("El mapa de holgura y la máscara objetivo deben tener la misma forma.")
 
-    # Lane pitch is a conservative fraction of the full maximum cutter
-    # diameter, not the radius. The final sweep is re-simulated and rejected
-    # if this raster spacing leaves the physical coverage unchanged.
-    maximum_radius = tip_radius + depth_limit * tan_half
-    lane_pitch = max(0.05, 0.8 * 2.0 * maximum_radius)
-
     labels, component_count = ndimage.label(
         residual, structure=np.ones((3, 3), dtype=np.uint8)
     )
@@ -1664,6 +1658,13 @@ def _centerline_residual_sweep_paths(
     if component_count > 25_000:
         return [], True
     component_slices = ndimage.find_objects(labels)
+    # Calculate each component's minimum physically reachable depth once.
+    # Using the requested maximum depth here would space lanes according to a
+    # cutter diameter that shallow edge segments may never actually attain.
+    component_min_clearances = ndimage.minimum(
+        target_clearance, labels,
+        index=np.arange(1, component_count + 1, dtype=np.int32),
+    )
     output = []
     total_points = 0
     truncated = False
@@ -1706,7 +1707,22 @@ def _centerline_residual_sweep_paths(
         horizontal_lanes = width_mm >= height_mm
 
         cross_step = sy if horizontal_lanes else sx
-        stride = max(1, int(math.floor(lane_pitch / cross_step)))
+        component_clearance = float(component_min_clearances[component_id - 1])
+        component_safe_radius = max(
+            0.0, component_clearance - half_cell_diagonal - 0.05
+        )
+        component_safe_depth = min(
+            depth_limit,
+            max(0.0, (component_safe_radius - tip_radius) / tan_half),
+        )
+        # Every emitted lane is flattened to at least 0.03 mm. Derive the
+        # component spacing from that shallowest reachable depth, not from
+        # the requested maximum depth, so broad-angle tools do not leave
+        # avoidable strips between lanes near narrow residual boundaries.
+        component_safe_depth = max(0.03, component_safe_depth)
+        component_radius = tip_radius + component_safe_depth * tan_half
+        component_lane_pitch = max(0.05, 0.8 * 2.0 * component_radius)
+        stride = max(1, int(math.floor(component_lane_pitch / cross_step)))
         cross_count = ((row_stop - row_start) if horizontal_lanes
                        else (col_stop - col_start))
         phase = int(lane_phase) % stride
