@@ -1600,6 +1600,7 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
 def _centerline_residual_sweep_paths(
     residual_mask, target_mask, frame, tool_angle, tool_tip_diameter,
     max_depth, max_paths=8000, max_points=75000, lane_phase=0,
+    target_clearance_map=None,
 ):
     """Generate bounded local lane passes for broad residual centreline pockets.
 
@@ -1638,7 +1639,12 @@ def _centerline_residual_sweep_paths(
         return []
     tip_radius = tip_diameter * 0.5
     half_cell_diagonal = 0.5 * math.hypot(sx, sy)
-    target_clearance = ndimage.distance_transform_edt(target, sampling=(sy, sx))
+    if target_clearance_map is None:
+        target_clearance = ndimage.distance_transform_edt(target, sampling=(sy, sx))
+    else:
+        target_clearance = np.asarray(target_clearance_map, dtype=np.float64)
+        if target_clearance.shape != target.shape:
+            raise ValueError("El mapa de holgura y la máscara objetivo deben tener la misma forma.")
 
     # Lane pitch is a conservative fraction of the full maximum cutter
     # diameter, not the radius. The final sweep is re-simulated and rejected
@@ -2296,6 +2302,7 @@ def png_to_gcode(
                 residual_cleanup_machinable_mask, target_mask, frame,
                 tool_angle, tool_tip_diameter, effective_max_depth,
                 lane_phase=sweep_round,
+                target_clearance_map=target_clearance,
             )
             if not sweep_paths:
                 break
