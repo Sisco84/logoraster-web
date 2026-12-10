@@ -637,10 +637,14 @@
       // border around the changed region while leaving the rest of the mesh intact.
       const normalMinI=Math.max(0,minI-1),normalMaxI=Math.min(nx-1,maxI+1);
       const normalMinJ=Math.max(0,minJ-1),normalMaxJ=Math.min(ny-1,maxJ+1);
+      const invXEdge=maxDim/frame.step,invXInner=maxDim/(2*frame.step);
+      const invYEdge=invXEdge,invYInner=invXInner;
       for(let j=normalMinJ;j<=normalMaxJ;j++)for(let i=normalMinI;i<=normalMaxI;i++){
         const k=j*nx+i,q=k*3;
         const left=heights[j*nx+Math.max(0,i-1)],right=heights[j*nx+Math.min(nx-1,i+1)],down=heights[Math.max(0,j-1)*nx+i],up=heights[Math.min(ny-1,j+1)*nx+i];
-        const dx=(right-left)/(Math.max(1,Math.min(nx-1,i+1)-Math.max(0,i-1))*frame.step/maxDim),dz=(up-down)/(Math.max(1,Math.min(ny-1,j+1)-Math.max(0,j-1))*frame.step/maxDim);let ax=-dx,ay=1,az=-dz,n=Math.hypot(ax,ay,az)||1;norm[q]=ax/n;norm[q+1]=ay/n;norm[q+2]=az/n;
+        const dx=(right-left)*(i===0||i===nx-1?invXEdge:invXInner);
+        const dz=(up-down)*(j===0||j===ny-1?invYEdge:invYInner);
+        let ax=-dx,ay=1,az=-dz,n=Math.hypot(ax,ay,az)||1;norm[q]=ax/n;norm[q+1]=ay/n;norm[q+2]=az/n;
       }
       // Upload only dirty row spans instead of the full position/normal/color
       // buffers. Typed-array subviews avoid copying the underlying mesh data.
