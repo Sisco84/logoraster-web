@@ -474,3 +474,12 @@ def test_move_timeline_uses_compact_float64_storage_and_supports_array_lookup():
     assert index == len(program.moves) - 1
     assert progress == 1.0
     np.testing.assert_allclose(position, program.moves[-1].end)
+
+
+
+def test_move_records_use_slots_to_reduce_large_nc_program_memory():
+    move = G.Move(0, 1, 1, (0.0, 0.0, 0.0), (1.0, 0.0, -1.0), 300.0, True)
+    assert not hasattr(move, "__dict__")
+    assert move.start == (0.0, 0.0, 0.0)
+    assert move.end == (1.0, 0.0, -1.0)
+    assert move.length == pytest.approx(2 ** 0.5)
