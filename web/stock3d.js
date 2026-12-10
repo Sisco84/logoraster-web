@@ -567,6 +567,12 @@
     }
     let playbackSurfaceFrames=null,playbackSurfaceTimes=null,playbackSurfaceDirtyBounds=null,lastPlaybackFrame=-1;
     let playbackLoadToken=0;
+    function decodeBase64Bytes(value){
+      if(typeof Uint8Array.fromBase64==='function')return Uint8Array.fromBase64(value);
+      const binary=atob(value),bytes=new Uint8Array(binary.length);
+      for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      return bytes;
+    }
     function halfToFloat(h){const sign=(h&0x8000)?-1:1,exp=(h>>10)&31,mant=h&1023;if(exp===0)return sign*Math.pow(2,-14)*(mant/1024);if(exp===31)return mant?NaN:sign*Infinity;return sign*Math.pow(2,exp-15)*(1+mant/1024);}
     let halfFloatLookup=null;
     function getHalfFloatLookup(){
@@ -580,7 +586,7 @@
       const loadToken=++playbackLoadToken;
       playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;lastPlaybackFrame=-1;
       if(!data||!data.playback_frames||!data.playback_times||typeof DecompressionStream==='undefined')return false;
-      try{const binary=atob(data.playback_frames),compressed=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)compressed[i]=binary.charCodeAt(i);
+      try{const compressed=decodeBase64Bytes(data.playback_frames);
         const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
         const decompressed=await new Response(stream).arrayBuffer();
         if(loadToken!==playbackLoadToken)return false;
