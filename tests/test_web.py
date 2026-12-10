@@ -109,14 +109,23 @@ def test_centerline_endpoint_exposes_residual_cleanup_diagnostics():
     assert isinstance(metrics['residual_cleanup_paths'], int)
     assert isinstance(metrics['residual_cleanup_pixels'], int)
     assert isinstance(metrics['residual_cleanup_remaining_pixels'], int)
+    assert isinstance(metrics['residual_cleanup_machinable_pixels'], int)
+    assert isinstance(metrics['residual_cleanup_too_narrow_pixels'], int)
+    assert isinstance(metrics['residual_cleanup_machinable_components'], int)
+    assert isinstance(metrics['residual_cleanup_too_narrow_components'], int)
+    assert metrics['residual_cleanup_machinable_pixels'] + metrics['residual_cleanup_too_narrow_pixels'] == metrics['residual_cleanup_remaining_pixels']
     assert '(Limpieza residual:' in payload['nc']
     residual_png = payload.get('residual_preview_png')
-    assert residual_png, 'el modo centerline debe devolver el overlay transparente de restos estimados'
+    assert residual_png, 'el modo centerline debe devolver el overlay clasificado de restos estimados'
     residual_image = Image.open(io.BytesIO(base64.b64decode(residual_png))).convert('RGBA')
     aligned_image = Image.open(io.BytesIO(base64.b64decode(payload['aligned_preview_png'])))
     assert residual_image.size == aligned_image.size
-    residual_alpha = np.asarray(residual_image, dtype=np.uint8)[:, :, 3]
-    assert int(np.count_nonzero(residual_alpha)) == metrics['residual_cleanup_remaining_pixels']
+    rgba = np.asarray(residual_image, dtype=np.uint8)
+    red = (rgba[:, :, 0] == 245) & (rgba[:, :, 1] == 72) & (rgba[:, :, 2] == 58) & (rgba[:, :, 3] > 0)
+    amber = (rgba[:, :, 0] == 242) & (rgba[:, :, 1] == 170) & (rgba[:, :, 2] == 54) & (rgba[:, :, 3] > 0)
+    assert int(np.count_nonzero(red)) == metrics['residual_cleanup_machinable_pixels']
+    assert int(np.count_nonzero(amber)) == metrics['residual_cleanup_too_narrow_pixels']
+    assert int(np.count_nonzero(red | amber)) == metrics['residual_cleanup_remaining_pixels']
 
 
 def test_vcarve_preview_is_the_real_vbit_distance_field():
