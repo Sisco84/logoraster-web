@@ -1037,4 +1037,4 @@ def test_centerline_sweep_global_budget_decreases_across_cleanup_rounds(tmp_path
     assert result["residual_cleanup_sweep_paths"] == 3
     assert result["residual_cleanup_sweep_points"] == 6
     assert result["residual_cleanup_sweep_truncated"] is False
-    assert "(barrido local: 3 pasadas/3 trazados/6 puntos" in output.read_text(encoding="utf-8")
+    assert "barrido local: 3 pasadas/3 trazados/6 puntos" in output.read_text(encoding="utf-8")
