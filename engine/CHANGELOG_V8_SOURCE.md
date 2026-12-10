@@ -1,5 +1,12 @@
 # LogoRaster V8 · Aether
 
+## V8.7.5 · descartar pasadas de limpieza sin mejora
+
+- Una ronda residual solo se acepta si la simulación geométrica de cobertura reduce estrictamente las celdas objetivo que permanecen sin cubrir.
+- Si la nueva trayectoria no mejora la cobertura, se descarta antes de generar el NC; no se añaden movimientos que no aportan retirada detectable de material.
+- El NC y la interfaz muestran «estancada: sin mejora adicional» cuando el bucle se detiene por falta de progreso.
+- Añadida una regresión que fuerza una ronda sin mejora y verifica que sus coordenadas no aparecen en el G-code final.
+
 ## V8.7.4 · profundidad efectiva del corte residual
 
 - El clasificador tiene en cuenta la profundidad geométrica efectiva calculada para la operación, además del ángulo y diámetro de punta.
