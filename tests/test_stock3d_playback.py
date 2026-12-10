@@ -293,3 +293,15 @@ def test_webgl_stock_side_geometry_uses_preallocated_typed_buffers():
     assert "if(sideOffset!==sideP.length)" in renderer
     assert "const sideP=[],sideN=[],sideC=[]" not in renderer
     assert "raw=null;" in renderer
+
+
+def test_playback_dirty_bounds_scan_rows_without_per_cell_coordinate_division():
+    playback = Path("web/playback-core.js").read_text(encoding="utf-8")
+    scan = playback.split("async function buildFrameDirtyBounds", 1)[1].split(
+        "function unionFrameDirtyBounds", 1
+    )[0]
+    assert "for (let j = 0; j < rows; j++)" in scan
+    assert "const rowOffset = j * columns;" in scan
+    assert "const k = rowOffset + i;" in scan
+    assert "k % columns" not in scan
+    assert "Math.floor(k / columns)" not in scan
