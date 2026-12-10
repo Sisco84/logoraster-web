@@ -33,3 +33,24 @@ def test_stock3d_uses_16_bit_indices_when_the_heightfield_fits():
     assert "indices instanceof Uint16Array?gl.UNSIGNED_SHORT:gl.UNSIGNED_INT" in renderer
     assert "mesh.indexType||gl.UNSIGNED_INT" in renderer
     assert "indices instanceof Uint16Array||indices instanceof Uint32Array" in renderer
+
+
+def test_stock3d_validates_checkpoint_limits_before_base64_decode_or_inflate():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    loader = renderer.split("async function loadPlaybackFrames(data){", 1)[1].split(
+        "function updatePlayback(elapsed)", 1
+    )[0]
+
+    assert "MAX_PLAYBACK_CELLS=150_000" in renderer
+    assert "MAX_PLAYBACK_FRAMES=240" in renderer
+    assert "frameSize>MAX_PLAYBACK_CELLS" in loader
+    assert "count>MAX_PLAYBACK_FRAMES" in loader
+    assert "const expectedBytes=frameSize*count*2" in loader
+    assert "expectedBytes>MAX_PLAYBACK_BYTES" in loader
+    assert "data.playback_frames.length>MAX_PLAYBACK_BASE64_CHARS" in loader
+    assert loader.index("expectedBytes>MAX_PLAYBACK_BYTES") < loader.index(
+        "decodeBase64Bytes(data.playback_frames)"
+    )
+    assert loader.index("data.playback_frames.length>MAX_PLAYBACK_BASE64_CHARS") < loader.index(
+        "decodeBase64Bytes(data.playback_frames)"
+    )
