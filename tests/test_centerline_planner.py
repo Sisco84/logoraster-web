@@ -31,17 +31,6 @@ def test_centerline_strategy_generates_real_nc_and_keeps_default_islands(tmp_pat
     image[18:30, 12:84] = 0
     Image.fromarray(image, mode="L").save(source)
 
-    def fake_native_paths(input_file, frame, threshold, invert, crop,
-                          tool_angle, tool_tip_diameter, max_depth):
-        return [], (64, 64), 0
-
-    def fake_residual_paths(paths, target_mask, frame, tool_angle,
-                            tool_tip_diameter, max_depth):
-        residual = np.asarray(target_mask, dtype=bool).copy()
-        return [], int(residual.sum()), 0, residual
-
-    monkeypatch.setattr(E, "_centerline_paths_from_image", fake_native_paths)
-    monkeypatch.setattr(E, "_centerline_residual_paths", fake_residual_paths)
 
     result = E.png_to_gcode(
         str(source), str(output),
@@ -491,6 +480,21 @@ def test_centerline_pipeline_uses_local_sweeps_on_a_wide_enclosed_region(tmp_pat
     image = np.full((64, 64), 255, dtype=np.uint8)
     image[16:48, 16:48] = 0
     Image.fromarray(image, mode="L").save(source)
+
+    def fake_native_paths(input_file, frame, threshold, invert, crop,
+                          tool_angle, tool_tip_diameter, max_depth):
+        return [[
+            (frame.col_x(24), frame.row_y(32), 0.4),
+            (frame.col_x(40), frame.row_y(32), 0.4),
+        ]], (64, 64), 17
+
+    def fake_residual_paths(paths, target_mask, frame, tool_angle,
+                            tool_tip_diameter, max_depth):
+        residual = np.asarray(target_mask, dtype=bool).copy()
+        return [], int(residual.sum()), 0, residual
+
+    monkeypatch.setattr(E, "_centerline_paths_from_image", fake_native_paths)
+    monkeypatch.setattr(E, "_centerline_residual_paths", fake_residual_paths)
 
     result = E.png_to_gcode(
         str(source), str(output),
