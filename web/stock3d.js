@@ -636,8 +636,6 @@
         const value=a+(b-a)*blend,nextHeight=value/maxDim*verticalScale;
         if(Math.abs(nextHeight-pos[q+1])<1e-9)continue;
         pos[q+1]=nextHeight;
-        const depth=Math.max(0,-value),ratio=clamp(depth/Math.max(.05,-stats.minimum_z),0,1);
-        if(depth<.003){col[q]=.16;col[q+1]=.55;col[q+2]=.65;}else{col[q]=.91-.13*ratio;col[q+1]=.59-.20*ratio;col[q+2]=.22+.025*ratio;}
         minI=Math.min(minI,i);maxI=Math.max(maxI,i);minJ=Math.min(minJ,j);maxJ=Math.max(maxJ,j);
       }
       if(maxI<0){lastPlaybackFrame=frameKey;return true;}
@@ -647,13 +645,6 @@
       const normalMinJ=Math.max(0,minJ-1),normalMaxJ=Math.min(ny-1,maxJ+1);
       const invXEdge=maxDim/frame.step,invXInner=maxDim/(2*frame.step);
       const invYEdge=invXEdge,invYInner=invXInner;
-      for(let j=normalMinJ;j<=normalMaxJ;j++)for(let i=normalMinI;i<=normalMaxI;i++){
-        const k=j*nx+i,q=k*3;
-        const left=pos[(j*nx+Math.max(0,i-1))*3+1],right=pos[(j*nx+Math.min(nx-1,i+1))*3+1],down=pos[(Math.max(0,j-1)*nx+i)*3+1],up=pos[(Math.min(ny-1,j+1)*nx+i)*3+1];
-        const dx=(right-left)*(i===0||i===nx-1?invXEdge:invXInner);
-        const dz=(up-down)*(j===0||j===ny-1?invYEdge:invYInner);
-        let ax=-dx,ay=1,az=-dz,n=Math.hypot(ax,ay,az)||1;norm[q]=ax/n;norm[q+1]=ay/n;norm[q+2]=az/n;
-      }
       // Keep only the position buffer on the CPU. Color and normal rows are
       // rebuilt into bounded scratch arrays, then uploaded only for dirty spans.
       // This avoids retaining two additional 3-float-per-vertex arrays for the
