@@ -223,9 +223,14 @@ def test_stock_playback_async_load_cannot_overwrite_a_newer_nc_simulation():
     assert "let playbackLoadToken=0;" in renderer
     assert "const loadToken=++playbackLoadToken;" in loader
     assert "if(loadToken!==playbackLoadToken)return false;" in loader
-    assert loader.index("await new Response(stream).arrayBuffer()") < loader.index(
-        "if(loadToken!==playbackLoadToken)return false;"
+    assert "const reader=stream.getReader(),bytes=new Uint8Array(expectedBytes)" in loader
+    assert loader.index("const {done,value}=await reader.read();") < loader.index(
+        "if(loadToken!==playbackLoadToken){await reader.cancel();return false;}"
     )
+    assert loader.index("if(loadToken!==playbackLoadToken)return false;") < loader.index(
+        "playbackSurfaceFrames=new Uint16Array"
+    )
+    assert "offset+value.byteLength>expectedBytes" in loader
     assert "if(loadToken===playbackLoadToken)" in loader
     assert "playbackLoadToken++;" in stock_load
     assert stock_load.index("playbackLoadToken++;") < stock_load.index(

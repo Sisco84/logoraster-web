@@ -567,10 +567,23 @@
     }
     let playbackSurfaceFrames=null,playbackSurfaceTimes=null,playbackSurfaceDirtyBounds=null,lastPlaybackFrame=-1;
     let playbackLoadToken=0;
+    // Mirror the server-side CAM limits before inflating untrusted checkpoint data.
+    // The maximum valid payload is 150k cells × 240 float16 frames (72 MB).
+    const MAX_PLAYBACK_CELLS=150_000,MAX_PLAYBACK_FRAMES=240;
+    const MAX_PLAYBACK_BYTES=MAX_PLAYBACK_CELLS*MAX_PLAYBACK_FRAMES*2;
+    const MAX_PLAYBACK_BASE64_CHARS=Math.ceil((MAX_PLAYBACK_BYTES+1024*1024)*4/3);
     function decodeBase64Bytes(value){
       if(typeof Uint8Array.fromBase64==='function')return Uint8Array.fromBase64(value);
-      const binary=atob(value),bytes=new Uint8Array(binary.length);
-      for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+      // Decode bounded chunks instead of materializing a second full-size
+      // binary string for large checkpoint payloads on older browsers.
+      const padding=value.endsWith('==')?2:value.endsWith('=')?1:0;
+      const bytes=new Uint8Array(Math.floor(value.length*3/4)-padding);
+      const chunkChars=65536;
+      let write=0;
+      for(let start=0;start<value.length;start+=chunkChars){
+        const binary=atob(value.slice(start,Math.min(value.length,start+chunkChars)));
+        for(let i=0;i<binary.length;i++)bytes[write++]=binary.charCodeAt(i);
+      }
       return bytes;
     }
     function halfToFloat(h){const sign=(h&0x8000)?-1:1,exp=(h>>10)&31,mant=h&1023;if(exp===0)return sign*Math.pow(2,-14)*(mant/1024);if(exp===31)return mant?NaN:sign*Infinity;return sign*Math.pow(2,exp-15)*(1+mant/1024);}
@@ -585,21 +598,40 @@
     async function loadPlaybackFrames(data){
       const loadToken=++playbackLoadToken;
       playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;lastPlaybackFrame=-1;
-      if(!data||!data.playback_frames||!data.playback_times||typeof DecompressionStream==='undefined')return false;
-      try{const compressed=decodeBase64Bytes(data.playback_frames);
-        const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
-        const decompressed=await new Response(stream).arrayBuffer();
-        if(loadToken!==playbackLoadToken)return false;
-        const bytes=new Uint8Array(decompressed),shape=data.heightfield_shape;
+      if(!data||!data.playback_frames||!Array.isArray(data.playback_times)||typeof DecompressionStream==='undefined')return false;
+      try{
+        // Validate dimensions and frame metadata before base64 decoding or inflation.
+        // This prevents a malformed/oversized checkpoint stack from allocating
+        // unbounded memory on the browser's main thread.
+        const shape=data.heightfield_shape;
         if(!Array.isArray(shape)||shape.length!==2)throw new Error('Dimensiones de checkpoints de material incoherentes.');
-        const [ny,nx]=shape,count=Number(data.playback_frame_count)||data.playback_times.length,frameSize=nx*ny;
-        if(!Number.isSafeInteger(nx)||!Number.isSafeInteger(ny)||nx<1||ny<1||!Number.isSafeInteger(count)||count<1||frameSize>Number.MAX_SAFE_INTEGER/count)throw new Error('Dimensiones de checkpoints de material incoherentes.');
-        if(!Array.isArray(data.playback_times)||data.playback_times.length!==count)throw new Error('Número de tiempos de checkpoints de material incoherente.');
-        // The API already serializes playback times as JSON numbers; retain
-        // that array instead of allocating a second copy with map(Number).
+        const [ny,nx]=shape,count=Number(data.playback_frame_count??data.playback_times.length),frameSize=nx*ny;
+        if(!Number.isSafeInteger(nx)||!Number.isSafeInteger(ny)||nx<1||ny<1
+          ||!Number.isSafeInteger(frameSize)||frameSize>MAX_PLAYBACK_CELLS
+          ||!Number.isSafeInteger(count)||count<1||count>MAX_PLAYBACK_FRAMES
+          ||frameSize>Number.MAX_SAFE_INTEGER/count)throw new Error('Dimensiones de checkpoints de material fuera de los límites admitidos.');
+        const expectedBytes=frameSize*count*2;
+        if(expectedBytes>MAX_PLAYBACK_BYTES)throw new Error('Los checkpoints superan el límite de memoria de la simulación.');
+        if(data.playback_times.length!==count)throw new Error('Número de tiempos de checkpoints de material incoherente.');
         const playbackTimes=data.playback_times;
         for(let i=0;i<playbackTimes.length;i++)if(!Number.isFinite(playbackTimes[i])||playbackTimes[i]<0||(i>0&&playbackTimes[i]<playbackTimes[i-1]))throw new Error('Los tiempos de checkpoints de material no son válidos.');
-        if(bytes.byteLength!==count*frameSize*2)throw new Error('Tamaño de checkpoints de material incoherente.');
+        if(typeof data.playback_frames!=='string'||data.playback_frames.length>MAX_PLAYBACK_BASE64_CHARS)throw new Error('El archivo comprimido de checkpoints supera el límite admitido.');
+        const compressed=decodeBase64Bytes(data.playback_frames);
+        const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream('deflate'));
+        const reader=stream.getReader(),bytes=new Uint8Array(expectedBytes);
+        let offset=0;
+        while(true){
+          const {done,value}=await reader.read();
+          if(done)break;
+          if(loadToken!==playbackLoadToken){await reader.cancel();return false;}
+          if(offset+value.byteLength>expectedBytes){
+            await reader.cancel();
+            throw new Error('Los checkpoints descomprimidos superan el tamaño declarado.');
+          }
+          bytes.set(value,offset);offset+=value.byteLength;
+        }
+        if(offset!==expectedBytes)throw new Error('Tamaño de checkpoints de material incoherente.');
+        if(loadToken!==playbackLoadToken)return false;
         playbackSurfaceFrames=new Uint16Array(bytes.buffer,bytes.byteOffset,bytes.byteLength/2);playbackSurfaceTimes=playbackTimes;
         const playbackCore=window.LogoRasterPlayback;
         const dirtyBounds=playbackCore&&playbackCore.buildFrameDirtyBounds
