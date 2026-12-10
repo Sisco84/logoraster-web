@@ -362,3 +362,21 @@ def test_stock_playback_uses_requested_snapshot_count_without_duplicate_blank():
     assert np.all(np.diff(result.frame_elapsed_times) > 0)
     assert not np.any(result.frames[0])
     np.testing.assert_allclose(result.frames[-1], result.surface, atol=1e-3)
+
+
+
+def test_short_stock_paths_do_not_create_redundant_playback_checkpoints():
+    move = G.Move(0, 1, 1, (0.0, 0.0, -0.5), (0.1, 0.0, -0.5), 300.0, True)
+    targets = G._playback_checkpoint_targets([move], 1.0, 240)
+    assert len(targets) == 0
+
+    result = G.simulate_stock_removal(
+        [move], tool_type="flat", diameter=1.0, tool_cut_length=5.0,
+        grid_step=1.0, max_cells=10_000, frame_count=240,
+        stock_size=(10.0, 10.0), stock_thickness=3.0,
+    )
+    assert len(result.frames) == 2
+    assert result.frame_elapsed_times[0] == 0.0
+    assert result.frame_elapsed_times[1] > 0.0
+    assert any("2 estados de simulación de los 240 solicitados" in warning
+               for warning in result.warnings)
