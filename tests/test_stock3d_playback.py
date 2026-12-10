@@ -187,6 +187,13 @@ def test_stock_tool_contact_ring_tracks_real_cutter_footprint_only_during_cuttin
 def test_stock_renderer_updates_only_checkpoint_dirty_regions_during_forward_playback():
     renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
     playback = Path("web/playback-core.js").read_text(encoding="utf-8")
+    stock_update = renderer.split("function updatePlayback(elapsed)", 1)[1].split(
+        "function activateSoftwareCanvas()", 1
+    )[0]
+    assert "col[q]" not in stock_update
+    assert "norm[q]" not in stock_update
+    assert "playbackColorScratch[s]" in stock_update
+    assert "playbackNormalScratch[s]" in stock_update
     assert "buildFrameDirtyBounds(" in renderer
     assert "playbackSurfaceFrames,frameSize,nx,count,()=>loadToken!==playbackLoadToken" in renderer
     assert "unionFrameDirtyBounds(playbackSurfaceDirtyBounds,firstChangedFrame,upper,nx,ny)" in renderer
