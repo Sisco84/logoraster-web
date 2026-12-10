@@ -1,5 +1,12 @@
 # LogoRaster V8 · Aether
 
+## V8.7.7 · presupuesto global del barrido residual
+
+- Los límites de barrido local se aplican al conjunto de la operación: máximo 8.000 trazados y 75.000 puntos entre todas las fases, en lugar de reiniciarse en cada ronda.
+- Cada ronda recibe únicamente el presupuesto restante; la generación se detiene y activa el aviso de truncamiento si ya no quedan trazados o puntos disponibles.
+- Se expone el total de puntos de barrido en las métricas CAM.
+- Añadida una regresión de integración que verifica los presupuestos decrecientes (8.000/75.000, 7.999/74.998, 7.998/74.996) entre tres rondas.
+
 ## V8.7.6 · barrido local para bolsillos residuales amplios
 
 - Además de las pasadas por eje central, el contorneado puede añadir carriles locales sobre componentes residuales amplios y conectados, cubriendo bolsillos interiores que no se resuelven bien con un único esqueleto.
