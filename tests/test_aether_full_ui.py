@@ -11,7 +11,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert 'href="/assets/ui-aether.css?v=aula-control-states-6"' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
-    assert '<script src="/assets/app.js?v=centerline-residual-overlay-1"></script>' in html
+    assert '<script src="/assets/app.js?v=centerline-residual-classification-1"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
@@ -46,6 +46,10 @@ def test_centerline_residual_stock_overlay_is_returned_aligned_and_toggleable():
     assert 'id="vResidualToggle"' in html and 'id="vShowResidual"' in html
     assert "residual_preview_png" in backend and "_residual_mask_preview" in backend
     assert '"residual_cleanup_mask": residual_cleanup_mask' in engine
+    assert "def _classify_centerline_residual_mask" in engine
+    assert "residual_cleanup_machinable_mask" in engine and "residual_cleanup_too_narrow_mask" in engine
+    assert "residual_cleanup_machinable_pixels" in backend and "residual_cleanup_too_narrow_pixels" in backend
+    assert "Sin eje seguro" in html and "path-narrow" in html
     assert "function setVResidualPreview(encoded,planner)" in app
     assert "function drawVResidualPreview(ctx,width,height)" in app
     assert "$('vShowResidual').addEventListener('change',renderVWorkpiece)" in app

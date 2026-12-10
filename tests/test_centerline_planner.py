@@ -242,6 +242,51 @@ def test_centerline_emitted_g2_and_g3_arcs_are_accepted_by_stock_simulator():
 
 
 
+
+def test_centerline_residual_classifier_separates_safe_components_from_single_cell_details():
+    frame = E.WorkFrame(40.0, 40.0, 40, 40)
+    target = np.zeros((40, 40), dtype=bool)
+    target[5:25, 5:25] = True
+    target[32, 32] = True  # isolated one-cell detail cannot form a safe path
+    residual = target.copy()
+
+    machinable, too_narrow, machinable_components, too_narrow_components = (
+        E._classify_centerline_residual_mask(
+            residual, target, frame,
+            tool_angle=90.0, tool_tip_diameter=0.2,
+        )
+    )
+
+    assert machinable.shape == residual.shape
+    assert too_narrow.shape == residual.shape
+    assert np.all(~(machinable & too_narrow))
+    assert np.array_equal(machinable | too_narrow, residual)
+    assert machinable[15, 15]
+    assert too_narrow[32, 32]
+    assert machinable_components == 1
+    assert too_narrow_components == 1
+    assert int(machinable.sum()) == 400
+    assert int(too_narrow.sum()) == 1
+
+
+def test_centerline_residual_classifier_accepts_a_short_but_connected_two_cell_path():
+    frame = E.WorkFrame(20.0, 20.0, 20, 20)
+    target = np.zeros((20, 20), dtype=bool)
+    target[8, 8:10] = True
+
+    machinable, too_narrow, machinable_components, too_narrow_components = (
+        E._classify_centerline_residual_mask(
+            target, target, frame,
+            tool_angle=90.0, tool_tip_diameter=0.0,
+        )
+    )
+
+    assert machinable.sum() == 2
+    assert too_narrow.sum() == 0
+    assert machinable_components == 1
+    assert too_narrow_components == 0
+
+
 def test_centerline_cleanup_paths_reduce_uncovered_target_cells_each_round():
     frame = E.WorkFrame(60.0, 60.0, 60, 60)
     target = np.zeros((60, 60), dtype=bool)

@@ -1,5 +1,12 @@
 # LogoRaster V8 · Aether
 
+## V8.7.3 · clasificación de restos con la herramienta actual
+
+- Los componentes residuales conectados se clasifican según exista o no un eje central continuo de al menos dos celdas con holgura suficiente para alcanzar la profundidad mínima de corte de 0,03 mm.
+- La capa roja identifica componentes con una pasada adicional segura detectable; la capa ámbar identifica componentes sin un eje seguro con la V-bit y los parámetros actuales.
+- La respuesta CAM muestra los recuentos de celdas y componentes de ambas clases. La leyenda explica que el ámbar requiere revisar herramienta, profundidad o geometría.
+- La clasificación es conservadora y por componente conectado: no garantiza que cada celda marcada en rojo se elimine por completo ni sustituye una prueba física.
+
 ## V8.7.2 · limpieza residual adaptativa
 
 - El número máximo de rondas de limpieza del contorneado central se adapta al ancho máximo de las zonas objetivo y al radio físico de corte de la V-bit.
@@ -8,15 +15,6 @@
 - La cabecera NC y la respuesta CAM exponen rondas ejecutadas, máximo calculado y celdas residuales estimadas.
 - La interfaz muestra el presupuesto de limpieza aplicado junto al número de trazados y el residuo estimado.
 - Añadida capa roja transparente y opcional «Restos estimados» en la vista de diseño. Se genera a partir de la máscara residual final del motor, se alinea con la previsualización CAM y se puede ocultar independientemente de la trayectoria NC. La capa es una estimación raster y no una simulación volumétrica del material.
-
-## V8.7.1 · cobertura física y limpieza residual de línea central
-
-- La detección de material pendiente ya no ajusta cada punto de corte al centro de una celda CAM: conserva las coordenadas XY físicas de la pasada y usa un índice espacial de muestras de la V-bit.
-- Una celda solo se considera retirada cuando la envolvente de la herramienta cubre su rectángulo completo, no únicamente su centro. Se incluye un margen conservador por el muestreo entre puntos.
-- La limpieza residual puede repetir hasta tres rondas, volviendo a calcular la cobertura después de cada una para encontrar bolsillos que permanecían ocultos.
-- Se conservan componentes residuales pequeños de dos celdas que antes se descartaban como ruido.
-- La limpieza sigue limitando la profundidad y la huella de la fresa a la máscara original del dibujo.
-- Añadidas regresiones para la cuantización subcelda, la cobertura completa de celda y pequeños restos desconectados.
 
 ## V8.7.1 · cobertura física y limpieza residual de línea central
 

@@ -13,7 +13,9 @@ def test_vcarve_can_overlay_generated_toolpath_on_image_and_depth_views():
     assert "rgba(34,221,209,.96)" in app
     assert 'id="vToolpathToggle"' in html
     assert 'id="vShowToolpath"' in html
-    assert "La capa roja marca celdas del dibujo que el cálculo no considera cubiertas por completo; es una estimación raster." in html
+    assert "Rojo: componente con eje para una pasada adicional segura." in html
+    assert "Ámbar: no se detecta un eje seguro con esta herramienta y profundidad mínima." in html
+    assert ".path-narrow" in css
     assert ".v-toolpath-legend" in css
 
 

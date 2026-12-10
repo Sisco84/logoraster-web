@@ -97,13 +97,24 @@ def _image_b64(image) -> str:
 
 
 
-def _residual_mask_preview(mask: np.ndarray | None) -> str | None:
-    """Encode the final CAM residual mask as a transparent red overlay PNG."""
-    if mask is None:
+def _residual_mask_preview(machinable_mask: np.ndarray | None,
+                           too_narrow_mask: np.ndarray | None) -> str | None:
+    """Encode safe-cleanup candidates and too-narrow components in one overlay."""
+    if machinable_mask is None and too_narrow_mask is None:
         return None
-    residual = np.asarray(mask, dtype=bool)
-    rgba = np.zeros((*residual.shape, 4), dtype=np.uint8)
-    rgba[residual] = (245, 72, 58, 118)
+    shape = np.asarray(
+        machinable_mask if machinable_mask is not None else too_narrow_mask,
+        dtype=bool,
+    ).shape
+    machinable = (np.asarray(machinable_mask, dtype=bool)
+                  if machinable_mask is not None else np.zeros(shape, dtype=bool))
+    too_narrow = (np.asarray(too_narrow_mask, dtype=bool)
+                  if too_narrow_mask is not None else np.zeros(shape, dtype=bool))
+    if machinable.shape != too_narrow.shape or np.any(machinable & too_narrow):
+        raise ValueError("Las capas residuales deben ser del mismo tamaño y no solaparse.")
+    rgba = np.zeros((*shape, 4), dtype=np.uint8)
+    rgba[machinable] = (245, 72, 58, 118)
+    rgba[too_narrow] = (242, 170, 54, 150)
     return _image_b64(Image.fromarray(rgba, mode="RGBA"))
 
 def _mask_crop_bounds(mask: np.ndarray) -> tuple[int, int, int, int] | None:
@@ -457,10 +468,13 @@ def vcarve(
                 int(threshold), bool(invert), bool(crop), bool(keep_ratio),
             )
             aligned_preview = _image_b64(aligned_color_preview)
-            residual_preview = _residual_mask_preview(result.get("residual_cleanup_mask"))
+            residual_preview = _residual_mask_preview(
+                result.get("residual_cleanup_machinable_mask"),
+                result.get("residual_cleanup_too_narrow_mask"),
+            )
             moves = _parse_payload(nc_text)
             metrics = {k: result[k] for k in (
-                "step", "resolution", "planner", "residual_cleanup_paths", "residual_cleanup_pixels", "residual_cleanup_skeleton_pixels", "residual_cleanup_passes", "residual_cleanup_max_rounds", "residual_cleanup_remaining_pixels", "rapid_moves", "chains", "pixels", "black_pixels",
+                "step", "resolution", "planner", "residual_cleanup_paths", "residual_cleanup_pixels", "residual_cleanup_skeleton_pixels", "residual_cleanup_passes", "residual_cleanup_max_rounds", "residual_cleanup_remaining_pixels", "residual_cleanup_machinable_pixels", "residual_cleanup_too_narrow_pixels", "residual_cleanup_machinable_components", "residual_cleanup_too_narrow_components", "rapid_moves", "chains", "pixels", "black_pixels",
                 "black_percent", "runs", "lines", "cut_distance", "rapid_axis_distance", "time_minutes",
                 "time_text", "time_practical_low", "time_practical_high", "effective_max_depth", "max_path_depth",
                 "model_width_mm", "model_height_mm", "geometry_alerts")}
