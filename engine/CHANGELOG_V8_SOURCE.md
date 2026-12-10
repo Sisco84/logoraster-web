@@ -1,5 +1,12 @@
 # LogoRaster V8 · Aether
 
+## V8.7.7 · profundidad real y presupuesto global del barrido local
+
+- Los carriles locales mantienen una profundidad constante por trazado: el mínimo seguro de sus puntos. Así, la huella simulada no supone que la fresa corta a una profundidad creciente durante el desplazamiento XY cuando el emisor realiza el descenso vertical al final del tramo.
+- El presupuesto de barrido se aplica al cálculo completo, sumando las rondas: máximo 8.000 trazados y 75.000 puntos entre las tres pasadas locales.
+- La API, el área CAM y los comentarios NC muestran también el total de puntos usados.
+- Añadidas regresiones para la profundidad constante por carril y el agotamiento progresivo del presupuesto global.
+
 ## V8.7.6 · barrido local para bolsillos residuales amplios
 
 - Además de las pasadas por eje central, el contorneado puede añadir carriles locales sobre componentes residuales amplios y conectados, cubriendo bolsillos interiores que no se resuelven bien con un único esqueleto.
