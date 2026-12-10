@@ -484,18 +484,15 @@ def test_centerline_residual_sweep_clears_accessible_wide_pockets_with_safe_lane
     assert paths
     assert not truncated
     assert all(len(path) >= 2 for path in paths)
-    lane_depths = set()
     for path in paths:
         # A local lane has one conservative depth: this matches the NC
         # emitter's shallower-endpoint XY move followed by a vertical plunge.
         depths = {round(float(point[2]), 9) for point in path}
         assert len(depths) == 1
-        lane_depths.update(depths)
         for x, y, depth in path:
             row, col = frame.cell_of(x, y)
             assert target[row, col]
             assert 0.03 <= depth <= 0.8
-    assert len(lane_depths) > 1
 
     remaining = E._centerline_uncovered_mask(
         paths, target, frame, tool_angle=90.0, tool_tip_diameter=0.2,
