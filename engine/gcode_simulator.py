@@ -149,19 +149,21 @@ def move_duration_seconds(move: Move, *, rapid_feed: float = 5000.0, default_fee
 
 
 def move_timeline_seconds(moves: Iterable[Move], *, rapid_feed: float = 5000.0,
-                          default_feed: float = 3000.0) -> list[float]:
-    """Return cumulative G-code time at the start and end of every move."""
-    timeline = [0.0]
-    for move in moves:
-        timeline.append(timeline[-1] + move_duration_seconds(
-            move, rapid_feed=rapid_feed, default_feed=default_feed))
+                          default_feed: float = 3000.0) -> np.ndarray:
+    """Return cumulative G-code times in a compact float64 array."""
+    move_list = moves if isinstance(moves, list) else list(moves)
+    timeline = np.empty(len(move_list) + 1, dtype=np.float64)
+    timeline[0] = 0.0
+    for index, move in enumerate(move_list):
+        timeline[index + 1] = timeline[index] + move_duration_seconds(
+            move, rapid_feed=rapid_feed, default_feed=default_feed)
     return timeline
 
 
 def position_at_time(moves: Iterable[Move], timeline: Iterable[float], elapsed: float):
     """Locate the current G-code move and interpolate XYZ at elapsed seconds."""
     move_list = moves if isinstance(moves, list) else list(moves)
-    times = timeline if isinstance(timeline, list) else list(timeline)
+    times = timeline if isinstance(timeline, (list, np.ndarray)) else list(timeline)
     if not move_list:
         return None, 0.0, None
     t = max(0.0, float(elapsed))
@@ -189,7 +191,7 @@ def frame_elapsed_seconds(moves: Iterable[Move], frame_move_indices: Iterable[in
     result = []
     for index in frame_indices:
         completed = max(0, min(len(move_list), int(index) + 1))
-        result.append(cumulative[completed])
+        result.append(float(cumulative[completed]))
     # The first snapshot is the uncut stock, regardless of its sentinel index.
     result[0] = 0.0
     return result
@@ -1030,7 +1032,7 @@ def create_stock_final_display_state(result: StockResult):
 
 
 def advance_stock_playback(result: StockResult, state: StockPlaybackState, elapsed: float,
-                            *, timeline: list[float] | None = None,
+                            *, timeline: np.ndarray | list[float] | None = None,
                             frame_times: list[float] | None = None) -> tuple[StockPlaybackState, tuple[float,float,float] | None]:
     """Cut only newly reached tool samples and return the interpolated cutter XYZ.
 
@@ -1041,7 +1043,7 @@ def advance_stock_playback(result: StockResult, state: StockPlaybackState, elaps
     if not moves:return state,None
     if timeline is None:timeline=move_timeline_seconds(moves)
     if frame_times is None:frame_times=frame_elapsed_seconds(moves,result.frame_move_indices)
-    total=timeline[-1] if timeline else 0.0
+    total=timeline[-1] if len(timeline) else 0.0
     t=max(0.0,min(float(total),float(elapsed)))
 
     # Rewinding restores the nearest earlier computed snapshot, then replays only
