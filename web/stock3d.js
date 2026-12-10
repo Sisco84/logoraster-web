@@ -256,7 +256,7 @@
         for(let q=0;q<4;q++){gridN.push(0,1,0);gridC.push(.16,.27,.34);}
       }
       const grid=makeMesh(gridP,gridN,gridC,null,gl.LINES);
-      return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,contactMesh,contactPositions,contactVisible:false,contactRadius:0,toolSpec:{kind,diameter,angle:Number(t.angle)||120,tipDiameter:tip},toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights};
+      return {top,sides,toolMesh,grid,frame,stats,cx,cy,maxDim,verticalScale,coneH,radiusTop,contactMesh,contactPositions,contactVisible:false,contactRadius:0,toolSpec:{kind,diameter,angle:Number(t.angle)||120,tipDiameter:tip},toolPosition:data.tool_position,depthSign:frame.depth_sign||-1,surfaceShape:[ny,nx],surfacePositions:pos,surfaceNormals:norm,surfaceColors:col};
     }
     function buildStock(data){
       pendingMeshes=[];
@@ -619,15 +619,15 @@
       }
       if(!scanBounds){lastPlaybackFrame=frameKey;return true;}
       const [scanMinI,scanMinJ,scanMaxI,scanMaxJ]=scanBounds;
-      const {surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,surfaceHeights:heights,maxDim,verticalScale,frame,stats}=meshes;
+      const {surfacePositions:pos,surfaceNormals:norm,surfaceColors:col,maxDim,verticalScale,frame,stats}=meshes;
       const halfLookup=getHalfFloatLookup();
       let minI=nx,minJ=ny,maxI=-1,maxJ=-1;
       for(let j=scanMinJ;j<=scanMaxJ;j++)for(let i=scanMinI;i<=scanMaxI;i++){
         const k=j*nx+i,q=k*3;
         const a=halfLookup[playbackSurfaceFrames[offset0+k]],b=halfLookup[playbackSurfaceFrames[offset1+k]];
         const value=a+(b-a)*blend,nextHeight=value/maxDim*verticalScale;
-        if(Math.abs(nextHeight-heights[k])<1e-9)continue;
-        heights[k]=nextHeight;pos[q+1]=nextHeight;
+        if(Math.abs(nextHeight-pos[q+1])<1e-9)continue;
+        pos[q+1]=nextHeight;
         const depth=Math.max(0,-value),ratio=clamp(depth/Math.max(.05,-stats.minimum_z),0,1);
         if(depth<.003){col[q]=.16;col[q+1]=.55;col[q+2]=.65;}else{col[q]=.91-.13*ratio;col[q+1]=.59-.20*ratio;col[q+2]=.22+.025*ratio;}
         minI=Math.min(minI,i);maxI=Math.max(maxI,i);minJ=Math.min(minJ,j);maxJ=Math.max(maxJ,j);
@@ -641,7 +641,7 @@
       const invYEdge=invXEdge,invYInner=invXInner;
       for(let j=normalMinJ;j<=normalMaxJ;j++)for(let i=normalMinI;i<=normalMaxI;i++){
         const k=j*nx+i,q=k*3;
-        const left=heights[j*nx+Math.max(0,i-1)],right=heights[j*nx+Math.min(nx-1,i+1)],down=heights[Math.max(0,j-1)*nx+i],up=heights[Math.min(ny-1,j+1)*nx+i];
+        const left=pos[(j*nx+Math.max(0,i-1))*3+1],right=pos[(j*nx+Math.min(nx-1,i+1))*3+1],down=pos[(Math.max(0,j-1)*nx+i)*3+1],up=pos[(Math.min(ny-1,j+1)*nx+i)*3+1];
         const dx=(right-left)*(i===0||i===nx-1?invXEdge:invXInner);
         const dz=(up-down)*(j===0||j===ny-1?invYEdge:invYInner);
         let ax=-dx,ay=1,az=-dz,n=Math.hypot(ax,ay,az)||1;norm[q]=ax/n;norm[q+1]=ay/n;norm[q+2]=az/n;
