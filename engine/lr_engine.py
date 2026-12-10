@@ -41,7 +41,7 @@ from geometry_v5 import (build_distance_field, build_vbit_depth_map, build_vbit_
 from zdepth_v6 import (load_heightmap, zdepth_grid, shaded_relief, generate_zdepth_gcode,
                        compensate_toolpath_heightmap, simulate_tool_sweep, validate_gcode_file)
 
-VERSION = "8.7.0"
+VERSION = "8.7.1"
 FIRST_APPROACH_FEED = 300.0  # mm/min: aproximación inicial XY y descenso a Z Travel
 
 
@@ -1347,26 +1347,36 @@ def _centerline_paths_from_image(input_file, frame, threshold, invert, crop,
 
 
 
-def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_diameter, max_depth):
-    """Find uncut target cells and generate safe centreline cleanup passes.
+def _centerline_uncovered_mask(paths, target_mask, frame, tool_angle, tool_tip_diameter):
+    """Return target cells not fully covered by the real, continuous V-bit sweep.
 
-    Coverage is estimated from the real V-bit radius at each interpolated
-    centreline position. Cleanup paths are then skeletonized from uncovered
-    interior material and depth-limited against the original target boundary.
+    Path samples retain their physical XY positions instead of being snapped to
+    CAM-cell centres. A cell is considered cleared only when the cutter envelope
+    covers its complete footprint, with a conservative allowance for sampling.
     """
-    from scipy import ndimage
+    from scipy.spatial import cKDTree
 
     target = np.asarray(target_mask, dtype=bool)
+    residual = np.zeros_like(target)
     if not target.any() or not paths:
-        return [], 0, 0
+        return target.copy()
+
     sy, sx = float(frame.step_y), float(frame.step_x)
     tan_half = math.tan(math.radians(float(tool_angle) * 0.5))
     tip_radius = max(0.0, float(tool_tip_diameter)) * 0.5
-    path_radius = np.zeros(target.shape, dtype=np.float32)
-    sample_spacing = max(0.025, min(sx, sy) * 0.5)
+    total_length = 0.0
+    for path in paths:
+        points = np.asarray(path, dtype=np.float64)
+        if len(points) >= 2:
+            total_length += float(np.hypot(
+                np.diff(points[:, 0]), np.diff(points[:, 1])
+            ).sum())
 
-    # Rasterize each 3D centreline at half-cell intervals, retaining the
-    # largest physical cutting radius that reaches each CAM cell.
+    # Sub-cell spacing keeps the continuous sweep accurate while bounding the
+    # spatial index on unusually dense native-resolution artwork.
+    sample_spacing = max(0.025, min(sx, sy) * 0.25, total_length / 300_000.0)
+    sample_xy = []
+    sample_radii = []
     for path in paths:
         points = np.asarray(path, dtype=np.float64)
         if len(points) < 2:
@@ -1382,27 +1392,68 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
                 row, col = frame.cell_of(x, y)
                 if (0 <= row < target.shape[0] and 0 <= col < target.shape[1]
                         and target[row, col]):
-                    radius = tip_radius + depth * tan_half
-                    if radius > path_radius[row, col]:
-                        path_radius[row, col] = radius
+                    sample_xy.append((x, y))
+                    sample_radii.append(tip_radius + depth * tan_half)
 
-    path_cells = path_radius > 0.0
-    if not path_cells.any():
-        return [], int(target.sum()), 0
-    distances, nearest = ndimage.distance_transform_edt(
-        ~path_cells, sampling=(sy, sx), return_indices=True
+    if not sample_xy:
+        return target.copy()
+
+    tree = cKDTree(np.asarray(sample_xy, dtype=np.float64))
+    radii = np.asarray(sample_radii, dtype=np.float32)
+    target_indices = np.flatnonzero(target)
+    flat_residual = residual.ravel()
+    half_cell_diagonal = 0.5 * math.hypot(sx, sy)
+    sample_uncertainty = sample_spacing * 0.5
+    target_width = target.shape[1]
+
+    # Query in bounded batches: full-resolution CAM masks can contain millions
+    # of cells, and the coverage check must not allocate a second full XY mesh.
+    batch_size = 65_536
+    for offset in range(0, target_indices.size, batch_size):
+        indices = target_indices[offset:offset + batch_size]
+        rows = indices // target_width
+        cols = indices - rows * target_width
+        query_xy = np.column_stack((
+            frame.xmin + (cols.astype(np.float64) + 0.5) * sx,
+            frame.ymax - (rows.astype(np.float64) + 0.5) * sy,
+        ))
+        distances, nearest = tree.query(query_xy, k=1)
+        nearest_radii = radii[np.asarray(nearest, dtype=np.intp)]
+        fully_covered = (
+            distances + half_cell_diagonal + sample_uncertainty
+            <= nearest_radii + 1e-6
+        )
+        flat_residual[indices] = ~fully_covered
+
+    return residual
+
+
+def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_diameter, max_depth):
+    """Find uncut target cells and generate safe centreline cleanup passes.
+
+    Coverage is checked against continuous XY samples and complete CAM-cell
+    footprints. Cleanup skeletons remain bounded by the original target mask
+    and the real V-bit clearance.
+    """
+    from scipy import ndimage
+
+    target = np.asarray(target_mask, dtype=bool)
+    if not target.any() or not paths:
+        return [], 0, 0
+    sy, sx = float(frame.step_y), float(frame.step_x)
+    residual = _centerline_uncovered_mask(
+        paths, target, frame, tool_angle, tool_tip_diameter
     )
-    nearest_radius = path_radius[nearest[0], nearest[1]]
-    residual = target & (distances > nearest_radius + 1e-6)
     residual_pixels = int(residual.sum())
-    del distances, nearest, nearest_radius, path_radius, path_cells
-    if residual_pixels < 4:
+    if residual_pixels < 2:
         return [], residual_pixels, 0
 
     labels, component_count = ndimage.label(residual, structure=np.ones((3, 3), dtype=np.uint8))
     if component_count:
         sizes = np.bincount(labels.ravel())
-        keep = sizes >= 4
+        # Keep two-cell islands: the previous four-cell noise filter could
+        # silently discard small but physically real pockets of uncut stock.
+        keep = sizes >= 2
         keep[0] = False
         residual &= keep[labels]
     if not residual.any():
@@ -1451,6 +1502,7 @@ def _centerline_residual_paths(paths, target_mask, frame, tool_angle, tool_tip_d
         flush_segment()
 
     return _order_centerline_paths(output), residual_pixels, int(skeleton.sum())
+
 
 
 def _simplify_centerline_world(path, tolerance_mm=0.025, max_segment_mm=1.5, tool_angle=90.0):
@@ -1899,16 +1951,38 @@ def png_to_gcode(
     residual_cleanup_skeleton_pixels = 0
     centerline_source_size = None
     centerline_pixels = None
+    residual_cleanup_remaining_pixels = 0
+    residual_cleanup_passes = 0
     if planner == "centerline":
         native_centerline_paths, centerline_source_size, centerline_pixels = _centerline_paths_from_image(
             input_file, frame, threshold, invert, crop, tool_angle, tool_tip_diameter, effective_max_depth
         )
-        residual_cleanup_paths, residual_cleanup_pixels, residual_cleanup_skeleton_pixels = (
-            _centerline_residual_paths(
-                native_centerline_paths, target_mask, frame, tool_angle,
+        working_centerline_paths = list(native_centerline_paths)
+        # Re-evaluate the residual after each cleanup round. A second or third
+        # round can expose pockets that were hidden by the first raster estimate.
+        for cleanup_round in range(3):
+            new_cleanup_paths, residual_before, skeleton_pixels = _centerline_residual_paths(
+                working_centerline_paths, target_mask, frame, tool_angle,
                 tool_tip_diameter, effective_max_depth,
             )
-        )
+            if cleanup_round == 0:
+                residual_cleanup_pixels = residual_before
+            residual_cleanup_remaining_pixels = residual_before
+            if not new_cleanup_paths:
+                break
+
+            trial_paths = working_centerline_paths + new_cleanup_paths
+            _next_paths, residual_after, _next_skeleton = _centerline_residual_paths(
+                trial_paths, target_mask, frame, tool_angle,
+                tool_tip_diameter, effective_max_depth,
+            )
+            residual_cleanup_paths.extend(new_cleanup_paths)
+            residual_cleanup_skeleton_pixels += skeleton_pixels
+            residual_cleanup_passes += 1
+            working_centerline_paths = trial_paths
+            residual_cleanup_remaining_pixels = residual_after
+            if residual_after >= residual_before or residual_after == 0:
+                break
     g, n_runs = build_raster_program(
         mask, safe_adaptive_depth, depth_mm=depth_mm, frame=frame, planner=planner,
         adaptive=adaptive_vcarve, feed_cut=feed_cut, feed_plunge=feed_plunge,
@@ -1936,7 +2010,7 @@ def png_to_gcode(
         f"(Husillo S{int(spindle)} | Z seguridad {z_safe:g} | Z desplazamiento {z_travel:g})",
         f"(Pixels negros: {black_pixels:,}/{mask.size:,} ({black_percent:.1f}%) | planificador {planner} | pasadas: {n_runs})",
         *([f"(Eje central nativo: {centerline_source_size[0]}x{centerline_source_size[1]} px | puntos: {centerline_pixels:,})"] if centerline_source_size else []),
-        *([f"(Limpieza residual: {len(residual_cleanup_paths)} trazados | {residual_cleanup_pixels:,} celdas candidatas | esqueleto {residual_cleanup_skeleton_pixels:,} px)"] if planner == "centerline" else []),
+        *([f"(Limpieza residual: {residual_cleanup_passes} pasadas | {len(residual_cleanup_paths)} trazados | {residual_cleanup_pixels:,} celdas iniciales | {residual_cleanup_remaining_pixels:,} residuales estimadas)"] if planner == "centerline" else []),
         f"(Distancia corte aprox: {g.cut_distance:.1f} mm | rapido eje dominante: {g.rapid_distance_axis:.1f} mm)",
         f"(Tiempo teorico: {fmt_time(g.minutes)}; sin aceleraciones ni retardos)",
         f"(Estimacion practica orientativa: {fmt_time(g.minutes * 1.20)} a {fmt_time(g.minutes * 1.40)})",
@@ -1979,6 +2053,8 @@ def png_to_gcode(
         "residual_cleanup_paths": len(residual_cleanup_paths or []),
         "residual_cleanup_pixels": int(residual_cleanup_pixels),
         "residual_cleanup_skeleton_pixels": int(residual_cleanup_skeleton_pixels),
+        "residual_cleanup_passes": int(residual_cleanup_passes),
+        "residual_cleanup_remaining_pixels": int(residual_cleanup_remaining_pixels),
         "rapid_moves": g.rapid_moves,
         "chains": n_runs,
         "pixels": mask.size,
