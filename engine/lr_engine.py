@@ -1954,6 +1954,7 @@ def png_to_gcode(
     residual_cleanup_remaining_pixels = 0
     residual_cleanup_passes = 0
     if planner == "centerline":
+        residual_cleanup_paths = []
         native_centerline_paths, centerline_source_size, centerline_pixels = _centerline_paths_from_image(
             input_file, frame, threshold, invert, crop, tool_angle, tool_tip_diameter, effective_max_depth
         )
