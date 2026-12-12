@@ -8,8 +8,8 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=aula-control-states-7"' in html
-    assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
+    assert 'href="/assets/ui-aether.css?v=cam-ribbon-context-1"' in html
+    assert '<script src="/assets/ui-aether.js?v=cam-ribbon-context-1"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
     assert '<script src="/assets/app.js?v=cam-tool-application-2"></script>' in html
     assert 'option value="centerline"' in html
@@ -160,8 +160,8 @@ def test_desktop_toolbar_compaction_does_not_change_mobile_breakpoint_layout():
 def test_compact_toolbar_frontend_assets_are_cache_busted():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=aula-control-states-7"' in html
-    assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
+    assert 'href="/assets/ui-aether.css?v=cam-ribbon-context-1"' in html
+    assert '<script src="/assets/ui-aether.js?v=cam-ribbon-context-1"></script>' in html
 
 
 def test_nc_studio_keeps_2d_and_3d_trajectory_choice_visible_separate_from_sim_tabs():
@@ -232,3 +232,33 @@ def test_webgl2_context_retries_without_forced_high_performance_attribute():
 def test_stock3d_uses_fresh_cache_key_after_cone_geometry_scope_fix():
     html = Path("web/index.html").read_text(encoding="utf-8")
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
+
+
+def test_cam_ribbon_adds_persistent_section_navigation_and_live_tool_context():
+    ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
+    css = Path("web/ui-aether.css").read_text(encoding="utf-8")
+    html = Path("web/index.html").read_text(encoding="utf-8")
+
+    assert "function buildCamRibbon(prefix, id)" in ui
+    assert "column.insertBefore(ribbon, column.firstChild)" in ui
+    assert "panel.scrollIntoView" in ui
+    assert "setAttribute('aria-controls', panel.id)" in ui
+    assert "setAttribute('aria-pressed', active ? 'true' : 'false')" in ui
+    assert "toolSummary.setAttribute('aria-live', 'polite')" in ui
+    assert "picker.appendChild(typeField)" in ui
+    assert "libraryTrigger.click()" in ui
+    assert "buildCamRibbon('v','mode-vcarve')" in ui
+    assert "buildCamRibbon('z','mode-zdepth')" in ui
+    assert 'id="zToolType"' in html
+    assert 'id="vOpenToolLibrary"' in html and 'id="zOpenToolLibrary"' in html
+    assert ".aether-cam-ribbon{" in css
+    assert ".aether-cam-ribbon-tab.active" in css
+    assert "body[data-theme=\"aula\"] .aether-cam-ribbon-tab.active" in css
+    assert ".aether-cam-ribbon-type-field" in css
+    assert ".aether-cam-ribbon~.settings-panel{scroll-margin-top:118px}" in css
+
+
+def test_cam_ribbon_assets_use_fresh_cache_keys():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    assert 'href="/assets/ui-aether.css?v=cam-ribbon-context-1"' in html
+    assert '<script src="/assets/ui-aether.js?v=cam-ribbon-context-1"></script>' in html
