@@ -67,7 +67,7 @@ def test_saved_tool_geometry_can_be_applied_without_a_material_cut_profile():
     handler = library[library.index("$('ncToolApplyCam').addEventListener"):library.index("$('ncToolApply').addEventListener")]
 
     assert "const hasProfile=profileKeys.some" in function
-    assert "toolApplied:true,profileApplied:hasProfile" in function
+    assert "toolApplied:true,profileApplied:profileFieldsApplied" in function
     assert "const profile=activeCutProfiles[selectedMaterial]||{};" in handler
     assert "if(!profile||!Object.keys(profile)" not in handler
     assert "Aplicar herramienta a CAM" in html
