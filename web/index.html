@@ -353,10 +353,10 @@
                     <label class="field"><span>Paso lateral (mm)</span><input id="ncParamStepOver" type="number" min="0.01" step="0.1" placeholder="Sin definir"></label>
                     <label class="field span-2"><span>Fuente / referencia del parámetro</span><input id="ncParamSource" maxlength="160" placeholder="Manual de herramienta, fabricante, ensayo propio…"></label>
                   </div>
-                  <p class="nc-library-footnote">Estos datos son referencias configuradas por el usuario. LogoRaster no aplica perfiles automáticamente: utiliza «Aplicar perfil a CAM», revisa los campos y genera el NC cuando estés conforme. Contrasta siempre los datos con el fabricante, material, montaje y límites reales de la máquina.</p>
+                  <p class="nc-library-footnote">Estos datos son referencias configuradas por el usuario. LogoRaster no aplica perfiles automáticamente: utiliza «Aplicar herramienta a CAM». La geometría se aplica aunque no exista perfil de corte; los avances y el husillo solo cambian cuando hay parámetros guardados para el material seleccionado. Contrasta siempre los datos con el fabricante, material, montaje y límites reales de la máquina.</p>
                 </section>
                 <p class="nc-library-footnote">La biblioteca se conserva localmente y también puede subirse/restaurarse manualmente en tu cuenta. Las revisiones protegen los cambios realizados desde otros dispositivos. La geometría se aplica a la simulación de material 3D; no modifica el G-code ni sustituye la verificación física de la herramienta y su montaje.</p>
-                <div class="nc-tool-form-actions"><button class="btn secondary" id="ncToolSave" type="button">Guardar herramienta</button><button class="btn secondary" id="ncToolApplyCam" type="button">Aplicar perfil a CAM</button><button class="btn primary" id="ncToolApply" type="button">Aplicar a NC Studio</button></div>
+                <div class="nc-tool-form-actions"><button class="btn secondary" id="ncToolSave" type="button">Guardar herramienta</button><button class="btn secondary" id="ncToolApplyCam" type="button">Aplicar herramienta a CAM</button><button class="btn primary" id="ncToolApply" type="button">Aplicar a NC Studio</button></div>
               </div>
             </div>
           </div>
@@ -370,9 +370,9 @@
   <script src="/assets/project-recovery.js?v=project-recovery-2"></script>
   <script src="/assets/account.js?v=project-recovery-2"></script>
   <script src="/assets/playback-core.js?v=stock-playback-live-1"></script>
-  <script src="/assets/nc-library.js?v=tool-cloud-sync-1"></script>
+  <script src="/assets/nc-library.js?v=tool-cam-apply-2"></script>
   <script src="/assets/nc-tutorials.js"></script>
-  <script src="/assets/app.js?v=centerline-residual-lane-sweep-1"></script>
+  <script src="/assets/app.js?v=cam-tool-application-2"></script>
   <script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>
 </body>
 </html>
