@@ -1681,6 +1681,9 @@ body[data-theme="aula"] .aether-cam-library-btn:hover{border-color:#075f66;backg
   .aether-cam-ribbon{padding:7px;gap:7px}
   .aether-cam-ribbon-tab{min-height:31px;padding:6px 8px;font-size:8px}
   .aether-cam-ribbon-tools{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+  .aether-cam-tool-meta{grid-column:1;grid-row:1}
+  .aether-cam-ribbon-picker{grid-column:1;grid-row:2}
+  .aether-cam-library-btn{grid-column:2;grid-row:1/span 2;align-self:stretch}
   .aether-cam-tool-mark{width:27px;height:27px;flex-basis:27px}
   .aether-cam-tool-caption{font-size:7px}
   .aether-cam-tool-summary{font-size:8px}
