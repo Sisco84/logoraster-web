@@ -26,13 +26,17 @@ except Exception:  # nearest-neighbour fallback remains available
 
 def load_heightmap(path, resolution, keep_ratio=True, invert=False, gamma=1.0,
                    contrast=1.0, brightness=0.0, max_depth=5.0, white_offset=1.0,
-                   crop_black=False, black_threshold=0, shape=None):
-    """Return grayscale preview, depth amount and Z map.
+                   crop_black=False, black_threshold=0, shape=None,
+                   exclude_black=False, black_mask_threshold=24, return_mask=False):
+    """Return grayscale preview, depth amount, Z map and optional black-zone mask.
 
     Black maps to -max_depth and white to +white_offset. Optional black-margin
     cropping trims only the outer bounding box of pixels brighter than threshold.
+    When exclude_black is enabled, effective grayscale pixels at or below
+    black_mask_threshold are kept as untouched stock rather than machined.
     """
-    vals = [resolution, gamma, contrast, max_depth, white_offset, brightness, black_threshold]
+    vals = [resolution, gamma, contrast, max_depth, white_offset, brightness,
+            black_threshold, black_mask_threshold]
     if any(not math.isfinite(float(v)) for v in vals):
         raise ValueError("Los parámetros Z-Depth deben ser valores finitos.")
     if resolution < 8 or resolution > 2500:
@@ -41,6 +45,8 @@ def load_heightmap(path, resolution, keep_ratio=True, invert=False, gamma=1.0,
         raise ValueError("Gamma, contraste y profundidad deben ser positivos; offset no puede ser negativo.")
     if not 0 <= int(black_threshold) <= 254:
         raise ValueError("El umbral de recorte negro debe estar entre 0 y 254.")
+    if not 0 <= int(black_mask_threshold) <= 254:
+        raise ValueError("El umbral de exclusión de negro debe estar entre 0 y 254.")
 
     im = Image.open(path)
     im = ImageOps.exif_transpose(im)
@@ -60,8 +66,7 @@ def load_heightmap(path, resolution, keep_ratio=True, invert=False, gamma=1.0,
         active_cols = np.flatnonzero(np.any(crop_values > int(black_threshold), axis=0))
         if active_rows.size and active_cols.size:
             # Reduce by axis instead of materialising one pair of full-image
-            # coordinate arrays for every active pixel (large reliefs can have
-            # millions of samples).
+            # coordinate arrays for every active pixel (large reliefs can have millions of samples).
             im = im.crop((
                 int(active_cols[0]), int(active_rows[0]),
                 int(active_cols[-1]) + 1, int(active_rows[-1]) + 1,
@@ -87,12 +92,34 @@ def load_heightmap(path, resolution, keep_ratio=True, invert=False, gamma=1.0,
         gray = 1.0 - gray
     gray = np.clip(gray, 0.0, 1.0)
     normalized = np.power(gray, float(gamma))
-    depth = (1.0 - normalized) * float(max_depth)
-    z = float(white_offset) - ((float(white_offset) + float(max_depth)) / float(max_depth)) * depth
+    depth = ((1.0 - normalized) * float(max_depth)).astype(np.float32)
+    z = (float(white_offset) - ((float(white_offset) + float(max_depth)) / float(max_depth)) * depth).astype(np.float32)
+
+    exclusion_mask = None
+    mask_preview = None
+    if exclude_black:
+        # Classify the map after inversion, contrast, brightness, resizing and
+        # gamma so the threshold always matches the effective relief preview.
+        exclusion_mask = normalized <= (int(black_mask_threshold) / 255.0)
+        # A masked sample is stock, not a deep cut. Keeping its requested
+        # surface at Z0 also makes cutter compensation preserve the region.
+        depth[exclusion_mask] = 0.0
+        z[exclusion_mask] = float(white_offset)
+
     # Preview the effective map (after inversion and image adjustments), so the
     # image shown to the operator matches the generated Z surface.
     preview = Image.fromarray(np.uint8(np.clip(np.round(normalized * 255.0), 0, 255)), mode="L")
-    return preview, depth.astype(np.float32), z.astype(np.float32)
+    if exclusion_mask is not None and np.any(exclusion_mask):
+        preview_rgb = np.asarray(preview.convert("RGB"), dtype=np.float32).copy()
+        excluded_color = np.asarray((238.0, 132.0, 55.0), dtype=np.float32)
+        preview_rgb[exclusion_mask] = (
+            preview_rgb[exclusion_mask] * 0.34 + excluded_color * 0.66
+        )
+        mask_preview = Image.fromarray(np.uint8(np.clip(np.round(preview_rgb), 0, 255)), mode="RGB")
+
+    if return_mask:
+        return preview, depth, z, exclusion_mask, mask_preview
+    return preview, depth, z
 
 
 @lru_cache(maxsize=16)
@@ -514,6 +541,37 @@ def _extract_runs(active, zmap, size_x_mm, size_y_mm, x_left=None, y_top=None):
     return runs
 
 
+
+def _linear_bottom_up_order(runs, bidirectional=True):
+    """Order raster runs from the lowest image row to the highest.
+
+    Image row zero is +Y, so descending row indices machine from -Y towards
+    +Y. Adjacent rows alternate X direction (serpentine raster); disconnected
+    runs remain in their row's left-to-right or right-to-left sequence instead
+    of being reordered by nearest-neighbour distance.
+    """
+    if not runs:
+        return []
+    by_row = {}
+    for run in runs:
+        by_row.setdefault(int(run["row"]), []).append(run)
+
+    ordered = []
+    rows = sorted(by_row, reverse=True)
+    for row_index, row in enumerate(rows):
+        row_runs = sorted(
+            by_row[row],
+            key=lambda run: float(run["pts"][0][0]),
+        )
+        reverse_row = bool(bidirectional and row_index % 2 == 1)
+        if reverse_row:
+            row_runs.reverse()
+        for run in row_runs:
+            points = run["pts"][::-1] if reverse_row else run["pts"]
+            ordered.append({"row": row, "pts": points})
+    return ordered
+
+
 def _nearest_order(runs, start_xy, bidirectional=True, link_context=None):
     """Order runs by proximity, optionally estimating the cost of safe links.
 
@@ -815,12 +873,13 @@ def zdepth_grid(size_x_mm, size_y_mm, step_mm, resolution):
 def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm=None,
         resolution=500, max_depth=5.0, white_offset=1.0, gamma=1.0, contrast=1.0,
         brightness=0.0, invert=False, keep_ratio=True, crop_black=False, black_threshold=0,
+        exclude_black=False, black_mask_threshold=24,
         step_mm=0.5, feed_cut=3000.0, feed_plunge=700.0, rapid=5000.0,
         z_safe=10.0, z_travel=1.0, spindle=10000, raster_mode="bidirectional",
         tool_type="flat", tool_diameter=3.175, tool_angle=90.0,
         tool_tip_diameter=0.0, tool_cut_length=20.0, min_depth_useful=0.03,
-        compensate_tool=True, optimize_paths=True, origin=(0.5, 0.5)):
-    """Prepare compensated heightmap, optimize runs and emit safe segmented G-code."""
+        compensate_tool=True, optimize_paths=False, origin=(0.5, 0.5)):
+    """Prepare compensated heightmap, order raster bottom-up and emit safe segmented G-code."""
     size_y_mm = float(size_y_mm if size_y_mm is not None else size_x_mm)
     numeric = {"size X": size_x_mm, "size Y": size_y_mm, "max depth": max_depth,
         "offset": white_offset, "step": step_mm, "feed": feed_cut, "plunge": feed_plunge,
@@ -860,8 +919,12 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
     res, nx, ny = zdepth_grid(size_x_mm, size_y_mm, step_mm, resolution)
     if nx * ny > 2_500_000:
         raise ValueError("Mapa demasiado grande; aumenta el paso de mecanizado")
-    im, depth, raw_z = load_heightmap(input_path, res, keep_ratio, invert, gamma,
-        contrast, brightness, max_depth, white_offset, crop_black, black_threshold, shape=(ny, nx))
+    im, depth, raw_z, exclusion_mask, mask_preview = load_heightmap(
+        input_path, res, keep_ratio, invert, gamma, contrast, brightness,
+        max_depth, white_offset, crop_black, black_threshold, shape=(ny, nx),
+        exclude_black=bool(exclude_black), black_mask_threshold=int(black_mask_threshold),
+        return_mask=True,
+    )
     step_x, step_y = size_x_mm / nx, size_y_mm / ny
     x_left, y_top = -fx * size_x_mm, (1.0 - fy) * size_y_mm
 
@@ -900,9 +963,20 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         "z_safe": z_safe, "z_travel": z_travel,
         "rapid": rapid, "feed_cut": feed_cut, "feed_plunge": feed_plunge,
     }
-    ordered = _nearest_order(
-        runs, (0.0, 0.0), raster_mode == "bidirectional", link_context=link_context
-    ) if optimize_paths else runs
+    linear_bottom_up = not bool(optimize_paths)
+    ordered = (
+        _nearest_order(runs, (0.0, 0.0), raster_mode == "bidirectional", link_context=link_context)
+        if optimize_paths else
+        _linear_bottom_up_order(runs, bidirectional=(raster_mode == "bidirectional"))
+    )
+    ordered_rows = sorted({int(run["row"]) for run in ordered}, reverse=True)
+    first_line_row = next(
+        (row for row in ordered_rows if any(
+            int(run["row"]) == row and len(run["pts"]) > 1 for run in ordered
+        )),
+        ordered_rows[0] if ordered_rows else None,
+    )
+    first_line_feed = 150.0
     lines = [f"(LogoRaster V6.5 Z-Depth | {os.path.basename(input_path)})",
         f"(Generated {datetime.datetime.now():%Y-%m-%d %H:%M})",
         "(Heightmap: black=max depth; white=surface offset; compensated cutter-centre path)",
@@ -912,6 +986,9 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         f"(Resolution {nx}x{ny}; spacing X {step_x:.4f}, Y {step_y:.4f} mm; min useful {min_depth_useful:.3f} mm)",
         f"(Tool {tool_type}; dia {tool_diameter:g}; tip {tool_tip_diameter:g}; angle {tool_angle:g}; effective radius {tool_radius:.3f} mm)",
         f"(Cutter compensation {'ON' if compensate_tool else 'OFF'}; nearest-run optimization {'ON' if optimize_paths else 'OFF'})",
+        f"(Path order: {'nearest-run' if optimize_paths else 'linear bottom-up raster; rows alternate direction'})",
+        f"(First complete raster row: F{first_line_feed:g}; other rows: F{feed_cut:g})",
+        f"(Black-zone exclusion: {'ON' if exclude_black else 'OFF'}; effective grayscale <= {int(black_mask_threshold)} kept as stock)",
         "(Disconnected areas retract to Z travel; safe connected links follow sampled heightmap)",
         "G21", "G90", "G17", "G94", f"G0 Z{z_safe:.3f}", "G0 X0.000 Y0.000"]
 
@@ -958,6 +1035,11 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
 
     for run in ordered:
         pts = run["pts"]
+        run_feed = (
+            first_line_feed
+            if linear_bottom_up and first_line_row is not None and int(run["row"]) == first_line_row
+            else feed_cut
+        )
         start = pts[0][:3]
         link = None if first or previous_end is None else _safe_link_points(
             previous_end, start, active, toolpath_z, size_x_mm, size_y_mm,
@@ -983,7 +1065,7 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
                 if segment_length > 1e-6:
                     surface_link_length += segment_length
                     surface_link_moves += 1
-                emit_cut_point(p, feed_cut)
+                emit_cut_point(p, run_feed)
         else:
             # A disconnected run requires a retract and a rapid XY reposition.
             if previous_end is not None:
@@ -994,7 +1076,7 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
             minutes += abs(current_z - start[2]) / feed_plunge
             current_z = float(start[2]); cut_moves += 1
         for pt in pts[1:]:
-            emit_cut_point(pt[:3], feed_cut)
+            emit_cut_point(pt[:3], run_feed)
         previous_end = pts[-1][:3]
 
     if cut_started:
@@ -1023,7 +1105,15 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         "skipped_pixels": int((~active).sum()), "depth_map": depth, "z_map": raw_z,
         "toolpath_z_map": toolpath_z, "target_surface": target_surface,
         "simulated_surface": simulated, "residual_mask": residual, "overcut_mask": overcut,
-        "active_mask": active, "gray_image": im, "width_mm": size_x_mm, "height_mm": size_y_mm,
+        "active_mask": active, "gray_image": im, "mask_preview_image": mask_preview,
+        "excluded_mask": exclusion_mask,
+        "excluded_pixels": int(exclusion_mask.sum()) if exclusion_mask is not None else 0,
+        "excluded_percent": (float(exclusion_mask.mean()) * 100.0) if exclusion_mask is not None else 0.0,
+        "exclude_black": bool(exclude_black), "black_mask_threshold": int(black_mask_threshold),
+        "linear_bottom_up": bool(linear_bottom_up),
+        "first_line_row": first_line_row if linear_bottom_up else None,
+        "first_line_feed_mm_min": first_line_feed if linear_bottom_up and ordered else None,
+        "width_mm": size_x_mm, "height_mm": size_y_mm,
         "tool_radius_mm": tool_radius, "residual_pixels": int(residual.sum()),
         "overcut_pixels": int(overcut.sum()), "unoptimized_travel_mm": unoptimized_travel,
         "optimized_travel_mm": optimized_travel,
