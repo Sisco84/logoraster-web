@@ -197,6 +197,143 @@
     }
     setCamStep(prefix, 'image');
   }
+
+  function buildCamRibbon(prefix, id) {
+    const mode = $(id);
+    const column = mode && mode.querySelector('.settings-column');
+    if (!column || column.querySelector('.aether-cam-ribbon')) return;
+    const panels = Array.from(column.querySelectorAll('.settings-panel'));
+    if (!panels.length) return;
+
+    const ribbon = node('div', 'aether-cam-ribbon');
+    ribbon.setAttribute('role', 'region');
+    ribbon.setAttribute('aria-label', prefix === 'v' ? 'Panel contextual de V-Carve' : 'Panel contextual de Z-Depth');
+
+    const nav = node('div', 'aether-cam-ribbon-nav');
+    nav.setAttribute('role', 'toolbar');
+    nav.setAttribute('aria-label', 'Navegación de parámetros CAM');
+    const navButtons = [];
+    let activeIndex = 0;
+    const setActive = index => {
+      activeIndex = Math.max(0, Math.min(panels.length - 1, index));
+      navButtons.forEach((item, i) => {
+        const active = i === activeIndex;
+        item.classList.toggle('active', active);
+        item.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    };
+
+    panels.forEach((panel, index) => {
+      if (!panel.id) panel.id = 'aether-cam-' + prefix + '-section-' + (index + 1);
+      const kicker = panel.querySelector('.panel-kicker');
+      const heading = panel.querySelector('.panel-head h2');
+      const rawLabel = kicker ? kicker.textContent.replace(/^\s*\d+\s*\/\s*/, '').trim() : '';
+      const label = rawLabel || (heading ? heading.textContent.trim() : 'Sección ' + (index + 1));
+      const tab = button('aether-cam-ribbon-tab', label.toLocaleLowerCase('es-ES').replace(/^./, ch => ch.toLocaleUpperCase('es-ES')), () => {
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        panel.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
+        setActive(index);
+      });
+      tab.setAttribute('aria-controls', panel.id);
+      tab.setAttribute('aria-pressed', 'false');
+      navButtons.push(tab);
+      nav.appendChild(tab);
+    });
+
+    const toolLine = node('div', 'aether-cam-ribbon-tools');
+    const toolMeta = node('div', 'aether-cam-tool-meta');
+    const toolMark = node('span', 'aether-cam-tool-mark');
+    toolMark.innerHTML = svg('<path d="M8 3h8v5l-2 2v5l-2 6-2-6v-5L8 8z"/><path d="M6 3h12"/>');
+    const toolCopy = node('div', 'aether-cam-tool-copy');
+    toolCopy.appendChild(node('span', 'aether-cam-tool-caption', 'Herramienta activa'));
+    const toolSummary = node('span', 'aether-cam-tool-summary');
+    toolSummary.setAttribute('aria-live', 'polite');
+    toolCopy.appendChild(toolSummary);
+    toolMeta.append(toolMark, toolCopy);
+
+    const picker = node('div', 'aether-cam-ribbon-picker');
+    const typeSelect = prefix === 'z' ? $('zToolType') : null;
+    const typeField = typeSelect && typeSelect.closest('.field');
+    if (typeField) {
+      typeField.classList.add('aether-cam-ribbon-type-field');
+      picker.appendChild(typeField);
+    } else {
+      picker.appendChild(node('span', 'aether-cam-ribbon-static-tool', 'Fresa en V'));
+    }
+
+    const libraryTrigger = $(prefix === 'v' ? 'vOpenToolLibrary' : 'zOpenToolLibrary');
+    const libraryButton = button('aether-cam-library-btn', 'Biblioteca', () => {
+      if (libraryTrigger) libraryTrigger.click();
+    });
+    libraryButton.setAttribute('aria-label', 'Abrir biblioteca de herramientas');
+    libraryButton.title = 'Abrir biblioteca de herramientas';
+
+    toolLine.append(toolMeta, picker, libraryButton);
+    ribbon.append(nav, toolLine);
+    column.insertBefore(ribbon, column.firstChild);
+
+    const readNumber = fieldId => {
+      const field = $(fieldId);
+      if (!field || field.value === '') return null;
+      const value = Number(field.value);
+      return Number.isFinite(value) ? value : null;
+    };
+    const format = (value, digits = 2) => value === null ? '—' : value.toLocaleString('es-ES', { maximumFractionDigits: digits });
+    const updateToolSummary = () => {
+      const kind = prefix === 'v' ? 'V-bit' : (typeSelect ? typeSelect.value : 'V-bit');
+      const labels = { 'V-bit': 'Fresa en V', flat: 'Fresa plana', ball: 'Fresa esférica' };
+      const parts = [];
+      if (kind === 'V-bit') {
+        const angle = readNumber(prefix === 'v' ? 'vAngle' : 'zAngle');
+        if (angle !== null) parts.push(format(angle, 0) + '°');
+      }
+      const diameter = readNumber(prefix === 'v' ? 'vDiameter' : 'zDiameter');
+      if (diameter !== null) parts.push('Ø ' + format(diameter, 3) + ' mm');
+      if (kind === 'V-bit') {
+        const tip = readNumber(prefix === 'v' ? 'vTip' : 'zTip');
+        if (tip !== null) parts.push('punta ' + format(tip, 2) + ' mm');
+      }
+      const length = readNumber(prefix === 'v' ? 'vCutLength' : 'zCutLength');
+      if (length !== null) parts.push('Lc ' + format(length, 1) + ' mm');
+      toolSummary.textContent = [labels[kind] || 'Herramienta', ...parts].join(' · ');
+    };
+    const watched = prefix === 'v'
+      ? ['vAngle', 'vDiameter', 'vTip', 'vCutLength']
+      : ['zToolType', 'zAngle', 'zDiameter', 'zTip', 'zCutLength'];
+    watched.forEach(fieldId => {
+      const field = $(fieldId);
+      if (field) {
+        field.addEventListener('input', updateToolSummary);
+        field.addEventListener('change', updateToolSummary);
+      }
+    });
+    updateToolSummary();
+    setActive(0);
+
+    let scrollFrame = 0;
+    const updateActiveFromScroll = () => {
+      if (scrollFrame) return;
+      scrollFrame = requestAnimationFrame(() => {
+        scrollFrame = 0;
+        const bounds = column.getBoundingClientRect();
+        const referenceY = bounds.top + Math.min(ribbon.offsetHeight + 36, Math.max(24, bounds.height * 0.34));
+        let bestIndex = 0;
+        let bestDistance = Infinity;
+        panels.forEach((panel, index) => {
+          const rect = panel.getBoundingClientRect();
+          const distance = referenceY < rect.top ? rect.top - referenceY : referenceY > rect.bottom ? referenceY - rect.bottom : 0;
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            bestIndex = index;
+          }
+        });
+        setActive(bestIndex);
+      });
+    };
+    column.addEventListener('scroll', updateActiveFromScroll, { passive: true });
+    window.addEventListener('resize', updateActiveFromScroll, { passive: true });
+  }
+
   function addSheetBackdrop() {
     const backdrop = node('div', 'aether-sheet-backdrop');
     backdrop.id = 'aetherSheetBackdrop';
@@ -962,6 +1099,8 @@
     addSheetBackdrop();
     addCamSteps('v','mode-vcarve');
     addCamSteps('z','mode-zdepth');
+    buildCamRibbon('v','mode-vcarve');
+    buildCamRibbon('z','mode-zdepth');
     organizeDesktopCamBars();
     buildNcLayoutControls();
     buildBottomNavigation();
