@@ -1746,6 +1746,7 @@
       const el=$(id);if(!el)continue;
       if(el.type==='checkbox')el.checked=!!value;else if(value!==undefined&&value!==null)el.value=String(value);
     }
+    updateZBlackMaskControls();
     $('vThresholdValue').textContent=$('vThreshold').value;drawVHistogram();
     const origins=snapshot.origins||{};
     for(const [prefix,key] of [['v','v'],['z','z']]){
