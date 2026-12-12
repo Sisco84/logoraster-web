@@ -1582,3 +1582,56 @@ body[data-theme="aula"] button[disabled] {
   filter:grayscale(.25);
   box-shadow:none!important;
 }
+
+
+/* AULA · navigation contrast v7.
+   Keep the idle destinations visibly button-like and make the current
+   workspace unmistakable in both desktop and mobile navigation. */
+body[data-theme="aula"] .sidebar .nav-item:not(.active),
+body[data-theme="aula"] .aether-bottom-nav .aether-bottom-item:not(.active) {
+  background:#fff!important;
+  color:#203e56!important;
+  border:1px solid #8da3b6!important;
+  box-shadow:inset 0 1px 0 #fff,0 2px 4px rgba(27,53,75,.12)!important;
+  text-shadow:none!important;
+  transition:background-color .14s ease,border-color .14s ease,color .14s ease,box-shadow .14s ease;
+}
+body[data-theme="aula"] .sidebar .nav-item:not(.active) .nav-icon,
+body[data-theme="aula"] .aether-bottom-nav .aether-bottom-item:not(.active) svg {
+  color:#315d7b!important;
+  opacity:1!important;
+}
+body[data-theme="aula"] .sidebar .nav-item.active,
+body[data-theme="aula"] .aether-bottom-nav .aether-bottom-item.active {
+  background:#075b60!important;
+  color:#fff!important;
+  border:1px solid #03474c!important;
+  box-shadow:inset 4px 0 #f3c45f,0 3px 8px rgba(4,55,61,.24)!important;
+  font-weight:850!important;
+  text-shadow:none!important;
+}
+body[data-theme="aula"] .sidebar .nav-item.active .nav-icon,
+body[data-theme="aula"] .sidebar .nav-item.active span,
+body[data-theme="aula"] .aether-bottom-nav .aether-bottom-item.active svg,
+body[data-theme="aula"] .aether-bottom-nav .aether-bottom-item.active span {
+  color:#fff!important;
+  opacity:1!important;
+}
+body[data-theme="aula"] .sidebar .nav-item:not(.active):hover,
+body[data-theme="aula"] .aether-bottom-nav .aether-bottom-item:not(.active):hover {
+  background:#e4eff7!important;
+  border-color:#526f88!important;
+  color:#173951!important;
+  box-shadow:inset 0 1px 0 #fff,0 2px 5px rgba(27,53,75,.16)!important;
+}
+body[data-theme="aula"] .sidebar .nav-item:focus-visible,
+body[data-theme="aula"] .aether-bottom-nav .aether-bottom-item:focus-visible {
+  outline:3px solid #075e9a!important;
+  outline-offset:3px!important;
+}
+@media(prefers-reduced-motion:reduce) {
+  body[data-theme="aula"] .sidebar .nav-item,
+  body[data-theme="aula"] .aether-bottom-nav .aether-bottom-item {
+    transition:none!important;
+  }
+}
