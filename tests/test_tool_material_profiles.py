@@ -29,7 +29,7 @@ def test_tool_cutting_profiles_start_empty_and_are_not_used_as_silent_cam_defaul
     assert "no aplica perfiles automáticamente" in html
     assert "no aplica perfiles automáticamente" in html
     assert "Aplicar herramienta a CAM" in html
-    assert "solo cuando hay parámetros guardados para el material seleccionado" in html
+    assert "los avances y el husillo solo cambian cuando hay parámetros guardados para el material seleccionado" in html
 
 
 def test_tool_material_change_saves_current_profile_before_loading_next():
