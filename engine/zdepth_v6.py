@@ -986,8 +986,8 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         f"(Resolution {nx}x{ny}; spacing X {step_x:.4f}, Y {step_y:.4f} mm; min useful {min_depth_useful:.3f} mm)",
         f"(Tool {tool_type}; dia {tool_diameter:g}; tip {tool_tip_diameter:g}; angle {tool_angle:g}; effective radius {tool_radius:.3f} mm)",
         f"(Cutter compensation {'ON' if compensate_tool else 'OFF'}; nearest-run optimization {'ON' if optimize_paths else 'OFF'})",
-        f"(Path order: {'nearest-run' if optimize_paths else 'linear bottom-up raster; rows alternate direction'})",
-        f"(First complete raster row: F{first_line_feed:g}; other rows: F{feed_cut:g})",
+        f"(Path order: {'nearest-run' if optimize_paths else 'linear bottom-up raster with alternating row direction'})",
+        f"(First complete raster row uses F{first_line_feed:g}, remaining rows use F{feed_cut:g})",
         f"(Black-zone exclusion: {'ON' if exclude_black else 'OFF'}; effective grayscale <= {int(black_mask_threshold)} kept as stock)",
         "(Disconnected areas retract to Z travel; safe connected links follow sampled heightmap)",
         "G21", "G90", "G17", "G94", f"G0 Z{z_safe:.3f}", "G0 X0.000 Y0.000"]
