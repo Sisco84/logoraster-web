@@ -73,6 +73,7 @@ La lista es el inventario de IDs estáticos del HTML en el momento de la generac
 - `vDiameter`
 - `vTip`
 - `vCutLength`
+- `vOpenToolLibrary`
 - `vDepth`
 - `vFeed`
 - `vPlunge`
@@ -109,6 +110,7 @@ La lista es el inventario de IDs estáticos del HTML en el momento de la generac
 - `zGamma`
 - `zContrast`
 - `zToolType`
+- `zOpenToolLibrary`
 - `zAngleField`
 - `zAngle`
 - `zDiameter`
