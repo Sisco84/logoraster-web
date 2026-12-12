@@ -145,7 +145,7 @@ def test_mobile_script_and_stylesheet_are_versioned_to_force_fresh_assets():
     assert '<script src="/assets/app.js?v=centerline-residual-lane-sweep-1"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
-    assert 'href="/assets/ui-aether.css?v=aula-control-states-6"' in html
+    assert 'href="/assets/ui-aether.css?v=aula-control-states-7"' in html
 
 
 
@@ -229,7 +229,7 @@ def test_repaired_frontend_assets_have_fresh_cache_versions():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
     assert 'href="/assets/style.css?v=centerline-residual-lane-sweep-1"' in html
-    assert 'href="/assets/ui-aether.css?v=aula-control-states-6"' in html
+    assert 'href="/assets/ui-aether.css?v=aula-control-states-7"' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
     assert '<script src="/assets/app.js?v=centerline-residual-lane-sweep-1"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
@@ -239,7 +239,7 @@ def test_aula_theme_styles_learning_preflight_and_tool_library_panels_light():
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=aula-control-states-6"' in html
+    assert 'href="/assets/ui-aether.css?v=aula-control-states-7"' in html
     assert 'body[data-theme="aula"] .nc-exercise-card' in css
     assert 'body[data-theme="aula"] .nc-preflight' in css
     assert 'body[data-theme="aula"] .nc-tool-material-profile' in css
@@ -298,7 +298,7 @@ def test_aula_theme_lightens_the_entire_cam_shell_and_preview_stage():
 def test_cam_mobile_light_fix_busts_frontend_cache():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=aula-control-states-6"' in html
+    assert 'href="/assets/ui-aether.css?v=aula-control-states-7"' in html
     assert '<script src="/assets/app.js?v=centerline-residual-lane-sweep-1"></script>' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
 
