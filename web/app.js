@@ -1824,11 +1824,14 @@
     const destination=mode==='v'?'V-Carve':'Z-Depth';
     const toolName=String(payload.toolName||tool.name||'Herramienta');
     const material=String(payload.materialLabel||payload.material||'material seleccionado');
-    const profileMessage=hasProfile
-      ? ' Geometría y parámetros disponibles del perfil de '+material+' aplicados.'
-      : ' No hay perfil de corte guardado para '+material+'; solo se ha actualizado la geometría.';
+    const profileFieldsApplied=(mode==='v'?['vFeed','vPlunge','vStep','vSpindle']:['zFeed','zPlunge','zStep']).some(id=>applied.includes(id));
+    const profileMessage=profileFieldsApplied
+      ? ' Geometría y parámetros de corte configurados para '+material+' aplicados.'
+      : hasProfile
+        ? ' La geometría se ha aplicado, pero el perfil de '+material+' solo contiene parámetros sin campo equivalente en este modo.'
+        : ' No hay perfil de corte guardado para '+material+'; solo se ha actualizado la geometría.';
     toast(toolName+' aplicada a '+destination+'.'+profileMessage+' Revisa los valores y pulsa Generar para crear el NC.'+missing);
-    return {ok:true,mode,applied,skipped,toolApplied:true,profileApplied:hasProfile};
+    return {ok:true,mode,applied,skipped,toolApplied:true,profileApplied:profileFieldsApplied};
   }
   window.addEventListener('logoraster:trajectory-view',event=>{
     const preset=event.detail&&event.detail.preset;
