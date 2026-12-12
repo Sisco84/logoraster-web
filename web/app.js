@@ -1766,8 +1766,11 @@
       return {ok:false,message:'La geometría guardada de la herramienta no es válida. Revisa diámetro, ángulo, punta y longitud de corte.'};
     }
     const currentCamMode=state.mode==='vcarve'?'v':state.mode==='zdepth'?'z':null;
-    const preferred=currentCamMode||(state.lastMode==='v'||state.lastMode==='z'?state.lastMode:null);
-    const mode=preferred||(tool.type==='V-bit'?'v':'z');
+    // In NC Studio, non-V cutters belong to Z-Depth even if the last generated
+    // CAM program was V-Carve. An explicitly open CAM workspace always wins.
+    const mode=currentCamMode||(tool.type==='V-bit'
+      ? ((state.lastMode==='v'||state.lastMode==='z')?state.lastMode:'v')
+      : 'z');
     if(mode==='v'&&tool.type!=='V-bit')return {ok:false,message:'V-Carve requiere una fresa en V. Cambia a Z-Depth para aplicar una fresa plana o esférica.'};
     const applied=[],skipped=[];
     const setField=(id,value,kind='number')=>{
