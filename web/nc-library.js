@@ -305,6 +305,10 @@
   function close(){$('ncLibraryBackdrop').hidden=true;}
   $('ncLibraryOpen').addEventListener('click',()=>open('codes'));
   $('ncToolToggle').addEventListener('click',()=>open('tools'));
+  ['vOpenToolLibrary','zOpenToolLibrary'].forEach(id=>{
+    const button=$(id);
+    if(button)button.addEventListener('click',()=>open('tools'));
+  });
   $('ncLibraryClose').addEventListener('click',close);
   $('ncLibraryBackdrop').addEventListener('click',e=>{if(e.target===$('ncLibraryBackdrop'))close();});
   document.querySelectorAll('[data-nc-library-tab]').forEach(b=>b.addEventListener('click',()=>open(b.dataset.ncLibraryTab)));
