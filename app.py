@@ -496,7 +496,8 @@ def zdepth(
     resolution: int = Form(500), max_depth: float = Form(3.0), white_offset: float = Form(0.0),
     gamma: float = Form(1.0), contrast: float = Form(1.0), brightness: float = Form(0.0),
     invert: bool = Form(False), keep_ratio: bool = Form(True), crop_black: bool = Form(False),
-    black_threshold: int = Form(0), step_mm: float = Form(0.5), feed_cut: float = Form(2500.0),
+    black_threshold: int = Form(0), exclude_black: bool = Form(False),
+    black_mask_threshold: int = Form(24), step_mm: float = Form(0.5), feed_cut: float = Form(2500.0),
     feed_plunge: float = Form(700.0), rapid: float = Form(5000.0), z_safe: float = Form(10.0),
     z_travel: float = Form(1.0), spindle: int = Form(10000), tool_type: str = Form("V-bit"),
     tool_diameter: float = Form(18.0),
@@ -520,12 +521,13 @@ def zdepth(
                     resolution=int(resolution), max_depth=float(max_depth), white_offset=float(white_offset),
                     gamma=float(gamma), contrast=float(contrast), brightness=float(brightness),
                     invert=bool(invert), keep_ratio=bool(keep_ratio), crop_black=bool(crop_black),
-                    black_threshold=int(black_threshold), step_mm=float(step_mm), feed_cut=float(feed_cut),
+                    black_threshold=int(black_threshold), exclude_black=bool(exclude_black),
+                    black_mask_threshold=int(black_mask_threshold), step_mm=float(step_mm), feed_cut=float(feed_cut),
                     feed_plunge=float(feed_plunge), rapid=float(rapid), z_safe=float(z_safe),
                     z_travel=float(z_travel), spindle=int(spindle), tool_type=selected_tool,
                     tool_diameter=float(tool_diameter), tool_angle=float(tool_angle),
                     tool_tip_diameter=float(tool_tip_diameter), tool_cut_length=float(tool_cut_length),
-                    origin=_origin(fx, fy), optimize_paths=True,
+                    origin=_origin(fx, fy), optimize_paths=False,
                 )
             center_x = -float(fx) * float(size_x_mm) + float(size_x_mm) / 2.0
             center_y = (1.0 - float(fy)) * float(size_y_mm) - float(size_y_mm) / 2.0
@@ -539,7 +541,7 @@ def zdepth(
                 "strategy": "zdepth",
             })
             nc_text = out.read_text(encoding="utf-8", errors="replace")
-            preview = result["gray_image"]
+            preview = result["mask_preview_image"] or result["gray_image"]
             summary = _parse_payload(nc_text)
             metrics = {k: result[k] for k in (
                 "resolution", "nx", "ny", "step_x", "step_y", "time_minutes", "time_text",
@@ -547,7 +549,9 @@ def zdepth(
                 "approach_xy_length_mm", "surface_link_length_mm", "surface_link_moves",
                 "retract_count", "segments", "skipped_pixels", "width_mm", "height_mm",
                 "tool_radius_mm", "residual_pixels",
-                "overcut_pixels", "optimized_travel_mm", "unoptimized_travel_mm", "max_path_depth")}
+                "overcut_pixels", "optimized_travel_mm", "unoptimized_travel_mm", "max_path_depth",
+                "excluded_pixels", "excluded_percent", "exclude_black", "black_mask_threshold",
+                "linear_bottom_up", "first_line_row", "first_line_feed_mm_min")}
             metrics["time_breakdown"] = summary["time_breakdown"]
             return _json_safe({
                 "ok": True, "filename": Path(file.filename or "heightmap").stem + "_zdepth.nc",
