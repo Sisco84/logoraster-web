@@ -11,7 +11,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert 'href="/assets/ui-aether.css?v=aula-control-states-7"' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
-    assert '<script src="/assets/app.js?v=cam-tool-application-2"></script>' in html
+    assert '<script src="/assets/app.js?v=zdepth-bottom-up-mask-1"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
@@ -232,3 +232,25 @@ def test_webgl2_context_retries_without_forced_high_performance_attribute():
 def test_stock3d_uses_fresh_cache_key_after_cone_geometry_scope_fix():
     html = Path("web/index.html").read_text(encoding="utf-8")
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
+
+
+def test_zdepth_controls_expose_black_exclusion_and_forward_values_to_cam():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    engine = Path("engine/zdepth_v6.py").read_text(encoding="utf-8")
+    backend = Path("app.py").read_text(encoding="utf-8")
+    contract = Path("docs/ui-contract.md").read_text(encoding="utf-8")
+
+    assert 'id="zExcludeBlack"' in html
+    assert 'id="zBlackThreshold"' in html
+    assert 'id="zBlackThresholdValue"' in html
+    assert 'id="zBlackMaskLegend"' in html
+    assert "exclude_black:$('zExcludeBlack').checked" in app
+    assert "black_mask_threshold:num('zBlackThreshold')" in app
+    assert "'zExcludeBlack','zBlackThreshold'" in app
+    assert "black_mask_threshold=int(black_mask_threshold)" in backend
+    assert "optimize_paths=False" in backend
+    assert "exclude_black=False, black_mask_threshold=24" in engine
+    assert "effective grayscale <= " in engine
+    for control_id in ("zExcludeBlack","zBlackThreshold","zBlackThresholdValue","zBlackMaskLegend"):
+        assert f"- `{control_id}`" in contract
