@@ -213,11 +213,10 @@
     nav.setAttribute('role', 'toolbar');
     nav.setAttribute('aria-label', 'Navegación de parámetros CAM');
     const navButtons = [];
-    let activeIndex = 0;
     const setActive = index => {
-      activeIndex = Math.max(0, Math.min(panels.length - 1, index));
+      const selectedIndex = Math.max(0, Math.min(panels.length - 1, index));
       navButtons.forEach((item, i) => {
-        const active = i === activeIndex;
+        const active = i === selectedIndex;
         item.classList.toggle('active', active);
         item.setAttribute('aria-pressed', active ? 'true' : 'false');
       });
