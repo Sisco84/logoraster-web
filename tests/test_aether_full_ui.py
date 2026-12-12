@@ -252,5 +252,9 @@ def test_zdepth_controls_expose_black_exclusion_and_forward_values_to_cam():
     assert "optimize_paths=False" in backend
     assert "exclude_black=False, black_mask_threshold=24" in engine
     assert "effective grayscale <= " in engine
+    assert "linear bottom-up raster with alternating row direction" in engine
+    assert "first_line_feed = 150.0" in engine
+    assert "updateZBlackMaskControls();" in app.split("async function loadProject", 1)[1].split("function applyCutProfileToCam", 1)[0]
+    assert "primera línea completa se mecaniza a F150" in html
     for control_id in ("zExcludeBlack","zBlackThreshold","zBlackThresholdValue","zBlackMaskLegend"):
         assert f"- `{control_id}`" in contract
