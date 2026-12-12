@@ -701,3 +701,7 @@ body[data-theme="aula"] .z-black-mask-legend{color:#8a5018}
   .z-black-mask-check{min-height:38px;font-size:10px}
   .z-black-mask-threshold input[type=range]{min-height:26px}
 }
+
+
+.z-depth-strategy-note{display:block;color:#9bb2c2;font-size:8px;line-height:1.55}
+body[data-theme="aula"] .z-depth-strategy-note{color:#536a7e}
