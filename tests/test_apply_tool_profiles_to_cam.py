@@ -99,3 +99,12 @@ def test_profile_applied_status_only_counts_fields_mapped_to_the_active_cam_mode
 
     assert "const profileFieldsApplied=(mode==='v'?['vFeed','vPlunge','vStep','vSpindle']:['zFeed','zPlunge','zStep'])" in function
     assert "profileApplied:profileFieldsApplied" in function
+
+
+def test_flat_and_ball_tools_default_to_zdepth_when_applied_from_nc_studio():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    function = app[app.index("function applyCutProfileToCam"):app.index("window.addEventListener('logoraster:trajectory-view'")]
+
+    assert "const mode=currentCamMode||(tool.type==='V-bit'" in function
+    assert ": 'z');" in function
+    assert "if(mode==='v'&&tool.type!=='V-bit')" in function
