@@ -81,3 +81,21 @@ def test_tool_profile_application_only_changes_profile_values_that_are_configure
     assert "if(value===undefined||value===null||value==='')return;" in function
     assert "applyProfileField('zFeed','feedXY','avance XY')" in function
     assert "applyProfileField('vFeed','feedXY','avance XY')" in function
+
+
+def test_tool_library_is_openable_directly_from_both_cam_workspaces():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    library = Path("web/nc-library.js").read_text(encoding="utf-8")
+
+    assert 'id="vOpenToolLibrary"' in html
+    assert 'id="zOpenToolLibrary"' in html
+    assert "['vOpenToolLibrary','zOpenToolLibrary'].forEach" in library
+    assert "button.addEventListener('click',()=>open('tools'))" in library
+
+
+def test_profile_applied_status_only_counts_fields_mapped_to_the_active_cam_mode():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    function = app[app.index("function applyCutProfileToCam"):app.index("window.addEventListener('logoraster:trajectory-view'")]
+
+    assert "const profileFieldsApplied=(mode==='v'?['vFeed','vPlunge','vStep','vSpindle']:['zFeed','zPlunge','zStep'])" in function
+    assert "profileApplied:profileFieldsApplied" in function
