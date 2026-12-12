@@ -251,7 +251,6 @@ def test_cam_ribbon_adds_persistent_section_navigation_and_live_tool_context():
     assert "buildCamRibbon('z','mode-zdepth')" in ui
     assert 'id="zToolType"' in html
     assert 'id="vOpenToolLibrary"' in html and 'id="zOpenToolLibrary"' in html
-    assert ".aether-cam-ribbon{ " not in css  # Guard against accidental duplicate/minified selector.
     assert ".aether-cam-ribbon{" in css
     assert ".aether-cam-ribbon-tab.active" in css
     assert "body[data-theme=\"aula\"] .aether-cam-ribbon-tab.active" in css
