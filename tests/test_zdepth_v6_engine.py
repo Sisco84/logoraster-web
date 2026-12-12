@@ -866,8 +866,8 @@ def test_zdepth_first_complete_bottom_row_uses_f150_then_programmed_feed(tmp_pat
     assert result["first_line_row"] == 20
     assert result["first_line_feed_mm_min"] == 150.0
     assert slow_y < normal_y  # Start at the lowest Y row, then work upwards.
-    assert "(Path order: linear bottom-up raster; rows alternate direction)" in program
-    assert "(First complete raster row: F150; other rows: F600)" in program
+    assert "(Path order: linear bottom-up raster with alternating row direction)" in program
+    assert "(First complete raster row uses F150, remaining rows use F600)" in program
 
 
 def test_black_exclusion_is_preserved_through_tool_compensation_and_sweep(tmp_path):
