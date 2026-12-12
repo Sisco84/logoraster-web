@@ -376,8 +376,8 @@ def test_zdepth_api_excludes_black_zones_and_reports_linear_bottom_up_feed():
     assert metrics["excluded_pixels"] == 64
     assert metrics["linear_bottom_up"] is True
     assert metrics["first_line_feed_mm_min"] == 150.0
-    assert "(Path order: linear bottom-up raster; rows alternate direction)" in result["nc"]
-    assert "(First complete raster row: F150; other rows: F800)" in result["nc"]
+    assert "(Path order: linear bottom-up raster with alternating row direction)" in result["nc"]
+    assert "(First complete raster row uses F150, remaining rows use F800)" in result["nc"]
     preview = Image.open(io.BytesIO(base64.b64decode(result["preview_png"]))).convert("RGB")
     pixels = np.asarray(preview)
     assert np.any((pixels[:, :, 0] > pixels[:, :, 1] + 30) & (pixels[:, :, 0] > pixels[:, :, 2] + 20))
