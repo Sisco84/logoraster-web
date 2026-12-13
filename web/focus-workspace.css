@@ -168,11 +168,22 @@ body.focus-workspace-on:not(.classic-interface) .aether-bottom-nav{display:none!
     grid-template-columns:minmax(0,1fr) 260px
   }
 }
+@media(min-width:821px) and (max-width:980px){
+  body.focus-workspace-on:not(.classic-interface) .top-header{
+    grid-template-columns:145px minmax(0,1fr) auto!important
+  }
+  body.focus-workspace-on:not(.classic-interface) .header-center{display:flex!important}
+  body.focus-workspace-on:not(.classic-interface) .work-layout,
+  body.focus-workspace-on:not(.classic-interface) .z-layout{
+    grid-template-columns:minmax(0,1fr) 260px!important
+  }
+}
 @media(max-width:820px){
   body.focus-workspace-on:not(.classic-interface) .focus-mode-nav{display:none}
   body.focus-workspace-on:not(.classic-interface) .header-center{display:none}
   body.focus-workspace-on:not(.classic-interface) .focus-settings-toggle{display:none}
   body.focus-workspace-on:not(.classic-interface) .focus-advanced-details{margin-bottom:8px}
+  body.focus-workspace-on:not(.classic-interface) .aether-bottom-nav{display:grid!important}
 }
 body[data-theme="aula"] .focus-mode-tab.nav-item{
   color:#4d6477;border-color:transparent;background:transparent
