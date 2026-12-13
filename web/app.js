@@ -692,7 +692,11 @@
       $('vRapidDistance').textContent=fmt(metrics.rapid_axis_distance,1)+' mm';
     } else {
       $('zTime').textContent=metrics.time_text;
-      $('zCalcStatus').textContent='Enlaces sobre superficie: '+fmt(metrics.surface_link_length_mm||0,1)+' mm · Retracciones: '+(metrics.retract_count||0)+' · NC listo';
+      const routeLabel=metrics.linear_bottom_up?'Recorrido lineal inferior → superior':'Recorrido optimizado';
+      const firstFeed=Number(metrics.first_line_feed_mm_min)||150;
+      const excludedCount=Number(metrics.excluded_pixels)||0;
+      const excludedLabel=metrics.exclude_black?' · Zonas negras excluidas: '+fmt(excludedCount,0)+' ('+fmt(metrics.excluded_percent||0,1)+'%)':'';
+      $('zCalcStatus').textContent=routeLabel+' · Primera fila F'+fmt(firstFeed,0)+' · Enlaces: '+fmt(metrics.surface_link_length_mm||0,1)+' mm · Retracciones: '+(metrics.retract_count||0)+excludedLabel+' · NC listo';
       $('zSegments').textContent=metrics.segments;
       $('zResidual').textContent=fmt(metrics.residual_pixels,0)+' celdas';
     }
