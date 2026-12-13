@@ -27,6 +27,9 @@ def test_legacy_interface_and_mobile_navigation_remain_available():
     assert "aether-bottom-nav" in css
     assert "focus-mode-tab" in script
     assert "dashboardOpen" in script
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    assert "Interfaz clásica" in app and "Espacio CAM" in app
+    assert "Volver al espacio CAM" in app
 
 
 def test_focus_workspace_keeps_existing_cam_controls_reachable():
