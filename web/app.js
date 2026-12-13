@@ -124,7 +124,7 @@
     document.body.classList.toggle('classic-interface',!enabled);
     if(ribbonToggle){
       ribbonToggle.textContent=enabled?'Interfaz clásica':'Interfaz Ribbon';
-      ribbonToggle.setAttribute('aria-pressed',enabled?'true':'false');
+      ribbonToggle.setAttribute('aria-label',enabled?'Cambiar a la interfaz clásica':'Volver a la interfaz Ribbon');
       ribbonToggle.title=enabled?'Cambiar a la interfaz clásica':'Volver a la nueva interfaz Ribbon';
     }
     try{localStorage.setItem('lr-interface-mode',enabled?'ribbon':'classic');}catch(_error){}
@@ -137,7 +137,7 @@
   }
   const ribbonStateObserver=new MutationObserver(syncRibbonActionStates);
   const ribbonPanels=$('camRibbon');
-  if(ribbonPanels)ribbonStateObserver.observe(ribbonPanels,{subtree:true,attributes:true,attributeFilter:['disabled']});
+  if(ribbonPanels)ribbonStateObserver.observe(document.body,{subtree:true,attributes:true,attributeFilter:['disabled']});
   $('navAula')?.addEventListener('click',()=>{$('dashboardOpen')?.click();});
   $('aboutBtn').onclick=()=>$('modalBackdrop').hidden=false;
   $('closeModal').onclick=$('modalOk').onclick=()=>$('modalBackdrop').hidden=true;
