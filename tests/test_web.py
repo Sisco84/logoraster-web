@@ -373,6 +373,10 @@ def test_zdepth_large_nc_is_returned_even_when_interactive_move_limit_is_exceede
             'tool_radius_mm': 1.5875, 'residual_pixels': 0, 'overcut_pixels': 0,
             'optimized_travel_mm': 10.0, 'unoptimized_travel_mm': 10.0,
             'max_path_depth': 0.6,
+            'excluded_pixels': 0, 'excluded_percent': 0.0,
+            'exclude_black': False, 'black_mask_threshold': 24,
+            'linear_bottom_up': True, 'first_line_row': 332,
+            'first_line_feed_mm_min': 150.0,
         }
     def forbidden_interactive_parse(_text):
         raise AssertionError('Large Z-Depth NC must not be sent through the interactive move parser.')
