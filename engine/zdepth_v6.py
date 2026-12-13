@@ -1,4 +1,4 @@
-"""LogoRaster V6.6 Z-Depth CAM engine.
+"""LogoRaster V6.7 Z-Depth CAM engine.
 
 Height-map preparation, cutter-envelope compensation, raster path planning,
 stock-removal simulation and GRBL-oriented G-code validation.
@@ -1026,7 +1026,7 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
     first_line_feed = 150.0
     phase_timings_ms["route_planning"] = round((time.perf_counter() - phase_started) * 1000.0, 2)
     phase_started = time.perf_counter()
-    lines = [f"(LogoRaster V6.6 Z-Depth | {os.path.basename(input_path)})",
+    lines = [f"(LogoRaster V6.7 Z-Depth | {os.path.basename(input_path)})",
         f"(Generated {datetime.datetime.now():%Y-%m-%d %H:%M})",
         "(Heightmap: black=max depth; white=surface offset; compensated cutter-centre path)",
         f"(Area {size_x_mm:.3f} x {size_y_mm:.3f} mm, centre X{x_left + size_x_mm / 2:g} Y{y_top - size_y_mm / 2:g})",
