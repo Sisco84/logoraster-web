@@ -11,7 +11,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert 'href="/assets/ui-aether.css?v=aula-control-states-7"' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
-    assert '<script src="/assets/app.js?v=large-zdepth-output-1"></script>' in html
+    assert '<script src="/assets/app.js?v=zdepth-linear-bottom-up-large-nc-1"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
@@ -240,3 +240,28 @@ def test_large_zdepth_nc_is_loaded_without_allocating_interactive_moves():
     assert "NC completo · trayectoria no cargada" in app
     assert "programas de más de 250.000 movimientos" in app
     assert "result.total_move_count" in app
+def test_zdepth_controls_expose_black_exclusion_and_forward_values_to_cam():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    engine = Path("engine/zdepth_v6.py").read_text(encoding="utf-8")
+    backend = Path("app.py").read_text(encoding="utf-8")
+    contract = Path("docs/ui-contract.md").read_text(encoding="utf-8")
+
+    assert 'id="zExcludeBlack"' in html
+    assert 'id="zBlackThreshold"' in html
+    assert 'id="zBlackThresholdValue"' in html
+    assert 'id="zBlackMaskLegend"' in html
+    assert "exclude_black:$('zExcludeBlack').checked" in app
+    assert "black_mask_threshold:num('zBlackThreshold')" in app
+    assert "'zExcludeBlack','zBlackThreshold'" in app
+    assert "black_mask_threshold=int(black_mask_threshold)" in backend
+    assert "optimize_paths=False" in backend
+    assert "exclude_black=False, black_mask_threshold=24" in engine
+    assert "effective grayscale <= " in engine
+    assert "linear bottom-up raster with alternating row direction" in engine
+    assert "first_line_feed = 150.0" in engine
+    assert "updateZBlackMaskControls();" in app.split("async function loadProject", 1)[1].split("function applyCutProfileToCam", 1)[0]
+    assert "primera línea completa se mecaniza a F150" in html
+    for control_id in ("zExcludeBlack","zBlackThreshold","zBlackThresholdValue","zBlackMaskLegend"):
+        assert f"- `{control_id}`" in contract
+
