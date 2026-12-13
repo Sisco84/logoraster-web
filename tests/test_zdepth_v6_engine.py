@@ -908,3 +908,19 @@ def test_flat_tool_uses_exact_max_min_filter_equivalents(step_x, step_y, diamete
         mode="constant", cval=0.0,
     ).astype(np.float32)
     np.testing.assert_array_equal(swept, np.minimum(reference_swept, 0.0).astype(np.float32))
+
+
+def test_inbounds_clearance_window_uses_sparse_direct_patch_without_padding(monkeypatch):
+    target = np.full((12, 12), -0.9, dtype=np.float32)
+    target[5, 5] = -0.1
+
+    def reject_allocation(*args, **kwargs):
+        pytest.fail("An in-bounds clearance window must use a direct map view.")
+
+    monkeypatch.setattr(Z.np, "arange", reject_allocation)
+    monkeypatch.setattr(Z.np, "ix_", reject_allocation)
+    lift0, lift1 = Z._segment_sweep_clearance_lift(
+        (4.5, 6.5, -0.5), (5.5, 6.5, -0.8),
+        target, 1.0, 1.0, 0.0, 12.0, "ball", 2.0,
+    )
+    assert lift0 > 0.0 or lift1 > 0.0
