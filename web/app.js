@@ -64,14 +64,22 @@
   function syncRibbonActionStates() {
     document.querySelectorAll('[data-ribbon-click]').forEach(button=>{
       const target=$(button.dataset.ribbonClick);
-      button.disabled=!!(target&&target.disabled);
-      if(button.disabled)button.setAttribute('aria-disabled','true');
-      else button.removeAttribute('aria-disabled');
+      const nextDisabled=!!(target&&target.disabled);
+      // Avoid redundant reflected-attribute writes. The observer below only
+      // watches the original controls, but keeping this idempotent also makes
+      // explicit refreshes cheap and prevents mutation churn.
+      if(button.disabled!==nextDisabled)button.disabled=nextDisabled;
+      const ariaDisabled=nextDisabled?'true':null;
+      if(ariaDisabled){
+        if(button.getAttribute('aria-disabled')!=='true')button.setAttribute('aria-disabled','true');
+      }else if(button.hasAttribute('aria-disabled'))button.removeAttribute('aria-disabled');
     });
     document.querySelectorAll('[data-ribbon-toggle]').forEach(button=>{
       const target=$(button.dataset.ribbonToggle);
-      button.classList.toggle('is-on',!!(target&&target.checked));
-      button.setAttribute('aria-pressed',target&&target.checked?'true':'false');
+      const enabled=!!(target&&target.checked);
+      button.classList.toggle('is-on',enabled);
+      const ariaPressed=enabled?'true':'false';
+      if(button.getAttribute('aria-pressed')!==ariaPressed)button.setAttribute('aria-pressed',ariaPressed);
     });
   }
   function focusRibbonTarget(id) {
@@ -136,8 +144,16 @@
     ribbonToggle.addEventListener('click',()=>setRibbonInterface(document.body.classList.contains('classic-interface')));
   }
   const ribbonStateObserver=new MutationObserver(syncRibbonActionStates);
-  const ribbonPanels=$('camRibbon');
-  if(ribbonPanels)ribbonStateObserver.observe(document.body,{subtree:true,attributes:true,attributeFilter:['disabled']});
+  // Observe only the original command targets. Observing document.body also
+  // sees the Ribbon's own disabled attributes, so copying a disabled state
+  // back to a Ribbon button can trigger the observer repeatedly.
+  const ribbonObservedTargets=[...new Set(
+    [...document.querySelectorAll('[data-ribbon-click]')]
+      .map(button=>$(button.dataset.ribbonClick)).filter(Boolean)
+  )];
+  ribbonObservedTargets.forEach(target=>{
+    ribbonStateObserver.observe(target,{attributes:true,attributeFilter:['disabled']});
+  });
   syncRibbonActionStates();
   $('navAula')?.addEventListener('click',()=>{$('dashboardOpen')?.click();});
   $('aboutBtn').onclick=()=>$('modalBackdrop').hidden=false;
