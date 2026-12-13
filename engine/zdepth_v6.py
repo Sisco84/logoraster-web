@@ -10,6 +10,7 @@ import datetime
 import math
 import os
 import re
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -213,7 +214,8 @@ def _tool_contact_radius_at_depth(tool_type, tool_diameter, tool_angle,
 
 def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
                                    x_left, y_top, tool_type, tool_diameter,
-                                   tool_angle=90.0, tool_tip_diameter=0.0, tool_cut_length=20.0):
+                                   tool_angle=90.0, tool_tip_diameter=0.0, tool_cut_length=20.0,
+                                   tool_profile=None):
     """Return endpoint Z lifts needed to keep one linear G1 sweep above the target.
 
     For every heightmap sample touched by the cutter, minimize the cutter's
@@ -235,12 +237,13 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
         profile_kind = "ball"
     else:
         profile_kind = "vbit"
-        from vbit_tool_model import vbit_profile
-        profile = vbit_profile({"tool_type": "V-bit", "diameter": diameter,
-            "angle": tool_angle, "tip_diameter": tool_tip_diameter, "cut_length": tool_cut_length})
-        radius = float(profile["cone_top_radius"])
-        tip_radius = float(profile["tip_radius"])
-        tangent = float(profile["tan_half"])
+        if tool_profile is None:
+            from vbit_tool_model import vbit_profile
+            tool_profile = vbit_profile({"tool_type": "V-bit", "diameter": diameter,
+                "angle": tool_angle, "tip_diameter": tool_tip_diameter, "cut_length": tool_cut_length})
+        radius = float(tool_profile["cone_top_radius"])
+        tip_radius = float(tool_profile["tip_radius"])
+        tangent = float(tool_profile["tan_half"])
 
     rows, cols = target_surface.shape
     vx, vy = x1 - x0, y1 - y0
@@ -259,6 +262,15 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
     row1 = int(math.floor((y_top - min(y0, y1) + radius) / sy - 0.5))
     if row0 > row1 or col0 > col1:
         return 0.0, 0.0
+    minimum_z = min(z0, z1) + 1e-7
+    # Most raster segments are already deep enough relative to their local
+    # stock neighbourhood. When the complete cutter neighbourhood is inside
+    # the map, a strided-view maximum can approve a segment without allocating
+    # coordinate vectors, padding grids or float point arrays.
+    if row0 >= 0 and col0 >= 0 and row1 < rows and col1 < cols:
+        local_stock = target_surface[row0:row1 + 1, col0:col1 + 1]
+        if local_stock.size == 0 or float(np.max(local_stock)) <= minimum_z:
+            return 0.0, 0.0
 
     row_values = np.arange(row0, row1 + 1, dtype=np.intp)
     col_values = np.arange(col0, col1 + 1, dtype=np.intp)
@@ -270,7 +282,6 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
             np.ix_(row_values[valid_rows], col_values[valid_cols])
         ]
     target_flat = target_grid.ravel()
-    minimum_z = min(z0, z1) + 1e-7
     if float(np.max(target_flat)) <= minimum_z:
         return 0.0, 0.0
     # Keep only relevant map samples before constructing their XY coordinates.
@@ -372,18 +383,36 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
 def _enforce_continuous_run_clearance(runs, target_surface, toolpath_z,
                                       step_x, step_y, x_left, y_top,
                                       tool_type, tool_diameter, tool_angle,
-                                      tool_tip_diameter, tool_cut_length=20.0):
+                                      tool_tip_diameter, tool_cut_length=20.0,
+                                      diagnostics=None):
     """Lift raster nodes only where the continuous cutter sweep needs clearance."""
     changed = 0
+    checked = skipped_flat = 0
+    kind = str(tool_type).lower()
+    shared_tool_profile = None
+    if kind in ("v-bit", "vbit", "v", "fresa v"):
+        # The profile is invariant throughout the operation; normalising it
+        # inside every segment was repeated work on detailed V-bit heightmaps.
+        from vbit_tool_model import vbit_profile
+        shared_tool_profile = vbit_profile({"tool_type": "V-bit", "diameter": tool_diameter,
+            "angle": tool_angle, "tip_diameter": tool_tip_diameter, "cut_length": tool_cut_length})
     for run in runs:
         pts = run["pts"]
         for index in range(len(pts) - 1):
+            p0, p1 = pts[index], pts[index + 1]
+            # Constant-Z segments are already protected by the node-wise
+            # cutter-envelope compensation. Skip the full sweep checker.
+            if abs(float(p1[2]) - float(p0[2])) <= 1e-9:
+                skipped_flat += 1
+                continue
+            checked += 1
             segment_changed = False
             for _ in range(8):
                 p0, p1 = pts[index], pts[index + 1]
                 lift0, lift1 = _segment_sweep_clearance_lift(
                     p0, p1, target_surface, step_x, step_y, x_left, y_top,
-                    tool_type, tool_diameter, tool_angle, tool_tip_diameter, tool_cut_length,
+                    tool_type, tool_diameter, tool_angle, tool_tip_diameter,
+                    tool_cut_length, tool_profile=shared_tool_profile,
                 )
                 if lift0 <= 1e-6 and lift1 <= 1e-6:
                     break
@@ -405,6 +434,12 @@ def _enforce_continuous_run_clearance(runs, target_surface, toolpath_z,
                 segment_changed = True
             if segment_changed:
                 changed += 1
+    if diagnostics is not None:
+        diagnostics.update({
+            "segments_checked": int(checked),
+            "constant_z_segments_skipped": int(skipped_flat),
+            "segments_lifted": int(changed),
+        })
     return changed
 
 
@@ -919,12 +954,16 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
     res, nx, ny = zdepth_grid(size_x_mm, size_y_mm, step_mm, resolution)
     if nx * ny > 2_500_000:
         raise ValueError("Mapa demasiado grande; aumenta el paso de mecanizado")
+    phase_timings_ms = {}
+    phase_started = time.perf_counter()
     im, depth, raw_z, exclusion_mask, mask_preview = load_heightmap(
         input_path, res, keep_ratio, invert, gamma, contrast, brightness,
         max_depth, white_offset, crop_black, black_threshold, shape=(ny, nx),
         exclude_black=bool(exclude_black), black_mask_threshold=int(black_mask_threshold),
         return_mask=True,
     )
+    phase_timings_ms["map_loading"] = round((time.perf_counter() - phase_started) * 1000.0, 2)
+    phase_started = time.perf_counter()
     step_x, step_y = size_x_mm / nx, size_y_mm / ny
     x_left, y_top = -fx * size_x_mm, (1.0 - fy) * size_y_mm
 
@@ -937,12 +976,18 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         active = toolpath_z < -float(min_depth_useful)
         target_surface = np.minimum(raw_z, 0.0).astype(np.float32)
         tool_radius = float(tool_diameter) / 2.0
+    phase_timings_ms["tool_compensation"] = round((time.perf_counter() - phase_started) * 1000.0, 2)
+    phase_started = time.perf_counter()
     runs = _extract_runs(active, toolpath_z, size_x_mm, size_y_mm, x_left, y_top)
+    clearance_diagnostics = {}
     if compensate_tool and runs:
         _enforce_continuous_run_clearance(
             runs, target_surface, toolpath_z, step_x, step_y, x_left, y_top,
             tool_type, tool_diameter, tool_angle, tool_tip_diameter, tool_cut_length,
+            diagnostics=clearance_diagnostics,
         )
+    phase_timings_ms["run_clearance"] = round((time.perf_counter() - phase_started) * 1000.0, 2)
+    phase_started = time.perf_counter()
     # Only samples that become actual toolpath points may remove material.
     # Pixels discarded by the minimum-depth threshold remain untouched stock.
     sweep_path_z=np.where(active,toolpath_z,0.0).astype(np.float32)
@@ -950,6 +995,8 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         tool_diameter, tool_angle, tool_tip_diameter, tool_cut_length)
     residual = simulated > target_surface + 0.08
     overcut = simulated < target_surface - 0.08
+    phase_timings_ms["tool_sweep_simulation"] = round((time.perf_counter() - phase_started) * 1000.0, 2)
+    phase_started = time.perf_counter()
 
     max_engagement_depth = max(0.0, -float(np.min(toolpath_z[active]))) if active.any() else 0.0
     link_tool_radius = _tool_contact_radius_at_depth(
@@ -977,6 +1024,8 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         ordered_rows[0] if ordered_rows else None,
     )
     first_line_feed = 150.0
+    phase_timings_ms["route_planning"] = round((time.perf_counter() - phase_started) * 1000.0, 2)
+    phase_started = time.perf_counter()
     lines = [f"(LogoRaster V6.6 Z-Depth | {os.path.basename(input_path)})",
         f"(Generated {datetime.datetime.now():%Y-%m-%d %H:%M})",
         "(Heightmap: black=max depth; white=surface offset; compensated cutter-centre path)",
@@ -1085,6 +1134,7 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
     else:
         lines.extend(["M5", "M30"])
     Path(output_path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    phase_timings_ms["gcode_emission_and_write"] = round((time.perf_counter() - phase_started) * 1000.0, 2)
 
     # Compare ordered route against simple row order as a diagnostic.
     def travel_len(seq):
@@ -1118,7 +1168,11 @@ def generate_zdepth_gcode(input_path, output_path, *, size_x_mm=250.0, size_y_mm
         "overcut_pixels": int(overcut.sum()), "unoptimized_travel_mm": unoptimized_travel,
         "optimized_travel_mm": optimized_travel,
         "max_path_depth": (float(abs(np.min(toolpath_z[active]))) if np.any(active) else 0.0),
-        "travel_saved_mm": max(0.0, unoptimized_travel - optimized_travel)}
+        "travel_saved_mm": max(0.0, unoptimized_travel - optimized_travel),
+        "phase_timings_ms": phase_timings_ms,
+        "clearance_segments_checked": clearance_diagnostics.get("segments_checked", 0),
+        "clearance_constant_z_segments_skipped": clearance_diagnostics.get("constant_z_segments_skipped", 0),
+        "clearance_segments_lifted": clearance_diagnostics.get("segments_lifted", 0)}
 
 
 def validate_gcode_file(path, *, work_width=None, work_height=None, z_min=None, z_max=None,
