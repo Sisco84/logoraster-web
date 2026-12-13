@@ -236,37 +236,45 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
     if row0 > row1 or col0 > col1:
         return 0.0, 0.0
     minimum_z = min(z0, z1) + 1e-7
-    # Most raster segments are already deep enough relative to their local
-    # stock neighbourhood. When the complete cutter neighbourhood is inside
-    # the map, a strided-view maximum can approve a segment without allocating
-    # coordinate vectors, padding grids or float point arrays.
     if row0 >= 0 and col0 >= 0 and row1 < rows and col1 < cols:
+        # Fully in-bounds cutter windows can use the original map view directly.
+        # Only relevant samples need coordinate vectors; avoid building a padded
+        # temporary grid and the row/column index vectors for every segment.
         local_stock = target_surface[row0:row1 + 1, col0:col1 + 1]
         if local_stock.size == 0 or float(np.max(local_stock)) <= minimum_z:
             return 0.0, 0.0
-
-    row_values = np.arange(row0, row1 + 1, dtype=np.intp)
-    col_values = np.arange(col0, col1 + 1, dtype=np.intp)
-    target_grid = np.zeros((row_values.size, col_values.size), dtype=np.float32)
-    valid_rows = np.flatnonzero((row_values >= 0) & (row_values < rows))
-    valid_cols = np.flatnonzero((col_values >= 0) & (col_values < cols))
-    if valid_rows.size and valid_cols.size:
-        target_grid[np.ix_(valid_rows, valid_cols)] = target_surface[
-            np.ix_(row_values[valid_rows], col_values[valid_cols])
-        ]
-    target_flat = target_grid.ravel()
-    if float(np.max(target_flat)) <= minimum_z:
-        return 0.0, 0.0
-    # Keep only relevant map samples before constructing their XY coordinates.
-    # This avoids four full-size integer index grids and two full-size float
-    # coordinate arrays for every segment in a long raster run.
-    sample_indices = np.flatnonzero(target_flat > minimum_z)
-    if not sample_indices.size:
-        return 0.0, 0.0
-    sample_rows, sample_cols = np.divmod(sample_indices, col_values.size)
-    qx = x_left + (col_values[sample_cols].astype(np.float64) + 0.5) * sx
-    qy = y_top - (row_values[sample_rows].astype(np.float64) + 0.5) * sy
-    target = target_flat[sample_indices].astype(np.float64)
+        target_flat = local_stock.ravel()
+        sample_indices = np.flatnonzero(target_flat > minimum_z)
+        if not sample_indices.size:
+            return 0.0, 0.0
+        local_rows, local_cols = np.divmod(sample_indices, local_stock.shape[1])
+        sample_rows = local_rows + row0
+        sample_cols = local_cols + col0
+        qx = x_left + (sample_cols.astype(np.float64) + 0.5) * sx
+        qy = y_top - (sample_rows.astype(np.float64) + 0.5) * sy
+        target = target_flat[sample_indices].astype(np.float64)
+    else:
+        # At map edges the zero-padded samples represent untouched stock
+        # outside the image and must remain part of the clearance calculation.
+        row_values = np.arange(row0, row1 + 1, dtype=np.intp)
+        col_values = np.arange(col0, col1 + 1, dtype=np.intp)
+        target_grid = np.zeros((row_values.size, col_values.size), dtype=np.float32)
+        valid_rows = np.flatnonzero((row_values >= 0) & (row_values < rows))
+        valid_cols = np.flatnonzero((col_values >= 0) & (col_values < cols))
+        if valid_rows.size and valid_cols.size:
+            target_grid[np.ix_(valid_rows, valid_cols)] = target_surface[
+                np.ix_(row_values[valid_rows], col_values[valid_cols])
+            ]
+        target_flat = target_grid.ravel()
+        if float(np.max(target_flat)) <= minimum_z:
+            return 0.0, 0.0
+        sample_indices = np.flatnonzero(target_flat > minimum_z)
+        if not sample_indices.size:
+            return 0.0, 0.0
+        sample_rows, sample_cols = np.divmod(sample_indices, col_values.size)
+        qx = x_left + (col_values[sample_cols].astype(np.float64) + 0.5) * sx
+        qy = y_top - (row_values[sample_rows].astype(np.float64) + 0.5) * sy
+        target = target_flat[sample_indices].astype(np.float64)
 
     px, py = qx - x0, qy - y0
     projection = (px * vx + py * vy) / length_sq
