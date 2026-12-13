@@ -68,6 +68,11 @@
       if(button.disabled)button.setAttribute('aria-disabled','true');
       else button.removeAttribute('aria-disabled');
     });
+    document.querySelectorAll('[data-ribbon-toggle]').forEach(button=>{
+      const target=$(button.dataset.ribbonToggle);
+      button.classList.toggle('is-on',!!(target&&target.checked));
+      button.setAttribute('aria-pressed',target&&target.checked?'true':'false');
+    });
   }
   function focusRibbonTarget(id) {
     const target=$(id);
