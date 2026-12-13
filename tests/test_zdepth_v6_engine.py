@@ -782,3 +782,112 @@ def test_nearest_order_reverses_compact_runs_without_copying_point_buffers():
     assert ordered[0]["row"] == 0
     assert np.shares_memory(ordered[0]["pts"], runs[0]["pts"])
     assert ordered[0]["pts"][0, 0] > ordered[0]["pts"][-1, 0]
+def test_black_pixel_exclusion_keeps_dark_regions_as_untouched_stock(tmp_path):
+    pixels = np.full((8, 8), 192, dtype=np.uint8)
+    pixels[:2, :2] = 0
+    pixels[2:4, 2:4] = 24
+    pixels[4:6, 4:6] = 25
+    source = tmp_path / "masked-heightmap.png"
+    Image.fromarray(pixels, mode="L").save(source)
+
+    preview, depth, zmap, excluded, mask_preview = Z.load_heightmap(
+        source, resolution=8, keep_ratio=False, max_depth=2.0,
+        white_offset=0.0, exclude_black=True, black_mask_threshold=24,
+        return_mask=True,
+    )
+
+    assert preview.size == (8, 8)
+    assert excluded.dtype == np.bool_
+    assert excluded.sum() == 8
+    assert np.all(depth[excluded] == 0.0)
+    assert np.all(zmap[excluded] == 0.0)
+    assert not excluded[4, 4]  # 25/255 is just above the selected threshold.
+    assert depth[4, 4] > 0.0
+    assert mask_preview is not None and mask_preview.mode == "RGB"
+    orange = np.asarray(mask_preview)[excluded]
+    assert np.all(orange[:, 0] > orange[:, 1])
+
+def test_linear_bottom_up_order_keeps_rows_sequential_and_alternates_direction():
+    active = np.zeros((5, 8), dtype=bool)
+    active[0, 1:4] = True
+    active[2, 2:6] = True
+    active[4, 0:2] = True
+    active[4, 5:7] = True
+    zmap = np.full((5, 8), -0.4, dtype=np.float32)
+
+    runs = Z._extract_runs(
+        active, zmap, size_x_mm=8.0, size_y_mm=5.0,
+        x_left=-4.0, y_top=2.5,
+    )
+    ordered = Z._linear_bottom_up_order(runs, bidirectional=True)
+
+    assert [run["row"] for run in ordered] == [4, 4, 2, 0]
+    # The lowest row is traversed from left to right, including its separate runs.
+    assert ordered[0]["pts"][0, 0] < ordered[0]["pts"][-1, 0]
+    assert ordered[1]["pts"][0, 0] < ordered[1]["pts"][-1, 0]
+    # The next row reverses direction: no nearest-neighbour hopping.
+    assert ordered[2]["pts"][0, 0] > ordered[2]["pts"][-1, 0]
+    assert ordered[3]["pts"][0, 0] < ordered[3]["pts"][-1, 0]
+
+def test_zdepth_first_complete_bottom_row_uses_f150_then_programmed_feed(tmp_path):
+    pixels = np.full((24, 24), 255, dtype=np.uint8)
+    pixels[20, 2:22] = 0
+    pixels[18, 2:22] = 96
+    pixels[16, 2:22] = 160
+    source = tmp_path / "bottom-up-feed.png"
+    output = tmp_path / "bottom-up-feed.nc"
+    Image.fromarray(pixels, mode="L").save(source)
+
+    result = Z.generate_zdepth_gcode(
+        source, output, size_x_mm=12.0, size_y_mm=12.0,
+        resolution=24, max_depth=0.8, white_offset=0.0,
+        step_mm=0.5, feed_cut=600.0, feed_plunge=250.0,
+        rapid=1200.0, z_safe=5.0, z_travel=1.0,
+        tool_type="flat", tool_diameter=0.2, tool_cut_length=1.0,
+        compensate_tool=False, optimize_paths=False,
+    )
+    program = output.read_text(encoding="utf-8")
+    cutting_lines = [
+        line for line in program.splitlines()
+        if line.startswith("G1 X") and " Z-" in line
+    ]
+    first_slow = next(line for line in cutting_lines if " F150" in line)
+    first_normal = next(line for line in cutting_lines if " F600" in line)
+
+    import re
+    slow_y = float(re.search(r"Y([-+0-9.]+)", first_slow).group(1))
+    normal_y = float(re.search(r"Y([-+0-9.]+)", first_normal).group(1))
+
+    assert result["linear_bottom_up"] is True
+    assert result["first_line_row"] == 20
+    assert result["first_line_feed_mm_min"] == 150.0
+    assert slow_y < normal_y  # Start at the lowest Y row, then work upwards.
+    assert "(Path order: linear bottom-up raster with alternating row direction)" in program
+    assert "(First complete raster row uses F150, remaining rows use F600)" in program
+
+def test_black_exclusion_is_preserved_through_tool_compensation_and_sweep(tmp_path):
+    pixels = np.full((24, 24), 255, dtype=np.uint8)
+    pixels[3:21, 3:21] = 128
+    pixels[8:16, 8:16] = 0
+    source = tmp_path / "relief-with-black-cutout.png"
+    output = tmp_path / "relief-with-black-cutout.nc"
+    Image.fromarray(pixels, mode="L").save(source)
+
+    result = Z.generate_zdepth_gcode(
+        source, output, size_x_mm=12.0, size_y_mm=12.0,
+        resolution=24, max_depth=0.8, white_offset=0.0,
+        step_mm=0.5, feed_cut=700.0, feed_plunge=250.0,
+        rapid=1200.0, z_safe=5.0, z_travel=1.0,
+        tool_type="flat", tool_diameter=0.5, tool_cut_length=1.0,
+        compensate_tool=True, optimize_paths=False,
+        exclude_black=True, black_mask_threshold=8,
+    )
+
+    excluded = result["excluded_mask"]
+    assert excluded is not None and excluded.sum() == 64
+    assert result["excluded_pixels"] == 64
+    assert np.all(result["target_surface"][excluded] == 0.0)
+    assert np.all(result["toolpath_z_map"][excluded] >= -1e-6)
+    assert np.all(result["simulated_surface"][excluded] >= -1e-5)
+    assert result["mask_preview_image"] is not None
+
