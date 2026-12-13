@@ -10,6 +10,16 @@
     let target = [0, -0.05, 0], verticalScale = 4.0, modelScale = 1;
     let toolOffset = [0, 0, 0], showTool = true, pointers = new Map(), pinch = null;
     let uniforms = null, lastInitError = '';
+    let softwareProjectionCache = null;
+    const MAX_RENDER_BUFFER_PIXELS = 2_800_000;
+    const MAX_RENDER_PIXEL_RATIO = 1.5;
+    function effectivePixelRatio(cssWidth, cssHeight, devicePixelRatio) {
+      const w = Math.max(1, Number(cssWidth) || 1);
+      const h = Math.max(1, Number(cssHeight) || 1);
+      const deviceRatio = clamp(Number(devicePixelRatio) || 1, .5, MAX_RENDER_PIXEL_RATIO);
+      const budgetRatio = Math.sqrt(MAX_RENDER_BUFFER_PIXELS / (w * h));
+      return Math.max(.5, Math.min(deviceRatio, budgetRatio));
+    }
     // Tracks GPU meshes allocated while a stock scene is being built.
     let pendingMeshes = null;
     const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -430,7 +440,7 @@
       if(!ctx||!meshes)return;
       const rect=canvas.getBoundingClientRect();
       const cssWidth=Math.max(1,rect.width),cssHeight=Math.max(1,rect.height);
-      const pixelRatio=Math.min(2,window.devicePixelRatio||1);
+      const pixelRatio=effectivePixelRatio(cssWidth,cssHeight,window.devicePixelRatio||1);
       const w=Math.max(1,Math.round(cssWidth*pixelRatio)),h=Math.max(1,Math.round(cssHeight*pixelRatio));
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
       width=cssWidth;height=cssHeight;dpr=pixelRatio;
@@ -454,11 +464,27 @@
         return {x:cssWidth*.5+cameraX*scale,y:cssHeight*.53-cameraY*scale,depth};
       }
       const light=normaliseVector([-.45,.82,.38]);
-      const projected=meshes.faces.map(face=>{
-        const a=project(face.a),b=project(face.b),cc=project(face.c);
-        return {face,a,b,c:cc,depth:(a.depth+b.depth+cc.depth)/3};
-      });
-      projected.sort((a,b)=>b.depth-a.depth);
+      const projectionKey=[cssWidth,cssHeight,yaw,pitch,distance,target[0],target[1],target[2]].join('|');
+      if(!softwareProjectionCache||softwareProjectionCache.meshes!==meshes||softwareProjectionCache.key!==projectionKey){
+        const projected=meshes.faces.map(face=>{
+          const a=project(face.a),b=project(face.b),cc=project(face.c);
+          return {face,a,b,c:cc,depth:(a.depth+b.depth+cc.depth)/3};
+        });
+        projected.sort((a,b)=>b.depth-a.depth);
+        const gridRows=[],gridColumns=[];
+        if(meshes.surfaceGrid&&meshes.surfaceGrid.length){
+          const grid=meshes.surfaceGrid,rowStride=Math.max(1,Math.floor(grid.length/28));
+          const colStride=Math.max(1,Math.floor((grid[0]?.length||1)/28));
+          for(let j=0;j<grid.length;j+=rowStride)gridRows.push(grid[j].map(project));
+          for(let i=0;i<(grid[0]?.length||0);i+=colStride){
+            const column=[];
+            for(let j=0;j<grid.length;j++)column.push(project(grid[j][i]));
+            gridColumns.push(column);
+          }
+        }
+        softwareProjectionCache={meshes,key:projectionKey,projectedFaces:projected,gridRows,gridColumns};
+      }
+      const projected=softwareProjectionCache.projectedFaces;
       for(const item of projected){
         const f=item.face,n=f.normal;
         const diffuse=Math.max(0,dot3(n,light));
@@ -479,24 +505,18 @@
         }
       }
 
-      // Surface grid follows the machined topography, like the WebGL stock mesh.
-      if(meshes.surfaceGrid&&meshes.surfaceGrid.length){
+      // Reuse cached screen-space grid lines while only the tool position changes.
+      if(softwareProjectionCache.gridRows.length||softwareProjectionCache.gridColumns.length){
         ctx.strokeStyle='rgba(62,48,35,.30)';ctx.lineWidth=.55;ctx.beginPath();
-        const grid=meshes.surfaceGrid,rowStride=Math.max(1,Math.floor(grid.length/28));
-        const colStride=Math.max(1,Math.floor((grid[0]?.length||1)/28));
-        for(let j=0;j<grid.length;j+=rowStride){
-          let started=false;
-          for(let i=0;i<grid[j].length;i++){
-            const p=project(grid[j][i]);
-            if(!started){ctx.moveTo(p.x,p.y);started=true;}else ctx.lineTo(p.x,p.y);
-          }
+        for(const row of softwareProjectionCache.gridRows){
+          if(!row.length)continue;
+          ctx.moveTo(row[0].x,row[0].y);
+          for(let i=1;i<row.length;i++)ctx.lineTo(row[i].x,row[i].y);
         }
-        for(let i=0;i<(grid[0]?.length||0);i+=colStride){
-          let started=false;
-          for(let j=0;j<grid.length;j++){
-            const p=project(grid[j][i]);
-            if(!started){ctx.moveTo(p.x,p.y);started=true;}else ctx.lineTo(p.x,p.y);
-          }
+        for(const column of softwareProjectionCache.gridColumns){
+          if(!column.length)continue;
+          ctx.moveTo(column[0].x,column[0].y);
+          for(let j=1;j<column.length;j++)ctx.lineTo(column[j].x,column[j].y);
         }
         ctx.stroke();
       }
@@ -532,7 +552,7 @@
       raf=0;if(!meshes)return;
       if(renderer==='canvas'){renderSoftware();return;}
       if(!gl)return;
-      const rect=canvas.getBoundingClientRect();const nd=Math.min(2,window.devicePixelRatio||1),w=Math.max(1,Math.round(rect.width*nd)),h=Math.max(1,Math.round(rect.height*nd));
+      const rect=canvas.getBoundingClientRect();const cssWidth=Math.max(1,rect.width),cssHeight=Math.max(1,rect.height),nd=effectivePixelRatio(cssWidth,cssHeight,window.devicePixelRatio||1),w=Math.max(1,Math.round(cssWidth*nd)),h=Math.max(1,Math.round(cssHeight*nd));
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;width=w;height=h;gl.viewport(0,0,w,h);}else{width=w;height=h;}
       gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.cullFace(gl.BACK);
       if(document.body?.dataset.theme==='aula')gl.clearColor(.965,.978,.99,1);else gl.clearColor(.025,.055,.085,1);
@@ -872,6 +892,7 @@
         const nextMeshes=renderer==='webgl'?buildStock(data):buildSoftwareStock(data);
         disposeMeshes(meshes);
         meshes=nextMeshes;
+        softwareProjectionCache=null;
         target=[0,-(meshes.stats.stock_thickness/meshes.maxDim*meshes.verticalScale)*.34,0];
         yaw=.78;pitch=.58;baseDistance=2.05;distance=baseDistance;
         const meta=data.tool_position||[0,0,0];updateTool(meta);requestDraw();return true;
@@ -889,6 +910,7 @@
       playbackSurfaceFrames=null;playbackSurfaceTimes=null;playbackSurfaceDirtyBounds=null;lastPlaybackFrame=-1;
       disposeMeshes(meshes);
       meshes=null;
+      softwareProjectionCache=null;
       if(renderer==='webgl'&&gl){
         gl.bindVertexArray(null);
         gl.clearColor(0,0,0,0);

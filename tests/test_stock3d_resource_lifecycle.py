@@ -53,3 +53,42 @@ def test_stock3d_clear_releases_scene_and_invalidates_async_playback():
     assert "ctx.clearRect(0,0,canvas.width,canvas.height)" in clear
     assert "window.Stock3D?.clear?.();" in app
 
+
+
+def test_stock3d_caps_drawing_buffer_and_caches_static_canvas_projections():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    software = renderer.split("function renderSoftware(){", 1)[1].split(
+        "function render(){", 1
+    )[0]
+    webgl = renderer.split("function render(){", 1)[1].split(
+        "function requestDraw()", 1
+    )[0]
+
+    assert "MAX_RENDER_BUFFER_PIXELS = 2_800_000" in renderer
+    assert "MAX_RENDER_PIXEL_RATIO = 1.5" in renderer
+    assert "function effectivePixelRatio(cssWidth, cssHeight, devicePixelRatio)" in renderer
+    assert "Math.sqrt(MAX_RENDER_BUFFER_PIXELS / (w * h))" in renderer
+    assert "effectivePixelRatio(cssWidth,cssHeight,window.devicePixelRatio||1)" in software
+    assert "effectivePixelRatio(cssWidth,cssHeight,window.devicePixelRatio||1)" in webgl
+    assert "softwareProjectionCache={meshes,key:projectionKey,projectedFaces:projected,gridRows,gridColumns}" in software
+    assert "softwareProjectionCache.meshes!==meshes" in software
+    assert "softwareProjectionCache.key!==projectionKey" in software
+    assert "softwareProjectionCache.projectedFaces" in software
+    assert "meshes.faces.map(face=>" in software
+    assert "projected.sort((a,b)=>b.depth-a.depth)" in software
+    assert "softwareProjectionCache=null;" in renderer
+    assert "projectedFaces:projected,gridRows,gridColumns" in software
+
+
+def test_stock3d_projection_cache_is_reused_when_only_the_tool_moves():
+    renderer = Path("web/stock3d.js").read_text(encoding="utf-8")
+    software = renderer.split("function renderSoftware(){", 1)[1].split(
+        "function render(){", 1
+    )[0]
+    key = software.split("const projectionKey=", 1)[1].split(";", 1)[0]
+
+    assert "yaw,pitch,distance,target[0],target[1],target[2]" in key
+    assert "toolOffset" not in key
+    assert software.index("softwareProjectionCache={") < software.index(
+        "const projected=softwareProjectionCache.projectedFaces"
+    )
