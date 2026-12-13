@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/assets/style.css?v=centerline-residual-lane-sweep-zdepth-black-mask-1" />
   <link rel="stylesheet" href="/assets/ui-aether.css?v=aula-control-states-7" />
   <link rel="stylesheet" href="/assets/cam-mobile-fixes.css" />
+  <link rel="stylesheet" href="/assets/ribbon.css?v=ribbon-preview-1" />
 </head>
 <body>
   <div class="app-shell" id="appShell" hidden>
@@ -17,7 +18,7 @@
         <div><div class="brand-name">LOGORASTER</div><div class="brand-sub">AETHER · WEB 3.1</div></div>
       </div>
       <div class="header-center"><span class="step done">01 <b>PREPARAR</b></span><i></i><span class="step active">02 <b>CALCULAR</b></span><i></i><span class="step">03 <b>SIMULAR</b></span></div>
-      <div class="header-right"><span class="server-state"><i></i> MOTOR WEB</span><span class="account-name" id="accountName">—</span><button class="btn ghost small" id="dashboardOpen">Aula</button><button class="btn ghost small" id="saveProjectTop">Guardar proyecto</button><button class="btn ghost small" id="signOutBtn">Salir</button><button class="btn ghost small" id="aboutBtn">Acerca de</button></div>
+      <div class="header-right"><span class="server-state"><i></i> MOTOR WEB</span><span class="account-name" id="accountName">—</span><button class="btn ghost small" id="dashboardOpen">Aula</button><button class="btn ghost small" id="saveProjectTop">Guardar proyecto</button><button class="btn ghost small ribbon-interface-toggle" id="interfaceToggle" type="button" aria-pressed="true" title="Cambiar entre interfaz Ribbon y clásica">Interfaz clásica</button><button class="btn ghost small" id="signOutBtn">Salir</button><button class="btn ghost small" id="aboutBtn">Acerca de</button></div>
     </header>
 
     <aside class="sidebar">
@@ -26,6 +27,119 @@
       <button class="nav-item" data-mode="nc"><span class="nav-icon">&lt;/&gt;</span><span>NC STUDIO</span></button><button class="nav-item nav-aula" id="navAula" type="button"><span class="nav-icon">▤</span><span>AULA</span></button>
       <div class="sidebar-bottom"><span class="tiny-muted">V8.7 ENGINE</span><span class="tiny-muted">LOCAL CAM</span></div>
     </aside>
+
+    <nav class="cam-ribbon" id="camRibbon" aria-label="Cinta de herramientas LogoRaster">
+      <div class="cam-ribbon-head">
+        <div class="cam-ribbon-product"><span class="ribbon-product-mark">◇</span><span>ESPACIOS DE TRABAJO</span></div>
+        <div class="cam-ribbon-tabs" role="tablist" aria-label="Seleccionar espacio de trabajo">
+          <button class="nav-item ribbon-mode-tab active" type="button" role="tab" aria-selected="true" data-mode="vcarve"><span class="nav-icon">◇</span><span>V-CARVE</span></button>
+          <button class="nav-item ribbon-mode-tab" type="button" role="tab" aria-selected="false" data-mode="zdepth"><span class="nav-icon">▦</span><span>Z-DEPTH</span></button>
+          <button class="nav-item ribbon-mode-tab" type="button" role="tab" aria-selected="false" data-mode="nc"><span class="nav-icon">&lt;/&gt;</span><span>NC STUDIO</span></button>
+        </div>
+        <span class="ribbon-engine-state"><i></i> CAM · 3 MOTORES</span>
+      </div>
+
+      <div class="cam-ribbon-panels">
+        <section class="ribbon-panel" data-ribbon-panel="vcarve" role="tabpanel" aria-label="Herramientas V-Carve">
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command ribbon-command-large" type="button" data-ribbon-click="vImage"><span class="ribbon-command-icon">▧</span><span>Importar<br>imagen</span></button>
+            </div><span class="ribbon-group-title">PROYECTO</span>
+          </div>
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command" type="button" data-ribbon-focus="vWidth"><span class="ribbon-command-icon">↔</span><span>Medidas</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-focus="vOriginGrid"><span class="ribbon-command-icon">⌖</span><span>Origen XY</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-focus="vStep"><span class="ribbon-command-icon">▦</span><span>Paso raster</span></button>
+            </div><span class="ribbon-group-title">GEOMETRÍA</span>
+          </div>
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command" type="button" data-ribbon-click="vOpenToolLibrary"><span class="ribbon-command-icon">⚒</span><span>Biblioteca</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-focus="vPlanner"><span class="ribbon-command-icon">⌁</span><span>Motor / estrategia</span></button>
+            </div><span class="ribbon-group-title">HERRAMIENTA Y MOTOR</span>
+          </div>
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command ribbon-command-primary" type="button" data-ribbon-click="vGenerate"><span class="ribbon-command-icon">▶</span><span>Generar NC</span></button>
+            </div><span class="ribbon-group-title">CALCULAR</span>
+          </div>
+          <div class="ribbon-group ribbon-group-output">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command" type="button" data-ribbon-click="vDownload"><span class="ribbon-command-icon">⇩</span><span>Descargar</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-click="vOpenNC"><span class="ribbon-command-icon">▤</span><span>NC Studio</span></button>
+            </div><span class="ribbon-group-title">SALIDA</span>
+          </div>
+        </section>
+
+        <section class="ribbon-panel" data-ribbon-panel="zdepth" role="tabpanel" aria-label="Herramientas Z-Depth" hidden>
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command ribbon-command-large" type="button" data-ribbon-click="zImage"><span class="ribbon-command-icon">▧</span><span>Importar<br>mapa Z</span></button>
+            </div><span class="ribbon-group-title">PROYECTO</span>
+          </div>
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command" type="button" data-ribbon-focus="zWidth"><span class="ribbon-command-icon">↔</span><span>Dimensiones</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-focus="zOriginGrid"><span class="ribbon-command-icon">⌖</span><span>Origen XY</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-focus="zStep"><span class="ribbon-command-icon">▦</span><span>Resolución / paso</span></button>
+            </div><span class="ribbon-group-title">BLOQUE</span>
+          </div>
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command" type="button" data-ribbon-focus="zDepth"><span class="ribbon-command-icon">⇵</span><span>Profundidad</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-toggle="zExcludeBlack"><span class="ribbon-command-icon">◩</span><span>Excluir negro</span></button>
+            </div><span class="ribbon-group-title">RELIEVE Y MÁSCARA</span>
+          </div>
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command" type="button" data-ribbon-click="zOpenToolLibrary"><span class="ribbon-command-icon">⚒</span><span>Biblioteca</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-focus="zToolType"><span class="ribbon-command-icon">⌁</span><span>Herramienta</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-focus="zFeed"><span class="ribbon-command-icon">↗</span><span>Avances</span></button>
+            </div><span class="ribbon-group-title">MECANIZADO</span>
+          </div>
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command ribbon-command-primary" type="button" data-ribbon-click="zGenerate"><span class="ribbon-command-icon">▶</span><span>Generar NC</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-click="zDownload"><span class="ribbon-command-icon">⇩</span><span>Descargar</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-click="zOpenNC"><span class="ribbon-command-icon">▤</span><span>NC Studio</span></button>
+            </div><span class="ribbon-group-title">SALIDA</span>
+          </div>
+        </section>
+
+        <section class="ribbon-panel" data-ribbon-panel="nc" role="tabpanel" aria-label="Herramientas NC Studio" hidden>
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command ribbon-command-large" type="button" data-ribbon-click="ncFile"><span class="ribbon-command-icon">▤</span><span>Abrir<br>programa</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-click="ncSave"><span class="ribbon-command-icon">▣</span><span>Guardar</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-click="ncValidate"><span class="ribbon-command-icon">✓</span><span>Validar</span></button>
+            </div><span class="ribbon-group-title">ARCHIVO NC</span>
+          </div>
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command ribbon-command-primary" type="button" data-ribbon-click="playBtn"><span class="ribbon-command-icon">▶</span><span>Reproducir</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-click="prevBtn"><span class="ribbon-command-icon">◀</span><span>Anterior</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-click="nextBtn"><span class="ribbon-command-icon">▶|</span><span>Siguiente</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-click="resetBtn"><span class="ribbon-command-icon">↻</span><span>Reiniciar</span></button>
+            </div><span class="ribbon-group-title">SIMULACIÓN</span>
+          </div>
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command" type="button" data-ribbon-click="trajectory2dBtn"><span class="ribbon-command-icon">2D</span><span>XY</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-click="trajectory3dBtn"><span class="ribbon-command-icon">3D</span><span>XYZ</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-click="stockCalcAgain"><span class="ribbon-command-icon">▱</span><span>Material 3D</span></button>
+            </div><span class="ribbon-group-title">VISTAS</span>
+          </div>
+          <div class="ribbon-group">
+            <div class="ribbon-group-commands">
+              <button class="ribbon-command" type="button" data-ribbon-click="ncBlockToggle"><span class="ribbon-command-icon">▣</span><span>Bloque</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-click="ncToolToggle"><span class="ribbon-command-icon">⚒</span><span>Herramientas</span></button>
+              <button class="ribbon-command" type="button" data-ribbon-focus="ncCode"><span class="ribbon-command-icon">⌨</span><span>Editor NC</span></button>
+            </div><span class="ribbon-group-title">CONFIGURACIÓN</span>
+          </div>
+        </section>
+      </div>
+    </nav>
 
     <main class="main-area">
       <!-- V-CARVE -->
@@ -372,7 +486,7 @@
   <script src="/assets/playback-core.js?v=stock-playback-live-1"></script>
   <script src="/assets/nc-library.js?v=tool-cam-apply-2"></script>
   <script src="/assets/nc-tutorials.js"></script>
-  <script src="/assets/app.js?v=zdepth-linear-bottom-up-large-nc-1"></script>
+  <script src="/assets/app.js?v=ribbon-command-center-1"></script>
   <script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>
 </body>
 </html>
