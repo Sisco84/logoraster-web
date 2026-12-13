@@ -45,6 +45,7 @@ from nc_time import estimate_time_breakdown
 MAX_UPLOAD = 25 * 1024 * 1024
 MAX_VCARVE_PREVIEW_CELLS = 2_500_000
 MAX_NC_CHARS = 15_000_000
+MAX_INTERACTIVE_MOVES = 250_000
 CAM_SEMAPHORE = BoundedSemaphore(int(os.getenv("MAX_PARALLEL_CAM", "2")))
 
 @asynccontextmanager
@@ -291,8 +292,8 @@ def _parse_summary(text: str) -> dict[str, Any]:
 def _parse_payload(text: str) -> dict[str, Any]:
     summary = _parse_summary(text)
     parsed = summary["parsed"]
-    if len(parsed.moves) > 250_000:
-        raise HTTPException(413, "Este MVP limita la vista interactiva a 250.000 movimientos. El archivo puede abrirse, pero no se dibujan todos los bloques.")
+    if len(parsed.moves) > MAX_INTERACTIVE_MOVES:
+        raise HTTPException(413, f"La vista interactiva está limitada a {MAX_INTERACTIVE_MOVES:,} movimientos.")
     return {
         "line_count": parsed.line_count,
         "moves": _moves_json(parsed),
@@ -302,6 +303,69 @@ def _parse_payload(text: str) -> dict[str, Any]:
         "bounds": summary["bounds"],
         "tool": _tool_meta(parsed.metadata),
         "time_breakdown": estimate_time_breakdown(parsed.moves),
+    }
+
+
+def _count_nc_motion_blocks(nc_text: str) -> tuple[int, int]:
+    """Count G0/G1 blocks without constructing ParsedProgram move objects."""
+    rapid = cut = 0
+    for line in io.StringIO(nc_text):
+        fields = line.lstrip().split(None, 1)
+        if not fields:
+            continue
+        command = fields[0].upper()
+        if command in {"G0", "G00"}:
+            rapid += 1
+        elif command in {"G1", "G01"}:
+            cut += 1
+    return cut, rapid
+
+
+def _zdepth_response_summary(nc_text: str, result: dict[str, Any],
+                             metadata: dict[str, Any]) -> dict[str, Any]:
+    """Keep complete large Z-Depth NC output separate from interactive move parsing.
+
+    The interactive move limit is a rendering safeguard, not a G-code generation
+    limit. Large programs remain complete and downloadable; only their in-browser
+    trajectory preview is omitted to avoid allocating hundreds of thousands of
+    Python move objects plus a second JSON representation on the web service.
+    """
+    cut_blocks, rapid_blocks = _count_nc_motion_blocks(nc_text)
+    total_blocks = cut_blocks + rapid_blocks
+    if total_blocks <= MAX_INTERACTIVE_MOVES:
+        return _parse_payload(nc_text)
+
+    warning = (
+        f"NC completo generado: {total_blocks:,} bloques G0/G1. "
+        f"La vista interactiva está limitada a {MAX_INTERACTIVE_MOVES:,} movimientos; "
+        "para proteger la memoria no se carga la trayectoria en el visor. "
+        "El código NC completo está disponible para descargar y simular externamente."
+    )
+    time_minutes = max(0.0, float(result.get("time_minutes", 0.0)))
+    stats = {
+        "moves": total_blocks,
+        "cut_moves": cut_blocks,
+        "rapid_moves": rapid_blocks,
+        "cut_length_mm": float(result.get("cut_length_mm", 0.0)),
+        "rapid_length_mm": float(result.get("rapid_length_mm", 0.0)),
+        "max_depth_mm": float(result.get("max_path_depth", 0.0)),
+    }
+    return {
+        "line_count": nc_text.count(chr(10)),
+        "moves": [],
+        "moves_truncated": True,
+        "total_move_count": total_blocks,
+        "visualized_move_count": 0,
+        "metadata": metadata,
+        "warnings": [warning],
+        "stats": stats,
+        "bounds": None,
+        "tool": _tool_meta(metadata),
+        "time_breakdown": {
+            "total_seconds": round(time_minutes * 60.0, 3),
+            "total_minutes": time_minutes,
+            "source": "zdepth_cam_estimate",
+        },
     }
 
 
@@ -529,6 +593,18 @@ def zdepth(
                 )
             center_x = -float(fx) * float(size_x_mm) + float(size_x_mm) / 2.0
             center_y = (1.0 - float(fy)) * float(size_y_mm) - float(size_y_mm) / 2.0
+            metadata = {
+                "TOOL_TYPE": selected_tool,
+                "TOOL_DIAMETER": str(tool_diameter),
+                "TOOL_ANGLE": str(tool_angle),
+                "TOOL_TIP_DIAMETER": str(tool_tip_diameter),
+                "TOOL_CUT_LENGTH": str(tool_cut_length),
+                "STOCK_X": str(size_x_mm),
+                "STOCK_Y": str(size_y_mm),
+                "STOCK_CENTER_X": str(center_x),
+                "STOCK_CENTER_Y": str(center_y),
+                "STOCK_THICKNESS": str(float(max_depth) + 4.0),
+            }
             E.embed_logoraster_metadata(out, {
                 "tool_type": selected_tool, "diameter": tool_diameter, "angle": tool_angle,
                 "tip_diameter": tool_tip_diameter, "cut_length": tool_cut_length,
@@ -540,7 +616,7 @@ def zdepth(
             })
             nc_text = out.read_text(encoding="utf-8", errors="replace")
             preview = result["gray_image"]
-            summary = _parse_payload(nc_text)
+            summary = _zdepth_response_summary(nc_text, result, metadata)
             metrics = {k: result[k] for k in (
                 "resolution", "nx", "ny", "step_x", "step_y", "time_minutes", "time_text",
                 "lines", "cut_moves", "rapid_moves", "cut_length_mm", "rapid_length_mm",
@@ -553,6 +629,8 @@ def zdepth(
                 "ok": True, "filename": Path(file.filename or "heightmap").stem + "_zdepth.nc",
                 "nc": nc_text, "preview_png": _image_b64(preview), "metrics": metrics, **summary,
             })
+        except HTTPException:
+            raise
         except Exception as exc:
             raise HTTPException(400, str(exc)) from exc
 
