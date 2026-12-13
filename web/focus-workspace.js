@@ -31,8 +31,12 @@
   function syncWorkspaceNavigation() {
     const active = document.querySelector('.mode-view.active');
     const mode = active ? active.id.replace('mode-', '') : 'vcarve';
-    document.querySelectorAll('.focus-mode-tab[data-mode]').forEach(tab => {
-      const selected = tab.dataset.mode === mode;
+    const dashboard = $('dashboardOverlay');
+    const aulaOpen = !!(dashboard && !dashboard.hidden);
+    document.querySelectorAll('.focus-mode-tab').forEach(tab => {
+      const selected = tab.classList.contains('nav-aula')
+        ? aulaOpen
+        : tab.dataset.mode === mode;
       tab.classList.toggle('active', selected);
       tab.setAttribute('aria-selected', selected ? 'true' : 'false');
     });
@@ -102,6 +106,16 @@
       const observer = new MutationObserver(syncWorkspaceNavigation);
       observer.observe(view, {attributes:true, attributeFilter:['class']});
     });
+    ['vOpenToolLibrary','zOpenToolLibrary'].forEach(id => {
+      const button = $(id);
+      if (button) button.textContent = 'Herramientas…';
+    });
+    const dashboard = $('dashboardOverlay');
+    if (dashboard) {
+      new MutationObserver(syncWorkspaceNavigation).observe(dashboard, {
+        attributes:true, attributeFilter:['hidden']
+      });
+    }
     document.querySelectorAll('.mode-view').forEach(view => {
       const observer = new MutationObserver(syncWorkspaceNavigation);
       observer.observe(view, {attributes:true, attributeFilter:['class']});
