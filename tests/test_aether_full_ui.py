@@ -265,3 +265,11 @@ def test_zdepth_controls_expose_black_exclusion_and_forward_values_to_cam():
     for control_id in ("zExcludeBlack","zBlackThreshold","zBlackThresholdValue","zBlackMaskLegend"):
         assert f"- `{control_id}`" in contract
 
+
+
+def test_zdepth_status_explains_bottom_up_order_and_black_exclusion():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    assert "Recorrido lineal inferior → superior" in app
+    assert "metrics.first_line_feed_mm_min" in app
+    assert "metrics.excluded_pixels" in app
+    assert "metrics.excluded_percent" in app
