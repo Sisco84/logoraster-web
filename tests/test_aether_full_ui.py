@@ -305,3 +305,14 @@ def test_ribbon_can_switch_back_to_the_legacy_sidebar_interface():
     assert "classic-interface" in app
     assert "body.classic-interface .sidebar{display:flex!important" in ribbon_css
     assert "body.classic-interface .cam-ribbon{display:none!important}" in ribbon_css
+
+
+def test_ribbon_button_state_observer_watches_only_original_command_targets():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    observer = app.split("const ribbonStateObserver=", 1)[1].split("$('navAula')", 1)[0]
+    assert "ribbonObservedTargets" in observer
+    assert "ribbonObservedTargets.forEach(target=>" in observer
+    assert "ribbonStateObserver.observe(target" in observer
+    assert "ribbonStateObserver.observe(document.body" not in observer
+    sync = app.split("function syncRibbonActionStates()", 1)[1].split("function focusRibbonTarget", 1)[0]
+    assert "if(button.disabled!==nextDisabled)button.disabled=nextDisabled" in sync
