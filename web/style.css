@@ -675,3 +675,33 @@ body:not([data-theme="aula"]) .nav-item:hover,body:not([data-theme="aula"]) .nav
 #ncToolCloudStatus[data-state="error"]{color:#c24d59}
 #ncToolCloudStatus[data-state="pending"]{color:#a8792b}
 @media(max-width:620px){.nc-tool-cloud-actions{align-items:stretch;flex-direction:column}.nc-tool-cloud-actions>div:last-child{display:grid;grid-template-columns:1fr 1fr}.nc-tool-cloud-actions .btn{min-width:0;padding:7px 8px;font-size:9px}}
+
+
+/* Z-Depth: optional dark-pixel exclusion, threshold and preserved-stock preview legend. */
+.z-black-mask-control{display:grid;gap:8px;margin:9px 13px 3px;padding:10px;border:1px solid #38536a;border-radius:6px;background:rgba(8,21,34,.55)}
+.z-black-mask-check{display:flex;align-items:center;gap:8px;min-height:26px;color:#d4e4ee;font-size:10px;font-weight:800;cursor:pointer}
+.z-black-mask-check input{width:16px;height:16px;accent-color:#e28b42}
+.z-black-mask-options{display:grid;gap:4px;padding-top:7px;border-top:1px solid #30475d}
+.z-black-mask-options[hidden],.z-black-mask-legend[hidden]{display:none!important}
+.z-black-mask-threshold{display:grid;gap:7px;color:#a9bdcb;font-size:9px;font-weight:800}
+.z-black-mask-threshold span{display:flex;justify-content:space-between;gap:8px}
+.z-black-mask-threshold output{color:#f3b26e;font:700 10px var(--mono)}
+.z-black-mask-threshold input[type=range]{width:100%;accent-color:#e28b42}
+.z-black-mask-threshold small{color:#8198aa;font-size:8px;font-weight:500;line-height:1.5}
+.z-black-mask-legend{display:block;color:#f0b879;font-size:9px;line-height:1.5}
+body[data-theme="aula"] .z-black-mask-control{border-color:#c5d2df;background:#f6f8fb}
+body[data-theme="aula"] .z-black-mask-check{color:#29455c}
+body[data-theme="aula"] .z-black-mask-options{border-color:#d5dfe8}
+body[data-theme="aula"] .z-black-mask-threshold{color:#435b70}
+body[data-theme="aula"] .z-black-mask-threshold output{color:#9a5717}
+body[data-theme="aula"] .z-black-mask-threshold small{color:#5d7185}
+body[data-theme="aula"] .z-black-mask-legend{color:#8a5018}
+@media(max-width:720px){
+  .z-black-mask-control{margin:8px 10px 3px;padding:9px}
+  .z-black-mask-check{min-height:38px;font-size:10px}
+  .z-black-mask-threshold input[type=range]{min-height:26px}
+}
+
+
+.z-depth-strategy-note{display:block;color:#9bb2c2;font-size:8px;line-height:1.55}
+body[data-theme="aula"] .z-depth-strategy-note{color:#536a7e}

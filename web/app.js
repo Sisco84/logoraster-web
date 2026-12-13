@@ -646,9 +646,17 @@
   }
   function zForm() {
     const fd=new FormData();fd.append('file',state.zImage);
-    const fields={size_x_mm:num('zWidth'),size_y_mm:num('zHeight'),resolution:num('zResolution'),max_depth:num('zDepth'),white_offset:num('zOffset'),gamma:num('zGamma'),contrast:num('zContrast'),brightness:0,invert:$('zInvert').checked,keep_ratio:$('zKeepRatio').checked,crop_black:$('zCrop').checked,black_threshold:0,step_mm:num('zStep'),feed_cut:num('zFeed'),feed_plunge:num('zPlunge'),rapid:5000,z_safe:10,z_travel:1,spindle:10000,tool_type:$('zToolType').value,tool_diameter:num('zDiameter'),tool_angle:num('zAngle'),tool_tip_diameter:num('zTip'),tool_cut_length:num('zCutLength'),fx:state.zOrigin[0],fy:state.zOrigin[1]};
+    const fields={size_x_mm:num('zWidth'),size_y_mm:num('zHeight'),resolution:num('zResolution'),max_depth:num('zDepth'),white_offset:num('zOffset'),gamma:num('zGamma'),contrast:num('zContrast'),brightness:0,invert:$('zInvert').checked,keep_ratio:$('zKeepRatio').checked,crop_black:$('zCrop').checked,black_threshold:0,exclude_black:$('zExcludeBlack').checked,black_mask_threshold:num('zBlackThreshold'),step_mm:num('zStep'),feed_cut:num('zFeed'),feed_plunge:num('zPlunge'),rapid:5000,z_safe:10,z_travel:1,spindle:10000,tool_type:$('zToolType').value,tool_diameter:num('zDiameter'),tool_angle:num('zAngle'),tool_tip_diameter:num('zTip'),tool_cut_length:num('zCutLength'),fx:state.zOrigin[0],fy:state.zOrigin[1]};
     Object.entries(fields).forEach(([k,v])=>appendForm(fd,k,v));return fd;
   }
+  function updateZBlackMaskControls() {
+    const enabled=$('zExcludeBlack').checked;
+    $('zBlackMaskOptions').hidden=!enabled;
+    $('zBlackThresholdValue').textContent=$('zBlackThreshold').value;
+  }
+  $('zExcludeBlack').addEventListener('change',updateZBlackMaskControls);
+  $('zBlackThreshold').addEventListener('input',updateZBlackMaskControls);
+  updateZBlackMaskControls();
   ['vWidth','vHeight','vKeepRatio','vThreshold','vInvert','vCrop','vDepth','vStep','vAngle','vDiameter','vTip','vCutLength','vFeed','vPlunge','vRapid','vSpindle','vPlanner'].forEach(id=>{
     const el=$(id);if(!el)return;
     el.addEventListener('input',invalidateVToolpath);
@@ -684,7 +692,11 @@
       $('vRapidDistance').textContent=fmt(metrics.rapid_axis_distance,1)+' mm';
     } else {
       $('zTime').textContent=metrics.time_text;
-      $('zCalcStatus').textContent='Enlaces sobre superficie: '+fmt(metrics.surface_link_length_mm||0,1)+' mm · Retracciones: '+(metrics.retract_count||0)+' · NC listo';
+      const routeLabel=metrics.linear_bottom_up?'Recorrido lineal inferior → superior':'Recorrido optimizado';
+      const firstFeed=Number(metrics.first_line_feed_mm_min)||150;
+      const excludedCount=Number(metrics.excluded_pixels)||0;
+      const excludedLabel=metrics.exclude_black?' · Zonas negras excluidas: '+fmt(excludedCount,0)+' ('+fmt(metrics.excluded_percent||0,1)+'%)':'';
+      $('zCalcStatus').textContent=routeLabel+' · Primera fila F'+fmt(firstFeed,0)+' · Enlaces: '+fmt(metrics.surface_link_length_mm||0,1)+' mm · Retracciones: '+(metrics.retract_count||0)+excludedLabel+' · NC listo';
       $('zSegments').textContent=metrics.segments;
       $('zResidual').textContent=fmt(metrics.residual_pixels,0)+' celdas';
     }
@@ -714,7 +726,23 @@
           effective_max_depth:result.metrics.effective_max_depth,
         });
         if(state.vPreviewMode==='depth')setVPreviewMode('depth');
-      } else {$('zDownload').disabled=false;$('zOpenNC').disabled=false;$('zPreviewImage').src=`data:image/png;base64,${result.preview_png}`;$('zCanvasInfo').textContent='Trayectoria calculada · NC disponible';}
+      } else {
+        $('zDownload').disabled=false;$('zOpenNC').disabled=false;
+        $('zPreviewImage').src=`data:image/png;base64,${result.preview_png}`;
+        const maskEnabled=!!result.metrics?.exclude_black;
+        const excluded=Number(result.metrics?.excluded_pixels||0);
+        const percent=Number(result.metrics?.excluded_percent||0);
+        const maskLegend=$('zBlackMaskLegend');
+        if(maskLegend){
+          maskLegend.hidden=!maskEnabled;
+          maskLegend.textContent=maskEnabled
+            ? (excluded>0
+                ? 'Naranja: material conservado. Excluidas '+fmt(excluded,0)+' celdas ('+fmt(percent,1)+' %) con luminosidad efectiva ≤ '+fmt(result.metrics.black_mask_threshold,0)+'.'
+                : 'No se han encontrado píxeles por debajo del umbral; no se ha excluido ninguna zona.')
+            : '';
+        }
+        $('zCanvasInfo').textContent='Trayectoria calculada · NC disponible'+(excluded>0?' · zonas negras excluidas':'');
+      }
       if(result.warnings?.length)toast(result.warnings[0]);
       else toast('G-code generado correctamente.');
       let parsedOutput=null;
@@ -1621,7 +1649,7 @@
   updateFrameReadout('v');updateFrameReadout('z');updateWorkflowSteps();
   const PROJECT_PARAM_IDS = [
     'vWidth','vHeight','vKeepRatio','vThreshold','vInvert','vCrop','vGrid','vStep','vAngle','vDiameter','vTip','vCutLength','vDepth','vFeed','vPlunge','vRapid','vSpindle','vPlanner',
-    'zWidth','zHeight','zKeepRatio','zCrop','zInvert','zResolution','zStep','zDepth','zOffset','zGamma','zContrast','zToolType','zAngle','zDiameter','zTip','zCutLength','zFeed','zPlunge',
+    'zWidth','zHeight','zKeepRatio','zCrop','zInvert','zResolution','zStep','zDepth','zOffset','zGamma','zContrast','zExcludeBlack','zBlackThreshold','zToolType','zAngle','zDiameter','zTip','zCutLength','zFeed','zPlunge',
     'ncGridPreset','ncGridStep','ncToolType','ncStockX','ncStockY','ncStockCX','ncStockCY','ncStockZ','ncToolD','ncToolA','ncToolTip','ncToolCut'
   ];
   PROJECT_PARAM_IDS.forEach(id=>{
@@ -1730,6 +1758,7 @@
       const el=$(id);if(!el)continue;
       if(el.type==='checkbox')el.checked=!!value;else if(value!==undefined&&value!==null)el.value=String(value);
     }
+    updateZBlackMaskControls();
     $('vThresholdValue').textContent=$('vThreshold').value;drawVHistogram();
     const origins=snapshot.origins||{};
     for(const [prefix,key] of [['v','v'],['z','z']]){
