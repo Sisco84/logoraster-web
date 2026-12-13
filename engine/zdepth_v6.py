@@ -440,9 +440,17 @@ def compensate_toolpath_heightmap(z_map, step_x, step_y, tool_type="flat",
         raise ValueError("La compensación de esta herramienta a esta resolución requiere demasiadas operaciones. Aumenta el paso raster o reduce la resolución.")
     if ndimage is not None:
         footprint, structure, pad_y, pad_x = _tool_morphology(kernel)
-        # grey_dilation computes max(target + structure) with zero stock beyond the map.
-        centre = ndimage.grey_dilation(target, footprint=footprint, structure=structure,
-                                       mode="constant", cval=0.0).astype(np.float32)
+        if str(tool_type).lower() in ("flat", "plana", "endmill"):
+            # A flat cutter has a zero-height radial profile. The exact same
+            # circular-envelope result can use the dedicated maximum filter,
+            # avoiding the generic grey-structure machinery.
+            centre = ndimage.maximum_filter(
+                target, footprint=footprint, mode="constant", cval=0.0,
+            ).astype(np.float32)
+        else:
+            # Grey dilation computes max(target + cutter structure) with zero stock beyond the map.
+            centre = ndimage.grey_dilation(target, footprint=footprint, structure=structure,
+                                           mode="constant", cval=0.0).astype(np.float32)
     else:
         padded = np.pad(target, ((pad_y, pad_y), (pad_x, pad_x)), mode="constant", constant_values=0.0)
         centre = np.full((h, w), -np.inf, dtype=np.float32)
@@ -470,9 +478,16 @@ def simulate_tool_sweep(toolpath_z, step_x, step_y, tool_type="flat",
         raise ValueError("La simulación de esta herramienta a esta resolución requiere demasiadas operaciones. Aumenta el paso raster o reduce la resolución.")
     if ndimage is not None:
         footprint, structure, pad_y, pad_x = _tool_morphology(kernel)
-        # grey_erosion computes min(centre - structure) = min(centre + cutter profile).
-        result = ndimage.grey_erosion(centre, footprint=footprint, structure=structure,
-                                      mode="constant", cval=0.0).astype(np.float32)
+        if str(tool_type).lower() in ("flat", "plana", "endmill"):
+            # The flat cutter profile is identically zero, so minimum_filter
+            # is mathematically identical to grey erosion for this footprint.
+            result = ndimage.minimum_filter(
+                centre, footprint=footprint, mode="constant", cval=0.0,
+            ).astype(np.float32)
+        else:
+            # Grey erosion computes min(centre + cutter profile).
+            result = ndimage.grey_erosion(centre, footprint=footprint, structure=structure,
+                                          mode="constant", cval=0.0).astype(np.float32)
     else:
         result = np.zeros((h, w), dtype=np.float32)
         for dy, dx, rise in kernel:
