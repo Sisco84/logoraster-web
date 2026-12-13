@@ -430,3 +430,43 @@ def test_zdepth_http_exceptions_keep_their_original_status_code(monkeypatch):
     )
     assert response.status_code == 413
     assert response.json()['detail'] == 'límite explícito de carga'
+def test_zdepth_api_excludes_black_zones_and_reports_linear_bottom_up_feed():
+    image = Image.new("L", (24, 24), 255)
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((2, 2, 21, 21), fill=128)
+    draw.rectangle((8, 8, 15, 15), fill=0)
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    fields = {
+        "size_x_mm": "12", "size_y_mm": "12", "resolution": "24",
+        "max_depth": "0.8", "white_offset": "0", "gamma": "1",
+        "contrast": "1", "brightness": "0", "invert": "false",
+        "keep_ratio": "false", "crop_black": "false", "black_threshold": "0",
+        "exclude_black": "true", "black_mask_threshold": "8",
+        "step_mm": "0.5", "feed_cut": "800", "feed_plunge": "250",
+        "rapid": "1200", "z_safe": "5", "z_travel": "1", "spindle": "10000",
+        "tool_type": "flat", "tool_diameter": "0.5", "tool_angle": "90",
+        "tool_tip_diameter": "0", "tool_cut_length": "1",
+        "fx": "0.5", "fy": "0.5",
+    }
+
+    response = client.post(
+        "/api/zdepth", data=fields,
+        files={"file": ("relief-cutout.png", buffer.getvalue(), "image/png")},
+        headers=csrf_headers(),
+    )
+
+    assert response.status_code == 200, response.text[:2000]
+    result = response.json()
+    metrics = result["metrics"]
+    assert metrics["exclude_black"] is True
+    assert metrics["black_mask_threshold"] == 8
+    assert metrics["excluded_pixels"] == 64
+    assert metrics["linear_bottom_up"] is True
+    assert metrics["first_line_feed_mm_min"] == 150.0
+    assert "(Path order: linear bottom-up raster with alternating row direction)" in result["nc"]
+    assert "(First complete raster row uses F150, remaining rows use F800)" in result["nc"]
+    preview = Image.open(io.BytesIO(base64.b64decode(result["preview_png"]))).convert("RGB")
+    pixels = np.asarray(preview)
+    assert np.any((pixels[:, :, 0] > pixels[:, :, 1] + 30) & (pixels[:, :, 0] > pixels[:, :, 2] + 20))
+
