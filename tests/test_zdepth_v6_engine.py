@@ -782,3 +782,145 @@ def test_nearest_order_reverses_compact_runs_without_copying_point_buffers():
     assert ordered[0]["row"] == 0
     assert np.shares_memory(ordered[0]["pts"], runs[0]["pts"])
     assert ordered[0]["pts"][0, 0] > ordered[0]["pts"][-1, 0]
+
+
+def test_continuous_clearance_skips_constant_z_segments_before_checker(monkeypatch):
+    target = np.full((4, 8), -1.0, dtype=np.float32)
+    toolpath = np.full((4, 8), -0.4, dtype=np.float32)
+    points = np.asarray([
+        [0.5, 1.5, -0.4, 1, 0],
+        [1.5, 1.5, -0.4, 1, 1],
+        [2.5, 1.5, -0.4, 1, 2],
+        [3.5, 1.5, -0.3, 1, 3],
+        [4.5, 1.5, -0.3, 1, 4],
+    ], dtype=np.float32)
+    run = {"row": 1, "pts": points}
+    calls = []
+
+    def fake_checker(*args, **kwargs):
+        calls.append((args, kwargs))
+        return 0.0, 0.0
+
+    monkeypatch.setattr(Z, "_segment_sweep_clearance_lift", fake_checker)
+    diagnostics = {}
+    changed = Z._enforce_continuous_run_clearance(
+        [run], target, toolpath, 1.0, 1.0, 0.0, 4.0,
+        "flat", 1.0, 90.0, 0.0, 20.0, diagnostics=diagnostics,
+    )
+    assert changed == 0 and len(calls) == 1
+    assert diagnostics == {
+        "segments_checked": 1,
+        "constant_z_segments_skipped": 3,
+        "segments_lifted": 0,
+    }
+
+
+def test_continuous_clearance_precomputes_vbit_profile_once_per_run_set(monkeypatch):
+    from vbit_tool_model import vbit_profile as original_profile
+    target = np.full((6, 8), -1.0, dtype=np.float32)
+    toolpath = np.full((6, 8), -0.8, dtype=np.float32)
+    pts = np.asarray([
+        [1.5, 1.5, -0.8, 2, 1],
+        [2.5, 1.5, -0.7, 2, 2],
+        [3.5, 1.5, -0.6, 2, 3],
+        [4.5, 1.5, -0.5, 2, 4],
+    ], dtype=np.float32)
+    calls = []
+    def counted_profile(settings):
+        calls.append(settings)
+        return original_profile(settings)
+    monkeypatch.setattr("vbit_tool_model.vbit_profile", counted_profile)
+    Z._enforce_continuous_run_clearance(
+        [{"row": 2, "pts": pts}], target, toolpath, 1.0, 1.0, 0.0, 6.0,
+        "v-bit", 2.0, 90.0, 0.2, 2.0,
+    )
+    assert len(calls) == 1
+
+
+def test_clearance_fastpath_skips_low_stock_neighbourhood_without_allocating_grid(monkeypatch):
+    target = np.full((12, 12), -0.9, dtype=np.float32)
+    original_arange = Z.np.arange
+    calls = []
+    def counted_arange(*args, **kwargs):
+        calls.append(args)
+        return original_arange(*args, **kwargs)
+    monkeypatch.setattr(Z.np, "arange", counted_arange)
+    lift = Z._segment_sweep_clearance_lift(
+        (4.5, 6.5, -0.5), (5.5, 6.5, -0.8),
+        target, 1.0, 1.0, 0.0, 12.0, "ball", 2.0,
+    )
+    assert lift == (0.0, 0.0)
+    assert calls == []
+
+
+def test_zdepth_generation_reports_phase_timings_and_clearance_counts(tmp_path):
+    pixels = np.full((20, 20), 255, dtype=np.uint8)
+    pixels[5:15, 5:15] = 0
+    source = tmp_path / "timings.png"
+    output = tmp_path / "timings.nc"
+    Image.fromarray(pixels, mode="L").save(source)
+    result = Z.generate_zdepth_gcode(
+        source, output, size_x_mm=10.0, size_y_mm=10.0,
+        resolution=20, max_depth=0.6, white_offset=0.0,
+        step_mm=0.5, feed_cut=600.0, feed_plunge=200.0,
+        rapid=1200.0, z_safe=5.0, z_travel=1.0,
+        tool_type="flat", tool_diameter=0.5, tool_cut_length=1.0,
+        compensate_tool=True, optimize_paths=False,
+    )
+    timings = result["phase_timings_ms"]
+    assert set(timings) == {
+        "map_loading", "tool_compensation", "run_clearance",
+        "tool_sweep_simulation", "route_planning", "gcode_emission_and_write",
+    }
+    assert all(np.isfinite(value) and value >= 0 for value in timings.values())
+    assert result["clearance_segments_checked"] >= 0
+    assert result["clearance_constant_z_segments_skipped"] >= 0
+    assert result["clearance_segments_lifted"] >= 0
+
+
+@pytest.mark.parametrize("step_x,step_y,diameter", [(0.2, 0.2, 1.0), (0.25, 0.4, 1.6)])
+def test_flat_tool_uses_exact_max_min_filter_equivalents(step_x, step_y, diameter):
+    if Z.ndimage is None:
+        pytest.skip("SciPy morphology filters are unavailable")
+
+    rng = np.random.default_rng(20261213)
+    desired = -rng.random((17, 19), dtype=np.float32)
+    desired[0, :] = 0.0
+    desired[:, 0] = 0.0
+
+    centre, target, active, radius = Z.compensate_toolpath_heightmap(
+        desired, step_x, step_y, "flat", diameter, minimum_cut=0.01,
+    )
+    kernel, _ = Z._tool_kernel(step_x, step_y, "flat", diameter)
+    footprint, structure, _pad_y, _pad_x = Z._tool_morphology(kernel)
+    reference_centre = Z.ndimage.grey_dilation(
+        target, footprint=footprint, structure=structure,
+        mode="constant", cval=0.0,
+    ).astype(np.float32)
+
+    np.testing.assert_array_equal(centre, reference_centre)
+    assert radius == pytest.approx(diameter / 2.0)
+    np.testing.assert_array_equal(active, reference_centre < -0.01)
+
+    swept = Z.simulate_tool_sweep(centre, step_x, step_y, "flat", diameter)
+    reference_swept = Z.ndimage.grey_erosion(
+        centre, footprint=footprint, structure=structure,
+        mode="constant", cval=0.0,
+    ).astype(np.float32)
+    np.testing.assert_array_equal(swept, np.minimum(reference_swept, 0.0).astype(np.float32))
+
+
+def test_inbounds_clearance_window_uses_sparse_direct_patch_without_padding(monkeypatch):
+    target = np.full((12, 12), -0.9, dtype=np.float32)
+    target[5, 5] = -0.1
+
+    def reject_allocation(*args, **kwargs):
+        pytest.fail("An in-bounds clearance window must use a direct map view.")
+
+    monkeypatch.setattr(Z.np, "arange", reject_allocation)
+    monkeypatch.setattr(Z.np, "ix_", reject_allocation)
+    lift0, lift1 = Z._segment_sweep_clearance_lift(
+        (4.5, 6.5, -0.5), (5.5, 6.5, -0.8),
+        target, 1.0, 1.0, 0.0, 12.0, "ball", 2.0,
+    )
+    assert lift0 > 0.0 or lift1 > 0.0

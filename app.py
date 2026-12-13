@@ -547,7 +547,9 @@ def zdepth(
                 "approach_xy_length_mm", "surface_link_length_mm", "surface_link_moves",
                 "retract_count", "segments", "skipped_pixels", "width_mm", "height_mm",
                 "tool_radius_mm", "residual_pixels",
-                "overcut_pixels", "optimized_travel_mm", "unoptimized_travel_mm", "max_path_depth")}
+                "overcut_pixels", "optimized_travel_mm", "unoptimized_travel_mm", "max_path_depth",
+                "phase_timings_ms", "clearance_segments_checked",
+                "clearance_constant_z_segments_skipped", "clearance_segments_lifted")}
             metrics["time_breakdown"] = summary["time_breakdown"]
             return _json_safe({
                 "ok": True, "filename": Path(file.filename or "heightmap").stem + "_zdepth.nc",
