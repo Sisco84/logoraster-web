@@ -165,6 +165,12 @@ def test_zdepth():
     r=client.post('/api/zdepth', data=fields, files={'file':('height.png',png_bytes(),'image/png')}, headers=csrf_headers())
     assert r.status_code==200, r.text[:2000]
     j=r.json(); assert j['moves'] and j['preview_png'] and 'G21' in j['nc']
+    timings=j['metrics']['phase_timings_ms']
+    assert set(timings)=={'map_loading','tool_compensation','run_clearance','tool_sweep_simulation','route_planning','gcode_emission_and_write'}
+    assert all(value >= 0 for value in timings.values())
+    assert j['metrics']['clearance_segments_checked'] >= 0
+    assert j['metrics']['clearance_constant_z_segments_skipped'] >= 0
+    assert j['metrics']['clearance_segments_lifted'] >= 0
 
 
 def test_zdepth_flat_and_ball_tool_metadata_and_stock_simulation():
