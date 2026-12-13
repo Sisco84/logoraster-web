@@ -5,6 +5,7 @@ from pathlib import Path
 import io
 import zlib
 import numpy as np
+import app as app_module
 from app import app, _parse_summary, _encode_stock_playback_frames
 from accounts import init_db
 init_db()
@@ -340,3 +341,92 @@ def test_stock_playback_encoder_streams_little_endian_float16_frames():
     actual = np.frombuffer(decoded, dtype="<f2").reshape((3, 2, 2))
     expected = np.stack(frames).astype("<f2")
     np.testing.assert_array_equal(actual, expected)
+
+
+def test_zdepth_large_nc_is_returned_even_when_interactive_move_limit_is_exceeded(monkeypatch):
+    fields = {
+        'size_x_mm':'60','size_y_mm':'40','resolution':'80','max_depth':'0.6','white_offset':'0',
+        'gamma':'1','contrast':'1','brightness':'0','invert':'false','keep_ratio':'true','crop_black':'false',
+        'black_threshold':'0','step_mm':'1','feed_cut':'1000','feed_plunge':'300','rapid':'3000',
+        'z_safe':'10','z_travel':'1','spindle':'10000','tool_diameter':'3.175','tool_angle':'120',
+        'tool_tip_diameter':'0.2','tool_cut_length':'12','fx':'0.5','fy':'0.5','tool_type':'flat'
+    }
+    motion_blocks = 250_001
+    def fake_generate(input_path, output_path, **kwargs):
+        Path(output_path).write_text(
+            'G21\nG90\nG17\nG0 Z10\n' +
+            ('G1 X1\n' * motion_blocks) +
+            'M5\nM30\n',
+            encoding='utf-8',
+        )
+        return {
+            'gray_image': Image.new('L', (8, 8), 128),
+            'resolution': 500, 'nx': 500, 'ny': 333,
+            'step_x': 0.12, 'step_y': 0.12,
+            'time_minutes': 12.5, 'time_text': '12min 30s',
+            'lines': motion_blocks + 6, 'cut_moves': motion_blocks,
+            'rapid_moves': 1, 'cut_length_mm': 1000.0, 'rapid_length_mm': 10.0,
+            'approach_xy_length_mm': 1.0, 'surface_link_length_mm': 0.0,
+            'surface_link_moves': 0, 'retract_count': 0, 'segments': 1,
+            'skipped_pixels': 0, 'width_mm': 60.0, 'height_mm': 40.0,
+            'tool_radius_mm': 1.5875, 'residual_pixels': 0, 'overcut_pixels': 0,
+            'optimized_travel_mm': 10.0, 'unoptimized_travel_mm': 10.0,
+            'max_path_depth': 0.6,
+        }
+    def forbidden_interactive_parse(_text):
+        raise AssertionError('Large Z-Depth NC must not be sent through the interactive move parser.')
+    monkeypatch.setattr(app_module.Z, 'generate_zdepth_gcode', fake_generate)
+    monkeypatch.setattr(app_module, '_parse_payload', forbidden_interactive_parse)
+
+    response = client.post(
+        '/api/zdepth',
+        data=fields,
+        files={'file':('large-height.png',png_bytes(),'image/png')},
+        headers=csrf_headers(),
+    )
+
+    assert response.status_code == 200, response.text[:2000]
+    payload = response.json()
+    assert payload['nc'].count('G1 X1\n') == motion_blocks
+    assert payload['stats']['moves'] > 250_000
+    assert payload['moves_truncated'] is True
+    assert payload['total_move_count'] > 250_000
+    assert payload['visualized_move_count'] == 0
+    assert payload['moves'] == []
+    assert payload['metadata']['TOOL_TYPE'] == 'flat'
+    assert payload['tool']['type'] == 'flat'
+    assert 'NC completo generado' in payload['warnings'][0]
+
+
+def test_zdepth_small_nc_keeps_full_interactive_move_payload():
+    fields = {
+        'size_x_mm':'60','size_y_mm':'40','resolution':'80','max_depth':'0.6','white_offset':'0',
+        'gamma':'1','contrast':'1','brightness':'0','invert':'false','keep_ratio':'true','crop_black':'false',
+        'black_threshold':'0','step_mm':'1','feed_cut':'1000','feed_plunge':'300','rapid':'3000',
+        'z_safe':'10','z_travel':'1','spindle':'10000','tool_diameter':'3.175','tool_angle':'120',
+        'tool_tip_diameter':'0.2','tool_cut_length':'12','fx':'0.5','fy':'0.5'
+    }
+    response = client.post(
+        '/api/zdepth',
+        data=fields,
+        files={'file':('height.png',png_bytes(),'image/png')},
+        headers=csrf_headers(),
+    )
+    assert response.status_code == 200, response.text[:2000]
+    payload = response.json()
+    assert payload['moves']
+    assert payload.get('moves_truncated') is not True
+
+
+def test_zdepth_http_exceptions_keep_their_original_status_code(monkeypatch):
+    def fail_with_413(*args, **kwargs):
+        raise app_module.HTTPException(413, 'límite explícito de carga')
+    monkeypatch.setattr(app_module.Z, 'generate_zdepth_gcode', fail_with_413)
+    response = client.post(
+        '/api/zdepth',
+        data={'size_x_mm':'60','size_y_mm':'40'},
+        files={'file':('height.png',png_bytes(),'image/png')},
+        headers=csrf_headers(),
+    )
+    assert response.status_code == 413
+    assert response.json()['detail'] == 'límite explícito de carga'
