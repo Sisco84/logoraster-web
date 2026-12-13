@@ -138,6 +138,7 @@
   const ribbonStateObserver=new MutationObserver(syncRibbonActionStates);
   const ribbonPanels=$('camRibbon');
   if(ribbonPanels)ribbonStateObserver.observe(document.body,{subtree:true,attributes:true,attributeFilter:['disabled']});
+  syncRibbonActionStates();
   $('navAula')?.addEventListener('click',()=>{$('dashboardOpen')?.click();});
   $('aboutBtn').onclick=()=>$('modalBackdrop').hidden=false;
   $('closeModal').onclick=$('modalOk').onclick=()=>$('modalBackdrop').hidden=true;
