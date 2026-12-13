@@ -361,6 +361,7 @@ def test_zdepth_large_nc_is_returned_even_when_interactive_move_limit_is_exceede
         )
         return {
             'gray_image': Image.new('L', (8, 8), 128),
+            'mask_preview_image': None,
             'resolution': 500, 'nx': 500, 'ny': 333,
             'step_x': 0.12, 'step_y': 0.12,
             'time_minutes': 12.5, 'time_text': '12min 30s',
