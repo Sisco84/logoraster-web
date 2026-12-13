@@ -909,7 +909,7 @@
     $('ncParseState').dataset.timeBreakdown=JSON.stringify(result.time_breakdown||{});
     $('ncParseState').dataset.warnings=JSON.stringify(result.warnings||[]);
     const warningCount=(result.warnings||[]).length;
-    $('ncWarnings').textContent=warningCount?(warningCount===1?'1 aviso':warningCount+' avisos'):'';
+    $('ncWarnings').textContent=warningCount?(warningCount===1?'1 aviso':`${warningCount} avisos`):'';
     $('ncTimeline').max=Math.max(0,state.moves.length-1);state.currentMove=Math.min(state.currentMove,Math.max(0,state.moves.length-1));
     if(movesTruncated){
       $('ncStageHelp').textContent='El programa NC completo está cargado en el editor ('+fmt(totalMoveCount,0)+' bloques G0/G1). Para proteger la memoria, la vista de trayectoria web se omite en programas de más de 250.000 movimientos. Descarga el NC para simularlo externamente.';
