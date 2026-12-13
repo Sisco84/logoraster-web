@@ -11,7 +11,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert 'href="/assets/ui-aether.css?v=aula-control-states-7"' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
-    assert '<script src="/assets/app.js?v=zdepth-linear-bottom-up-large-nc-1"></script>' in html
+    assert '<script src="/assets/app.js?v=ribbon-command-center-1"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
@@ -273,3 +273,35 @@ def test_zdepth_status_explains_bottom_up_order_and_black_exclusion():
     assert "metrics.first_line_feed_mm_min" in app
     assert "metrics.excluded_pixels" in app
     assert "metrics.excluded_percent" in app
+
+
+def test_ribbon_workspace_tabs_and_commands_cover_the_three_cam_workspaces():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    ribbon_css = Path("web/ribbon.css").read_text(encoding="utf-8")
+
+    assert 'id="camRibbon"' in html
+    assert 'data-ribbon-panel="vcarve"' in html
+    assert 'data-ribbon-panel="zdepth"' in html
+    assert 'data-ribbon-panel="nc"' in html
+    assert 'data-mode="vcarve"' in html and 'data-mode="zdepth"' in html and 'data-mode="nc"' in html
+    for target in ("vImage", "vPlanner", "vGenerate", "vDownload", "zImage",
+                   "zExcludeBlack", "zOpenToolLibrary", "zGenerate", "zOpenNC",
+                   "ncFile", "playBtn", "trajectory3dBtn", "stockCalcAgain"):
+        assert f'data-ribbon-click="{target}"' in html or f'data-ribbon-toggle="{target}"' in html or f'data-ribbon-focus="{target}"' in html
+    assert "data-ribbon-panel" in app and "data-ribbon-click" in app
+    assert "focusRibbonTarget" in app and "syncRibbonActionStates" in app
+    assert ".cam-ribbon-tabs" in ribbon_css and ".ribbon-group" in ribbon_css
+    assert "@media(max-width:820px)" in ribbon_css
+
+
+def test_ribbon_can_switch_back_to_the_legacy_sidebar_interface():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    ribbon_css = Path("web/ribbon.css").read_text(encoding="utf-8")
+
+    assert 'id="interfaceToggle"' in html
+    assert "lr-interface-mode" in app
+    assert "classic-interface" in app
+    assert "body.classic-interface .sidebar{display:flex!important" in ribbon_css
+    assert "body.classic-interface .cam-ribbon{display:none!important}" in ribbon_css

@@ -8,12 +8,14 @@ Los valores `id` de esta lista son contratos internos de integración entre HTML
 
 La lista es el inventario de IDs estáticos del HTML en el momento de la generación. Los IDs creados dinámicamente por los módulos de interfaz se documentan en `docs/handoff/UI_CHANGES_2026-12-05_FULL.md`.
 
-## Inventario (323 IDs)
+## Inventario (333 IDs)
 
 - `appShell`
 - `accountName`
 - `dashboardOpen`
 - `saveProjectTop`
+- `interfaceToggle`
+- `camRibbon`
 - `signOutBtn`
 - `aboutBtn`
 - `navAula`
@@ -135,7 +137,6 @@ La lista es el inventario de IDs estáticos del HTML en el momento de la generac
 - `ncFile`
 - `ncSave`
 - `ncValidate`
-- `ncStock`
 - `ncDownload`
 - `ncLibraryOpen`
 - `ncBlockToggle`

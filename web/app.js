@@ -61,14 +61,84 @@
       step.classList.toggle('active',index===active);
     });
   }
+  function syncRibbonActionStates() {
+    document.querySelectorAll('[data-ribbon-click]').forEach(button=>{
+      const target=$(button.dataset.ribbonClick);
+      button.disabled=!!(target&&target.disabled);
+      if(button.disabled)button.setAttribute('aria-disabled','true');
+      else button.removeAttribute('aria-disabled');
+    });
+    document.querySelectorAll('[data-ribbon-toggle]').forEach(button=>{
+      const target=$(button.dataset.ribbonToggle);
+      button.classList.toggle('is-on',!!(target&&target.checked));
+      button.setAttribute('aria-pressed',target&&target.checked?'true':'false');
+    });
+  }
+  function focusRibbonTarget(id) {
+    const target=$(id);
+    if(!target)return;
+    const container=target.closest('.settings-panel,.nc-config,.editor-panel')||target;
+    container.scrollIntoView({block:'nearest',behavior:'smooth'});
+    container.classList.add('ribbon-target-focus');
+    const focusTarget=target.matches('input,select,textarea,button')
+      ?target:target.querySelector('button,input,select,textarea');
+    if(focusTarget)focusTarget.focus({preventScroll:true});
+    window.setTimeout(()=>container.classList.remove('ribbon-target-focus'),1500);
+  }
   function setMode(mode) {
     state.mode=mode;
-    document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
+    document.querySelectorAll('.nav-item[data-mode]').forEach(b=>{
+      const selected=b.dataset.mode===mode;
+      b.classList.toggle('active',selected);
+      if(b.classList.contains('ribbon-mode-tab'))b.setAttribute('aria-selected',selected?'true':'false');
+    });
     document.querySelectorAll('.mode-view').forEach(v=>v.classList.toggle('active',v.id===`mode-${mode}`));
+    document.querySelectorAll('[data-ribbon-panel]').forEach(panel=>{
+      const selected=panel.dataset.ribbonPanel===mode;
+      panel.hidden=!selected;
+      panel.classList.toggle('active',selected);
+    });
     updateWorkflowSteps();
+    syncRibbonActionStates();
     if(mode==='nc') { requestAnimationFrame(()=>state.trajectoryView==='3d'?resizeTrajectory3D():resizeTrajectory()); }
   }
   document.querySelectorAll('.nav-item[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+  document.querySelectorAll('[data-ribbon-click]').forEach(button=>{
+    button.addEventListener('click',()=>{
+      const target=$(button.dataset.ribbonClick);
+      if(target&&!target.disabled)target.click();
+    });
+  });
+  document.querySelectorAll('[data-ribbon-focus]').forEach(button=>{
+    button.addEventListener('click',()=>focusRibbonTarget(button.dataset.ribbonFocus));
+  });
+  document.querySelectorAll('[data-ribbon-toggle]').forEach(button=>{
+    button.addEventListener('click',()=>{
+      const target=$(button.dataset.ribbonToggle);
+      if(target&&target.type==='checkbox')target.click();
+      if(target&&target.type==='checkbox')button.classList.toggle('is-on',target.checked);
+    });
+  });
+  const ribbonToggle=$('interfaceToggle');
+  function setRibbonInterface(enabled) {
+    document.body.classList.toggle('classic-interface',!enabled);
+    if(ribbonToggle){
+      ribbonToggle.textContent=enabled?'Interfaz clásica':'Interfaz Ribbon';
+      ribbonToggle.setAttribute('aria-label',enabled?'Cambiar a la interfaz clásica':'Volver a la interfaz Ribbon');
+      ribbonToggle.title=enabled?'Cambiar a la interfaz clásica':'Volver a la nueva interfaz Ribbon';
+    }
+    try{localStorage.setItem('lr-interface-mode',enabled?'ribbon':'classic');}catch(_error){}
+  }
+  if(ribbonToggle){
+    let ribbonEnabled=true;
+    try{ribbonEnabled=localStorage.getItem('lr-interface-mode')!=='classic';}catch(_error){}
+    setRibbonInterface(ribbonEnabled);
+    ribbonToggle.addEventListener('click',()=>setRibbonInterface(document.body.classList.contains('classic-interface')));
+  }
+  const ribbonStateObserver=new MutationObserver(syncRibbonActionStates);
+  const ribbonPanels=$('camRibbon');
+  if(ribbonPanels)ribbonStateObserver.observe(document.body,{subtree:true,attributes:true,attributeFilter:['disabled']});
+  syncRibbonActionStates();
   $('navAula')?.addEventListener('click',()=>{$('dashboardOpen')?.click();});
   $('aboutBtn').onclick=()=>$('modalBackdrop').hidden=false;
   $('closeModal').onclick=$('modalOk').onclick=()=>$('modalBackdrop').hidden=true;
