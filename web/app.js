@@ -758,7 +758,16 @@
       }
       openNcText(result.nc,result.filename,parsedOutput||result,false,true);
       state.lastMode=prefix;setDirty(true);
-      status.textContent='G-code generado · abre NC Studio cuando quieras simularlo';
+      if(prefix==='z'&&result.metrics?.phase_timings_ms){
+        const phases=result.metrics.phase_timings_ms;
+        const labels={map_loading:'mapa',tool_compensation:'compensación',run_clearance:'limpieza de pasadas',tool_sweep_simulation:'simulación del barrido',route_planning:'planificación',gcode_emission_and_write:'emisión NC'};
+        const totalMs=Object.values(phases).reduce((sum,value)=>sum+Math.max(0,Number(value)||0),0);
+        const slowest=Object.entries(phases).sort((a,b)=>Number(b[1])-Number(a[1]))[0];
+        const skipped=Number(result.metrics.clearance_constant_z_segments_skipped||0);
+        status.textContent='NC generado · '+(totalMs/1000).toFixed(1)+' s de cálculo · '+(labels[slowest?.[0]]||'fase')+' '+(Number(slowest?.[1]||0)/1000).toFixed(1)+' s · '+fmt(skipped,0)+' segmentos constantes optimizados.';
+      }else{
+        status.textContent='G-code generado · abre NC Studio cuando quieras simularlo';
+      }
       toast(`Programa generado: ${fmt(result.stats.moves,0)} movimientos. La estimación queda visible en CAM.`);
     }catch(err){status.textContent='No se pudo calcular: '+err.message;toast(err.message,true);}finally{$('calcOverlay').hidden=true;button.disabled=false;button.textContent=original;}
   }
