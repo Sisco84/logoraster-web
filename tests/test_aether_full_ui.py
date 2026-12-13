@@ -11,7 +11,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert 'href="/assets/ui-aether.css?v=aula-control-states-7"' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
-    assert '<script src="/assets/app.js?v=zdepth-bottom-up-mask-1"></script>' in html
+    assert '<script src="/assets/app.js?v=zdepth-clearance-fast-1"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
@@ -258,3 +258,15 @@ def test_zdepth_controls_expose_black_exclusion_and_forward_values_to_cam():
     assert "primera línea completa se mecaniza a F150" in html
     for control_id in ("zExcludeBlack","zBlackThreshold","zBlackThresholdValue","zBlackMaskLegend"):
         assert f"- `{control_id}`" in contract
+
+
+def test_zdepth_ui_displays_phase_timing_diagnostics_after_generation():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    engine = Path("engine/zdepth_v6.py").read_text(encoding="utf-8")
+    backend = Path("app.py").read_text(encoding="utf-8")
+
+    assert "result.metrics?.phase_timings_ms" in app
+    assert "labels[slowest?.[0]]" in app
+    assert "clearance_constant_z_segments_skipped" in app
+    assert '"phase_timings_ms"' in backend
+    assert '"run_clearance"' in engine
