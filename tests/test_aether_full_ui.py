@@ -11,7 +11,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert 'href="/assets/ui-aether.css?v=aula-control-states-7"' in html
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
-    assert '<script src="/assets/app.js?v=ribbon-command-center-1"></script>' in html
+    assert '<script src="/assets/app.js?v=ribbon-command-center-2"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
@@ -305,3 +305,14 @@ def test_ribbon_can_switch_back_to_the_legacy_sidebar_interface():
     assert "classic-interface" in app
     assert "body.classic-interface .sidebar{display:flex!important" in ribbon_css
     assert "body.classic-interface .cam-ribbon{display:none!important}" in ribbon_css
+
+
+def test_ribbon_button_state_observer_watches_only_original_command_targets():
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    observer = app.split("const ribbonStateObserver=", 1)[1].split("$('navAula')", 1)[0]
+    assert "ribbonObservedTargets" in observer
+    assert "ribbonObservedTargets.forEach(target=>" in observer
+    assert "ribbonStateObserver.observe(target" in observer
+    assert "ribbonStateObserver.observe(document.body" not in observer
+    sync = app.split("function syncRibbonActionStates()", 1)[1].split("function focusRibbonTarget", 1)[0]
+    assert "if(button.disabled!==nextDisabled)button.disabled=nextDisabled" in sync
