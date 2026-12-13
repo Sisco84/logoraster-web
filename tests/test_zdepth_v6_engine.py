@@ -876,3 +876,35 @@ def test_zdepth_generation_reports_phase_timings_and_clearance_counts(tmp_path):
     assert result["clearance_segments_checked"] >= 0
     assert result["clearance_constant_z_segments_skipped"] >= 0
     assert result["clearance_segments_lifted"] >= 0
+
+
+@pytest.mark.parametrize("step_x,step_y,diameter", [(0.2, 0.2, 1.0), (0.25, 0.4, 1.6)])
+def test_flat_tool_uses_exact_max_min_filter_equivalents(step_x, step_y, diameter):
+    if Z.ndimage is None:
+        pytest.skip("SciPy morphology filters are unavailable")
+
+    rng = np.random.default_rng(20261213)
+    desired = -rng.random((17, 19), dtype=np.float32)
+    desired[0, :] = 0.0
+    desired[:, 0] = 0.0
+
+    centre, target, active, radius = Z.compensate_toolpath_heightmap(
+        desired, step_x, step_y, "flat", diameter, minimum_cut=0.01,
+    )
+    kernel, _ = Z._tool_kernel(step_x, step_y, "flat", diameter)
+    footprint, structure, _pad_y, _pad_x = Z._tool_morphology(kernel)
+    reference_centre = Z.ndimage.grey_dilation(
+        target, footprint=footprint, structure=structure,
+        mode="constant", cval=0.0,
+    ).astype(np.float32)
+
+    np.testing.assert_array_equal(centre, reference_centre)
+    assert radius == pytest.approx(diameter / 2.0)
+    np.testing.assert_array_equal(active, reference_centre < -0.01)
+
+    swept = Z.simulate_tool_sweep(centre, step_x, step_y, "flat", diameter)
+    reference_swept = Z.ndimage.grey_erosion(
+        centre, footprint=footprint, structure=structure,
+        mode="constant", cval=0.0,
+    ).astype(np.float32)
+    np.testing.assert_array_equal(swept, np.minimum(reference_swept, 0.0).astype(np.float32))
