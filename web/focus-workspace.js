@@ -106,10 +106,6 @@
       const observer = new MutationObserver(syncWorkspaceNavigation);
       observer.observe(view, {attributes:true, attributeFilter:['class']});
     });
-    const themeToggle = $('aetherThemeToggle');
-    if (themeToggle) themeToggle.addEventListener('click', () => {
-      document.body.dataset.theme = document.body.dataset.theme === 'aula' ? 'dark' : 'aula';
-    });
     syncWorkspaceNavigation();
   }
 
