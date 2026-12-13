@@ -902,14 +902,22 @@
       set('ncToolD',tool.diameter);set('ncToolA',tool.angle);set('ncToolTip',tool.tip_diameter);set('ncToolCut',tool.cut_length);
     }
     syncStockDimensionInputs();
-    $('ncMoveCount').textContent=`${fmt(state.moves.length,0)} MOV.`;
-    $('ncParseState').textContent=`${fmt(state.moves.length,0)} movimientos · interpretado`;
+    const movesTruncated=!!result.moves_truncated;
+    const totalMoveCount=Number(result.total_move_count??result.stats?.moves??state.moves.length);
+    $('ncMoveCount').textContent=movesTruncated?fmt(totalMoveCount,0)+' NC':fmt(state.moves.length,0)+' MOV.';
+    $('ncParseState').textContent=movesTruncated?'NC completo · trayectoria no cargada':fmt(state.moves.length,0)+' movimientos · interpretado';
     $('ncParseState').dataset.timeBreakdown=JSON.stringify(result.time_breakdown||{});
     $('ncParseState').dataset.warnings=JSON.stringify(result.warnings||[]);
     const warningCount=(result.warnings||[]).length;
-    $('ncWarnings').textContent=warningCount?(warningCount===1?'1 aviso':`${warningCount} avisos`):'';
+    $('ncWarnings').textContent=warningCount?(warningCount===1?'1 aviso':warningCount+' avisos'):'';
     $('ncTimeline').max=Math.max(0,state.moves.length-1);state.currentMove=Math.min(state.currentMove,Math.max(0,state.moves.length-1));
-    $('ncStageHelp').hidden=state.moves.length>0;
+    if(movesTruncated){
+      $('ncStageHelp').textContent='El programa NC completo está cargado en el editor ('+fmt(totalMoveCount,0)+' bloques G0/G1). Para proteger la memoria, la vista de trayectoria web se omite en programas de más de 250.000 movimientos. Descarga el NC para simularlo externamente.';
+      $('ncStageHelp').hidden=false;
+    }else{
+      $('ncStageHelp').textContent='Abre un programa NC para visualizar los movimientos G0 y G1.';
+      $('ncStageHelp').hidden=state.moves.length>0;
+    }
     if(state.trajectoryView==='3d')buildTrajectory3DCache();else buildTrajectoryCache();updatePlaybackUI();
   }
   async function parseCurrentText(opening=false){
