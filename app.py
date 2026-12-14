@@ -40,7 +40,7 @@ import lr_engine as E
 import zdepth_v6 as Z
 import gcode_simulator as GS
 import nc_analysis as NA
-from nc_time import estimate_time_breakdown
+from nc_time import estimate_time_breakdown, normalise_axis_max_rates
 
 MAX_UPLOAD = 25 * 1024 * 1024
 MAX_VCARVE_PREVIEW_CELLS = 2_500_000
@@ -233,7 +233,20 @@ def _tool_meta(meta: dict[str, str] | None) -> dict[str, Any]:
     }
 
 
-def _moves_json(parsed: GS.ParsedProgram, limit: int = 250_000) -> list[dict[str, Any]]:
+def _normalise_machine_profile(machine_profile) -> dict[str, float]:
+    """Return optional GRBL per-axis max rates, validating untrusted API input."""
+    if machine_profile is None:
+        return {}
+    if not isinstance(machine_profile, dict):
+        raise HTTPException(422, "El perfil de máquina debe ser un objeto JSON.")
+    try:
+        return normalise_axis_max_rates(machine_profile)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+def _moves_json(parsed: GS.ParsedProgram, limit: int = 250_000,
+                axis_max_rates: dict[str, float] | None = None) -> list[dict[str, Any]]:
     moves = parsed.moves[:limit]
     return [{
         "index": m.index, "line": m.source_line, "code": m.code,
@@ -241,7 +254,7 @@ def _moves_json(parsed: GS.ParsedProgram, limit: int = 250_000) -> list[dict[str
         "start": [round(float(v), 4) for v in m.start],
         "end": [round(float(v), 4) for v in m.end],
         "feed": None if m.feed is None else float(m.feed), "feed_mode": m.feed_mode,
-        "duration_seconds": float(GS.move_duration_seconds(m)),
+        "duration_seconds": float(GS.move_duration_seconds(m, axis_max_rates=axis_max_rates)),
         "cutting": bool(m.cutting), "dwell_seconds": float(m.dwell_seconds),
     } for m in moves]
 
@@ -291,20 +304,22 @@ def _parse_summary(text: str) -> dict[str, Any]:
     return {"parsed": parsed, "stats": stats, "bounds": bounds}
 
 
-def _parse_payload(text: str) -> dict[str, Any]:
+def _parse_payload(text: str, machine_profile=None) -> dict[str, Any]:
+    axis_max_rates = _normalise_machine_profile(machine_profile)
     summary = _parse_summary(text)
     parsed = summary["parsed"]
     if len(parsed.moves) > MAX_INTERACTIVE_MOVES:
         raise HTTPException(413, f"La vista interactiva está limitada a {MAX_INTERACTIVE_MOVES:,} movimientos.")
     return {
         "line_count": parsed.line_count,
-        "moves": _moves_json(parsed),
+        "moves": _moves_json(parsed, axis_max_rates=axis_max_rates),
         "metadata": parsed.metadata or {},
         "warnings": parsed.warnings,
         "stats": summary["stats"],
         "bounds": summary["bounds"],
         "tool": _tool_meta(parsed.metadata),
-        "time_breakdown": estimate_time_breakdown(parsed.moves),
+        "time_breakdown": estimate_time_breakdown(parsed.moves, axis_max_rates=axis_max_rates),
+        "machine_profile": {"controller": "GRBL", "axis_max_rates": axis_max_rates} if axis_max_rates else None,
     }
 
 
@@ -643,6 +658,7 @@ def zdepth(
 
 class NCText(BaseModel):
     text: str = Field(max_length=MAX_NC_CHARS)
+    machine_profile: dict[str, Any] | None = None
 
 
 class StockRequest(BaseModel):
@@ -659,12 +675,13 @@ class StockRequest(BaseModel):
     cut_length: float | None = None
     tool_type: str | None = None
     include_preview: bool = True
+    machine_profile: dict[str, Any] | None = None
 
 
 @app.post("/api/nc/parse")
 def nc_parse(payload: NCText, user: User = Depends(current_user)):
     try:
-        return {"ok": True, **_parse_payload(payload.text)}
+        return {"ok": True, **_parse_payload(payload.text, payload.machine_profile)}
     except HTTPException:
         raise
     except Exception as exc:
@@ -674,10 +691,13 @@ def nc_parse(payload: NCText, user: User = Depends(current_user)):
 @app.post("/api/nc/analyze")
 def nc_analyze(payload: NCText, user: User = Depends(current_user)):
     try:
+        axis_max_rates = _normalise_machine_profile(payload.machine_profile)
         analysis = NA.analyze_nc_source(payload.text)
         try:
             parsed_for_time = GS.parse_gcode_text(payload.text)
-            time_breakdown = estimate_time_breakdown(parsed_for_time.moves)
+            time_breakdown = estimate_time_breakdown(
+                parsed_for_time.moves, axis_max_rates=axis_max_rates
+            )
         except Exception:
             # A temporal estimate must not block the educational NC diagnostics.
             time_breakdown = estimate_time_breakdown([])
@@ -695,6 +715,7 @@ def nc_analyze(payload: NCText, user: User = Depends(current_user)):
             "diagnostics": analysis.diagnostics,
             "stats": analysis.stats,
             "time_breakdown": time_breakdown,
+            "machine_profile": {"controller": "GRBL", "axis_max_rates": axis_max_rates} if axis_max_rates else None,
         }
     except Exception as exc:
         raise HTTPException(400, str(exc)) from exc
@@ -703,6 +724,7 @@ def nc_analyze(payload: NCText, user: User = Depends(current_user)):
 @app.post("/api/nc/stock")
 def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
     try:
+        axis_max_rates = _normalise_machine_profile(payload.machine_profile)
         parsed = GS.parse_gcode_text(payload.text)
         tool = _tool_meta(parsed.metadata)
         # Explicit request values win; otherwise the NC metadata is authoritative.
@@ -741,6 +763,7 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
                 tip_diameter=tip, tool_cut_length=cut_length,
                 grid_step=float(payload.grid_step), max_cells=150_000, frame_count=240,
                 stock_size=stock_size, stock_center=stock_center, stock_thickness=thickness,
+                axis_max_rates=axis_max_rates,
             )
         last_cut_move = next((m for m in reversed(parsed.moves) if m.cutting), None)
         tool_position = last_cut_move.end if last_cut_move is not None else None
@@ -769,6 +792,7 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
         playback_b64 = base64.b64encode(playback_bytes).decode("ascii")
         playback_times = GS.frame_elapsed_seconds(
             parsed.moves, result.frame_move_indices,
+            axis_max_rates=axis_max_rates,
             frame_elapsed_times=result.frame_elapsed_times)
         last_tool_position = list(last_cut_move.end) if last_cut_move is not None else None
         return {
@@ -784,6 +808,7 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
                                    "step": result.step, "width": result.width,
                                    "height": result.height, "depth_sign": result.depth_sign},
             "tool_position": last_tool_position,
+            "machine_profile": {"controller": "GRBL", "axis_max_rates": axis_max_rates} if axis_max_rates else None,
             "tool": {"type": tool_type, "diameter": diameter, "angle": angle, "tip_diameter": tip,
                      "cut_length": cut_length, "shank_diameter": tool.get("shank_diameter"),
                      "total_length": tool.get("total_length")},
