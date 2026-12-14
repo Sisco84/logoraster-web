@@ -1139,6 +1139,7 @@
       return false;
     }
     state.machineProfile=next;
+    state.analysis=null;
     try{
       if(Object.keys(next).length){
         localStorage.setItem(NC_MACHINE_PROFILE_KEY,JSON.stringify({controller:'GRBL',axis_max_rates:next}));
@@ -1265,7 +1266,7 @@
       switchInspectorTab('warnings');toast('Precheck terminado: '+dangers+' peligros y '+warnings+' avisos.');
     }catch(e){toast(e.message,true);}
   };
-  $('ncExplain').onclick=async()=>{const line=state.selectedLine||1;try{if(!state.analysis)state.analysis=await api('/api/nc/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value})});const item=state.analysis.lines.find(x=>x.line_number===line);if(!item){toast('No hay información para esa línea.',true);return;}const st=item.state||{};$('inspectorBody').hidden=false;$('inspectorToggle').textContent='− Inspector CNC · abierto';$('ncInsight').innerHTML=`<b>LÍNEA ${line} · ${escapeHtml(item.move_kind||'INSTRUCCIÓN')}</b><br>${escapeHtml(item.explanation||'Sin explicación disponible.')}<br><br><span class="muted">XYZ: ${item.position?.map(v=>fmt(v,3)).join(' · ')||'—'} mm · Distancia: ${fmt(item.distance_mm,3)} mm</span>`;$('ncStates').innerHTML=Object.entries(st).map(([k,v])=>`<div><b>${escapeHtml(k)}</b>: ${escapeHtml(String(v))}</div>`).join('')||'Sin estados modales disponibles.';switchInspectorTab('line');}catch(e){toast(e.message,true);}};
+  $('ncExplain').onclick=async()=>{const line=state.selectedLine||1;try{if(!state.analysis)state.analysis=await api('/api/nc/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value,machine_profile:getNcMachineProfilePayload()})});const item=state.analysis.lines.find(x=>x.line_number===line);if(!item){toast('No hay información para esa línea.',true);return;}const st=item.state||{};$('inspectorBody').hidden=false;$('inspectorToggle').textContent='− Inspector CNC · abierto';$('ncInsight').innerHTML=`<b>LÍNEA ${line} · ${escapeHtml(item.move_kind||'INSTRUCCIÓN')}</b><br>${escapeHtml(item.explanation||'Sin explicación disponible.')}<br><br><span class="muted">XYZ: ${item.position?.map(v=>fmt(v,3)).join(' · ')||'—'} mm · Distancia: ${fmt(item.distance_mm,3)} mm</span>`;$('ncStates').innerHTML=Object.entries(st).map(([k,v])=>`<div><b>${escapeHtml(k)}</b>: ${escapeHtml(String(v))}</div>`).join('')||'Sin estados modales disponibles.';switchInspectorTab('line');}catch(e){toast(e.message,true);}};
   $('inspectorToggle').onclick=()=>{const body=$('inspectorBody');body.hidden=!body.hidden;$('inspectorToggle').textContent=body.hidden?'＋ Inspector CNC · bajo demanda':'− Inspector CNC · abierto';};
   let ncSearchMatches=[],ncSearchIndex=-1,ncLastSearch='';
   function updateNcSearch(){
