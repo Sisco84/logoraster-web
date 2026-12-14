@@ -18,6 +18,8 @@ from typing import Iterable
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from nc_time import estimate_move_duration_seconds
+
 
 def machine_xyz_to_opengl(points, vertical_exaggeration: float = 1.0):
     """Map CNC XYZ (Z positive up) to the OpenGL view basis, display only.
@@ -81,6 +83,8 @@ class Move:
     cutting: bool = False
     source_motion: int | None = None
     dwell_seconds: float = 0.0
+    feed_mode: str = "G94"
+    duration_seconds: float | None = None
 
     @property
     def xy_length(self) -> float:
@@ -138,25 +142,28 @@ def interpolate_move(move: Move, progress: float) -> tuple[float, float, float]:
     return tuple(a + (b - a) * t for a, b in zip(move.start, move.end))
 
 
-def move_duration_seconds(move: Move, *, rapid_feed: float = 5000.0, default_feed: float = 3000.0) -> float:
-    """Approximate move time; G4 dwell events use their explicit seconds."""
-    if move.code == 4:
-        return max(0.0, float(move.dwell_seconds))
-    feed = rapid_feed if move.code == 0 else (move.feed or default_feed)
-    if not math.isfinite(float(feed)) or float(feed) <= 0:
-        feed = rapid_feed if move.code == 0 else default_feed
-    return move.length / float(feed) * 60.0
+def move_duration_seconds(move: Move, *, rapid_feed: float = 5000.0,
+                          default_feed: float = 3000.0,
+                          default_entry_feed: float = 800.0) -> float:
+    """Use the shared G-code timing rules for playback and stock simulation."""
+    return estimate_move_duration_seconds(
+        move, rapid_feed=rapid_feed,
+        default_cut_feed=default_feed,
+        default_entry_feed=default_entry_feed,
+    )
 
 
 def move_timeline_seconds(moves: Iterable[Move], *, rapid_feed: float = 5000.0,
-                          default_feed: float = 3000.0) -> np.ndarray:
+                          default_feed: float = 3000.0,
+                          default_entry_feed: float = 800.0) -> np.ndarray:
     """Return cumulative G-code times in a compact float64 array."""
     move_list = moves if isinstance(moves, list) else list(moves)
     timeline = np.empty(len(move_list) + 1, dtype=np.float64)
     timeline[0] = 0.0
     for index, move in enumerate(move_list):
         timeline[index + 1] = timeline[index] + move_duration_seconds(
-            move, rapid_feed=rapid_feed, default_feed=default_feed)
+            move, rapid_feed=rapid_feed, default_feed=default_feed,
+            default_entry_feed=default_entry_feed)
     return timeline
 
 
@@ -177,6 +184,7 @@ def position_at_time(moves: Iterable[Move], timeline: Iterable[float], elapsed: 
 
 def frame_elapsed_seconds(moves: Iterable[Move], frame_move_indices: Iterable[int],
                           *, rapid_feed: float = 5000.0, default_feed: float = 3000.0,
+                          default_entry_feed: float = 800.0,
                           frame_elapsed_times: Iterable[float] | None = None) -> list[float]:
     """Cumulative simulated time for snapshots, preferring exact in-move timestamps."""
     frame_indices = list(frame_move_indices)
@@ -187,7 +195,10 @@ def frame_elapsed_seconds(moves: Iterable[Move], frame_move_indices: Iterable[in
     move_list = moves if isinstance(moves, list) else list(moves)
     if not frame_indices:
         return []
-    cumulative = move_timeline_seconds(move_list, rapid_feed=rapid_feed, default_feed=default_feed)
+    cumulative = move_timeline_seconds(
+        move_list, rapid_feed=rapid_feed, default_feed=default_feed,
+        default_entry_feed=default_entry_feed,
+    )
     result = []
     for index in frame_indices:
         completed = max(0, min(len(move_list), int(index) + 1))
@@ -550,6 +561,9 @@ def parse_gcode_text(text: str) -> ParsedProgram:
     plane = 17
     mode: int | None = None
     feed: float | None = None
+    feed_mode = "G94"
+    g93_missing_feed_blocks = 0
+    g93_invalid_feed_blocks = 0
     moves: list[Move] = []
     warnings: list[str] = []
     unsupported: set[str] = set()
@@ -655,6 +669,10 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                 absolute = True
             elif g == 91:
                 absolute = False
+            elif g == 93:
+                feed_mode = "G93"
+            elif g == 94:
+                feed_mode = "G94"
             elif g in (0, 1, 2, 3):
                 mode = g
             elif g in (17, 18, 19):
@@ -662,7 +680,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
             elif g == 4:
                 # Non-modal dwell; its P word is handled as an event below.
                 pass
-            elif g in (40, 49, 80, 94, 98, 99):
+            elif g in (40, 49, 80, 98, 99):
                 # Compensation cancellation and feed mode are modal but do
                 # not alter the programmed work-coordinate position.
                 pass
@@ -683,7 +701,10 @@ def parse_gcode_text(text: str) -> ParsedProgram:
         p_words = [v for k, v in words if k == "P"]
         fs = [v for k, v in words if k == "F"]
         if fs:
-            feed = fs[-1] * unit_scale
+            # G93 F is inverse minutes and is independent of G20/G21 units.
+            feed = fs[-1] * (1.0 if feed_mode == "G93" else unit_scale)
+        block_feed = (fs[-1] if fs and feed_mode == "G93" else
+                      None if feed_mode == "G93" else feed)
 
         if cancel_g92:
             coord_offset = [0.0, 0.0, 0.0]
