@@ -34,3 +34,17 @@ def test_nc_preflight_reports_full_estimated_time_and_timing_basis():
     assert "time.basis" in app
     assert "No disponible" in app
     assert "result.stats||{}" in app
+
+
+def test_nc_studio_exposes_optional_local_grbl_axis_rate_profile_and_dump_import():
+    page = Path("web/index.html").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+
+    assert 'id="ncMachineProfile"' in page
+    assert 'id="ncAxisMaxX"' in page and 'id="ncAxisMaxY"' in page and 'id="ncAxisMaxZ"' in page
+    assert 'id="ncGrblDump"' in page and 'id="ncGrblImport"' in page
+    assert 'id="ncMachineProfileApply"' in page and 'id="ncMachineProfileClear"' in page
+    assert "logoraster.nc.machine-profile.v1" in app
+    assert "machine_profile:getNcMachineProfilePayload()" in app
+    assert "$110" in page and "$111" in page and "$112" in page
+    assert "Los datos se guardan solo en este navegador" in page
