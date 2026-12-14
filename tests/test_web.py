@@ -508,3 +508,63 @@ def test_frontend_displays_authoritative_nc_time_instead_of_recomputing_from_dis
     assert 'renderNCTimeBreakdown(result.time_breakdown||{})' in script
     assert 'TIEMPO NC ESTIMADO' in page
     assert 'Tiempo NC estimado:' in script
+
+
+
+def test_nc_parse_applies_grbl_axis_limits_to_backend_durations_and_breakdown():
+    source = "G21 G90 G94\\nG0 X30 Y40 Z0\\nG1 X60 Y40 F1200"
+    profile = {"controller": "GRBL", "axis_max_rates": {"X": 300, "Y": 600}}
+    response = client.post(
+        "/api/nc/parse",
+        json={"text": source, "machine_profile": profile},
+        headers=csrf_headers(),
+    )
+    assert response.status_code == 200, response.text[:2000]
+    payload = response.json()
+    assert payload["machine_profile"]["axis_max_rates"] == {"X": 300.0, "Y": 600.0}
+    assert payload["time_breakdown"]["rapid_seconds"] == pytest.approx(6.0)
+    assert payload["time_breakdown"]["cut_seconds"] == pytest.approx(6.0)
+    assert payload["time_breakdown"]["total_seconds"] == pytest.approx(12.0)
+    assert sum(move["duration_seconds"] for move in payload["moves"]) == pytest.approx(12.0)
+    assert "$110=300" in payload["time_breakdown"]["basis"]
+
+
+def test_nc_parse_rejects_invalid_grbl_axis_rate_profile():
+    response = client.post(
+        "/api/nc/parse",
+        json={"text": "G21 G90 G0 X10", "machine_profile": {"axis_max_rates": {"X": 0}}},
+        headers=csrf_headers(),
+    )
+    assert response.status_code == 422
+    assert "eje X" in response.json()["detail"]
+
+
+def test_nc_stock_playback_times_use_the_same_grbl_axis_limits():
+    source = (
+        "G21 G90 G94\\n"
+        "G0 X5 Y5 Z1\\n"
+        "G1 Z-0.5 F100\\n"
+        "G1 X10 Y5 F600\\n"
+        "G0 Z2"
+    )
+    profile = {"controller": "GRBL", "axis_max_rates": {"X": 300, "Y": 600, "Z": 60}}
+    response = client.post(
+        "/api/nc/stock",
+        json={
+            "text": source, "machine_profile": profile,
+            "stock_x": 20, "stock_y": 20, "stock_center_x": 0, "stock_center_y": 0,
+            "grid_step": 1.0, "include_preview": False,
+        },
+        headers=csrf_headers(),
+    )
+    assert response.status_code == 200, response.text[:2000]
+    assert response.json()["machine_profile"]["axis_max_rates"] == {
+        "X": 300.0, "Y": 600.0, "Z": 60.0
+    }
+    parse_response = client.post(
+        "/api/nc/parse", json={"text": source, "machine_profile": profile}, headers=csrf_headers()
+    )
+    assert parse_response.status_code == 200, parse_response.text[:2000]
+    assert response.json()["playback_times"][-1] == pytest.approx(
+        parse_response.json()["time_breakdown"]["total_seconds"], abs=0.01
+    )
