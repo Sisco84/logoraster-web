@@ -475,3 +475,35 @@ def test_zdepth_api_excludes_black_zones_and_reports_linear_bottom_up_feed():
     pixels = np.asarray(preview)
     assert np.any((pixels[:, :, 0] > pixels[:, :, 1] + 30) & (pixels[:, :, 0] > pixels[:, :, 2] + 20))
 
+
+
+def test_nc_parse_exposes_one_consistent_time_breakdown_for_replay_and_operations():
+    source = """G21 G90 G94
+G0 X30 Y40 Z0
+G93 G1 X40 Y40 F2
+G94 G1 X50 Y40 F600
+G4 P2
+M30"""
+    response = client.post('/api/nc/parse', json={'text': source}, headers=csrf_headers())
+    assert response.status_code == 200, response.text[:2000]
+    payload = response.json()
+    breakdown = payload['time_breakdown']
+    durations = [move['duration_seconds'] for move in payload['moves']]
+    assert sum(durations) == pytest.approx(breakdown['total_seconds'])
+    assert breakdown['rapid_seconds'] == pytest.approx(0.48)
+    assert breakdown['cut_seconds'] == pytest.approx(30.0)
+    assert breakdown['other_seconds'] == pytest.approx(1.0)
+    assert breakdown['dwell_seconds'] == pytest.approx(2.0)
+    assert breakdown['total_seconds'] == pytest.approx(33.48)
+
+
+def test_frontend_displays_authoritative_nc_time_instead_of_recomputing_from_distance():
+    page = client.get('/').text
+    script = client.get('/assets/app.js').text
+    assert 'id="ncTimeSummary"' in page
+    assert 'id="ncTotalTime"' in page
+    assert 'nc-time-breakdown-ui-1' in page
+    assert 'PlaybackCore.moveDuration(m)' in script
+    assert 'renderNCTimeBreakdown(result.time_breakdown||{})' in script
+    assert 'TIEMPO NC ESTIMADO' in page
+    assert 'Tiempo NC estimado:' in script
