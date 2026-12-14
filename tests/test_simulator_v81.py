@@ -551,7 +551,7 @@ def test_g0_remains_rapid_even_while_g93_is_active():
 
 def test_stock_simulation_timestamps_use_optional_per_axis_max_rates():
     program = G.parse_gcode_text(
-        "G21 G90 G94\\nG0 X5 Y5 Z1\\nG1 Z-0.5 F100\\nG1 X10 Y5 F600\\nG0 Z2"
+        "G21 G90 G94\nG0 X5 Y5 Z1\nG1 Z-0.5 F100\nG1 X10 Y5 F600\nG0 Z2"
     )
     rates = {"X": 300.0, "Y": 600.0, "Z": 60.0}
     result = G.simulate_stock_removal(
