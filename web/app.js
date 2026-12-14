@@ -1976,6 +1976,7 @@
     getCurrentNc:()=>$('ncCode').value,
     getCurrentFilename:()=>state.ncName||'programa.nc',
     getCurrentMode:()=>state.lastMode||'nc',
+    getActiveMode:()=>state.mode||'vcarve',
     getCurrentProjectId:()=>state.currentProjectId,
     getCurrentProjectTitle:()=>state.currentProjectTitle,
     flushAutosave,
