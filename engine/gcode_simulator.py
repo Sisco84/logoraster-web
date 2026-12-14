@@ -835,7 +835,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                     g93_invalid_feed_blocks += 1
             g93_duration = (
                 60.0 / float(block_feed)
-                if feed_mode == "G93" and block_feed is not None and
+                if mode != 0 and feed_mode == "G93" and block_feed is not None and
                 math.isfinite(float(block_feed)) and float(block_feed) > 0
                 else None
             )
