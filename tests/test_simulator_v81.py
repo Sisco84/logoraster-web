@@ -546,3 +546,19 @@ def test_g0_remains_rapid_even_while_g93_is_active():
     program = G.parse_gcode_text("G21 G90 G93 G0 X10 Y0 Z0 F2")
     assert len(program.moves) == 1
     assert G.move_duration_seconds(program.moves[0]) == pytest.approx(0.12)
+
+
+
+def test_stock_simulation_timestamps_use_optional_per_axis_max_rates():
+    program = G.parse_gcode_text(
+        "G21 G90 G94\nG0 X5 Y5 Z1\nG1 Z-0.5 F100\nG1 X10 Y5 F600\nG0 Z2"
+    )
+    rates = {"X": 300.0, "Y": 600.0, "Z": 60.0}
+    result = G.simulate_stock_removal(
+        program.moves, tool_type="flat", diameter=2.0, tool_cut_length=5.0,
+        grid_step=1.0, max_cells=10_000, frame_count=4,
+        stock_size=(20, 20), stock_center=(0, 0), stock_thickness=5,
+        axis_max_rates=rates,
+    )
+    timeline = G.move_timeline_seconds(program.moves, axis_max_rates=rates)
+    assert result.frame_elapsed_times[-1] == pytest.approx(timeline[-1])

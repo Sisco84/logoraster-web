@@ -144,18 +144,21 @@ def interpolate_move(move: Move, progress: float) -> tuple[float, float, float]:
 
 def move_duration_seconds(move: Move, *, rapid_feed: float = 5000.0,
                           default_feed: float = 3000.0,
-                          default_entry_feed: float = 800.0) -> float:
+                          default_entry_feed: float = 800.0,
+                          axis_max_rates=None) -> float:
     """Use the shared G-code timing rules for playback and stock simulation."""
     return estimate_move_duration_seconds(
         move, rapid_feed=rapid_feed,
         default_cut_feed=default_feed,
         default_entry_feed=default_entry_feed,
+        axis_max_rates=axis_max_rates,
     )
 
 
 def move_timeline_seconds(moves: Iterable[Move], *, rapid_feed: float = 5000.0,
                           default_feed: float = 3000.0,
-                          default_entry_feed: float = 800.0) -> np.ndarray:
+                          default_entry_feed: float = 800.0,
+                          axis_max_rates=None) -> np.ndarray:
     """Return cumulative G-code times in a compact float64 array."""
     move_list = moves if isinstance(moves, list) else list(moves)
     timeline = np.empty(len(move_list) + 1, dtype=np.float64)
@@ -163,7 +166,7 @@ def move_timeline_seconds(moves: Iterable[Move], *, rapid_feed: float = 5000.0,
     for index, move in enumerate(move_list):
         timeline[index + 1] = timeline[index] + move_duration_seconds(
             move, rapid_feed=rapid_feed, default_feed=default_feed,
-            default_entry_feed=default_entry_feed)
+            default_entry_feed=default_entry_feed, axis_max_rates=axis_max_rates)
     return timeline
 
 
@@ -185,6 +188,7 @@ def position_at_time(moves: Iterable[Move], timeline: Iterable[float], elapsed: 
 def frame_elapsed_seconds(moves: Iterable[Move], frame_move_indices: Iterable[int],
                           *, rapid_feed: float = 5000.0, default_feed: float = 3000.0,
                           default_entry_feed: float = 800.0,
+                          axis_max_rates=None,
                           frame_elapsed_times: Iterable[float] | None = None) -> list[float]:
     """Cumulative simulated time for snapshots, preferring exact in-move timestamps."""
     frame_indices = list(frame_move_indices)
@@ -197,7 +201,7 @@ def frame_elapsed_seconds(moves: Iterable[Move], frame_move_indices: Iterable[in
         return []
     cumulative = move_timeline_seconds(
         move_list, rapid_feed=rapid_feed, default_feed=default_feed,
-        default_entry_feed=default_entry_feed,
+        default_entry_feed=default_entry_feed, axis_max_rates=axis_max_rates,
     )
     result = []
     for index in frame_indices:
@@ -1208,7 +1212,7 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
                            angle=90.0, tip_diameter=0.2, tool_cut_length=12.0, grid_step=0.75,
                            max_cells=180_000, frame_count=24, stock_size=None,
                            stock_center=(0.0, 0.0), stock_thickness=None,
-                           progress=None) -> StockResult:
+                           axis_max_rates=None, progress=None) -> StockResult:
     """Simulate a V-bit against an explicit rectangular raw blank.
 
     ``stock_size`` is (X, Y) in mm. If omitted, the blank is inferred from
@@ -1325,7 +1329,7 @@ def simulate_stock_removal(moves: Iterable[Move], *, tool_type="V-bit", diameter
     snapshot_budget_bytes = 256 * 1024 * 1024
     bytes_per_frame = int(ny) * int(nx) * np.dtype(np.float16).itemsize
     frame_count = max(2, min(requested_frames, max(2, snapshot_budget_bytes // max(1, bytes_per_frame))))
-    move_times = move_timeline_seconds(moves)
+    move_times = move_timeline_seconds(moves, axis_max_rates=axis_max_rates)
     # Checkpoints follow cumulative cutter-path samples rather than elapsed
     # seconds. This keeps material removal spatially coordinated with the tool
     # even when adjacent G1 moves use very different feed rates.

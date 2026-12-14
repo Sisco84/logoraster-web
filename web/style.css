@@ -728,3 +728,32 @@ body[data-theme="aula"] .z-depth-strategy-note{color:#536a7e}
   .operation-row{grid-template-columns:58px minmax(0,1fr) auto;gap:5px}
   .operation-row .op-metric{min-width:65px}
 }
+
+
+/* Optional GRBL per-axis max-rate profile for NC Studio timing. */
+.nc-machine-profile{display:flex;flex-direction:column;gap:9px;margin:10px 0 12px;padding:11px 12px;border:1px solid rgba(76,119,150,.38);background:rgba(13,28,43,.56);border-radius:8px}
+.nc-machine-profile-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.nc-machine-profile-head>div{display:flex;flex-direction:column;gap:3px}
+.nc-machine-profile-head strong{font-size:11px;color:var(--text,#d9e5ee)}
+.nc-machine-profile-head small{font-size:9px;line-height:1.4;color:var(--muted,#8299aa)}
+.nc-machine-profile-tag{font-size:8px;letter-spacing:.1em;font-weight:800;color:#8fbcc4;border:1px solid rgba(94,159,165,.35);padding:3px 6px;border-radius:4px;white-space:nowrap}
+.nc-machine-rate-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.nc-machine-rate-grid .field>span{font-size:9px}
+.nc-machine-rate-grid .input-unit{min-width:0}
+.nc-machine-rate-grid .input-unit input{min-width:0;width:100%}
+.nc-machine-rate-grid .input-unit em{font-size:8px}
+.nc-grbl-dump-field{gap:4px}
+.nc-grbl-dump-field>span{font-size:9px;color:var(--muted,#8299aa)}
+.nc-grbl-dump-field textarea{width:100%;min-height:58px;resize:vertical;font:10px/1.45 var(--mono,monospace);white-space:pre}
+.nc-machine-profile-actions{display:flex;gap:6px;flex-wrap:wrap}
+.nc-machine-profile-actions .btn{min-height:30px}
+.nc-machine-profile-status{margin:0;font-size:9px;line-height:1.45;color:#82c3ad}
+.nc-machine-profile-status[data-state="warning"]{color:#e0b36e}
+.nc-machine-profile-note{font-size:8px;line-height:1.5;color:var(--muted,#8299aa)}
+@media(max-width:620px){
+  .nc-machine-profile{padding:9px}
+  .nc-machine-rate-grid{gap:5px}
+  .nc-machine-rate-grid .input-unit{flex-direction:column;align-items:stretch}
+  .nc-machine-rate-grid .input-unit em{display:none}
+  .nc-machine-profile-actions .btn{flex:1}
+}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#0a0f1b" />
   <title>LogoRaster Web 3.1 · Aether</title>
-  <link rel="stylesheet" href="/assets/style.css?v=nc-time-breakdown-ui-1" />
+  <link rel="stylesheet" href="/assets/style.css?v=grbl-axis-rate-profile-1" />
   <link rel="stylesheet" href="/assets/ui-aether.css?v=aula-control-states-7" />
   <link rel="stylesheet" href="/assets/cam-mobile-fixes.css" />
   <link rel="stylesheet" href="/assets/ribbon.css?v=ribbon-preview-1" />
@@ -306,6 +306,25 @@
               <button class="btn small primary" id="stockBlockApply" type="button">Aplicar y recalcular 3D</button>
               <small>Dimensiones solo para el bloque simulado; no modifican el G-code. En blanco se usan los metadatos NC cuando existen.</small>
             </div>
+              <section class="nc-machine-profile" id="ncMachineProfile" aria-labelledby="ncMachineProfileTitle">
+                <div class="nc-machine-profile-head">
+                  <div><strong id="ncMachineProfileTitle">Perfil temporal GRBL</strong><small>Velocidades máximas configuradas en el controlador · no son avances de corte</small></div>
+                  <span class="nc-machine-profile-tag">OPCIONAL</span>
+                </div>
+                <div class="nc-machine-rate-grid">
+                  <label class="field"><span>X · $110</span><div class="input-unit"><input id="ncAxisMaxX" type="number" min="0.1" max="1000000" step="1" placeholder="Sin límite"><em>mm/min</em></div></label>
+                  <label class="field"><span>Y · $111</span><div class="input-unit"><input id="ncAxisMaxY" type="number" min="0.1" max="1000000" step="1" placeholder="Sin límite"><em>mm/min</em></div></label>
+                  <label class="field"><span>Z · $112</span><div class="input-unit"><input id="ncAxisMaxZ" type="number" min="0.1" max="1000000" step="1" placeholder="Sin límite"><em>mm/min</em></div></label>
+                </div>
+                <label class="field nc-grbl-dump-field"><span>Pega aquí la respuesta completa de ajustes GRBL (comando $)</span><textarea id="ncGrblDump" rows="3" placeholder="$110=5000.000&#10;$111=5000.000&#10;$112=3000.000"></textarea></label>
+                <div class="nc-machine-profile-actions">
+                  <button class="btn small secondary" id="ncGrblImport" type="button">Leer $110–$112</button>
+                  <button class="btn small primary" id="ncMachineProfileApply" type="button">Aplicar perfil</button>
+                  <button class="btn small ghost" id="ncMachineProfileClear" type="button">Limpiar</button>
+                </div>
+                <p id="ncMachineProfileStatus" class="nc-machine-profile-status" role="status">Sin perfil por ejes: se conserva la estimación general de 5.000 mm/min para G0.</p>
+                <small class="nc-machine-profile-note">GRBL: $110 = máximo X, $111 = máximo Y, $112 = máximo Z. Son límites de velocidad del firmware en mm/min. El cálculo limita el movimiento coordinado por eje, pero todavía no modela aceleraciones ($120–$122), look-ahead, jerk ni overrides. Los datos se guardan solo en este navegador.</small>
+              </section>
               <div class="nc-config-grid">
                 <label class="field"><span>Centro X</span><div class="input-unit"><input id="ncStockCX" type="number" step="0.1"><em>mm</em></div></label>
                 <label class="field"><span>Centro Y</span><div class="input-unit"><input id="ncStockCY" type="number" step="0.1"><em>mm</em></div></label>
@@ -498,7 +517,7 @@
   <script src="/assets/playback-core.js?v=gcode-command-timing-2"></script>
   <script src="/assets/nc-library.js?v=unified-tool-manager-1"></script>
   <script src="/assets/nc-tutorials.js"></script>
-  <script src="/assets/app.js?v=nc-time-breakdown-ui-1"></script>
+  <script src="/assets/app.js?v=grbl-axis-rate-profile-1"></script>
   <script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>
   <script src="/assets/focus-workspace.js?v=focus-workspace-3"></script>
 </body>

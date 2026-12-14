@@ -16,7 +16,7 @@
     editorFastMode: false, editorLines: [], virtualStart: -1, virtualEnd: -1, execHighlightEl: null, execGutterEl: null,
     undo: [], redo: [], skipInput: false, currentProjectId: null, currentProjectTitle: '', currentProjectRevision: null, projectEditToken: 0, autosaveTimer: null, autosaveRunning: false, autosaveConflict: false, recoveryTimer: null, camNeedsGeneration: false,
     vGeometryToken: 0, vGeometryTimer: null,
-    stockRequestToken: 0, stockRequests: 0,
+    stockRequestToken: 0, stockRequests: 0, machineProfile: {},
   };
   const originNames = [
     'Esquina superior izquierda','Centro superior','Esquina superior derecha',
@@ -1065,10 +1065,132 @@
     }
     if(state.trajectoryView==='3d')buildTrajectory3DCache();else buildTrajectoryCache();updatePlaybackUI();
   }
-  async function parseCurrentText(opening=false){
+  const NC_MACHINE_PROFILE_KEY='logoraster.nc.machine-profile.v1';
+  const NC_MACHINE_AXES=[
+    {axis:'X',setting:110,id:'ncAxisMaxX'},
+    {axis:'Y',setting:111,id:'ncAxisMaxY'},
+    {axis:'Z',setting:112,id:'ncAxisMaxZ'},
+  ];
+  function validMachineAxisRate(value){
+    const number=Number(value);
+    return Number.isFinite(number)&&number>=0.1&&number<=1000000?number:null;
+  }
+  function getNcMachineProfilePayload(){
+    const axisMaxRates={};
+    for(const entry of NC_MACHINE_AXES){
+      const value=state.machineProfile?.[entry.axis];
+      const rate=validMachineAxisRate(value);
+      if(rate!==null)axisMaxRates[entry.axis]=rate;
+    }
+    return Object.keys(axisMaxRates).length
+      ? {controller:'GRBL',axis_max_rates:axisMaxRates}
+      : null;
+  }
+  function updateNcMachineProfileStatus(message=null,warning=false){
+    const status=$('ncMachineProfileStatus');
+    if(!status)return;
+    const profile=getNcMachineProfilePayload();
+    status.dataset.state=warning?'warning':'ready';
+    if(message){status.textContent=message;return;}
+    if(!profile){
+      status.textContent='Sin perfil por ejes: se conserva la estimación general de 5.000 mm/min para G0.';
+      return;
+    }
+    const label=NC_MACHINE_AXES
+      .filter(item=>profile.axis_max_rates[item.axis]!==undefined)
+      .map(item=>item.axis+' '+fmt(profile.axis_max_rates[item.axis],0))
+      .join(' · ');
+    const missing=NC_MACHINE_AXES.filter(item=>profile.axis_max_rates[item.axis]===undefined).map(item=>item.axis);
+    status.textContent='Perfil GRBL activo: '+label+' mm/min.'+
+      (missing.length?' Ejes sin límite: '+missing.join(', ')+' (respaldo general).':'');
+  }
+  function loadNcMachineProfile(){
+    let stored=null;
+    try{stored=JSON.parse(localStorage.getItem(NC_MACHINE_PROFILE_KEY)||'null');}
+    catch(_){stored=null;}
+    const source=stored?.axis_max_rates||stored||{};
+    state.machineProfile={};
+    for(const entry of NC_MACHINE_AXES){
+      const rate=validMachineAxisRate(source[entry.axis]??source[entry.axis.toLowerCase()]);
+      if(rate!==null){
+        state.machineProfile[entry.axis]=rate;
+        $(entry.id).value=String(rate);
+      }
+    }
+    updateNcMachineProfileStatus();
+  }
+  function applyNcMachineProfile(){
+    const next={};
+    let invalid=null;
+    for(const entry of NC_MACHINE_AXES){
+      const input=$(entry.id),raw=input.value.trim();
+      input.setCustomValidity('');
+      if(!raw)continue;
+      const rate=validMachineAxisRate(raw);
+      if(rate===null){
+        input.setCustomValidity('Introduce un límite entre 0,1 y 1.000.000 mm/min.');
+        invalid=input;break;
+      }
+      next[entry.axis]=rate;
+    }
+    if(invalid){
+      updateNcMachineProfileStatus('Hay una velocidad no válida. Corrige el campo resaltado antes de aplicar.',true);
+      invalid.reportValidity();
+      return false;
+    }
+    state.machineProfile=next;
+    state.analysis=null;
+    try{
+      if(Object.keys(next).length){
+        localStorage.setItem(NC_MACHINE_PROFILE_KEY,JSON.stringify({controller:'GRBL',axis_max_rates:next}));
+      }else{
+        localStorage.removeItem(NC_MACHINE_PROFILE_KEY);
+      }
+    }catch(_){
+      updateNcMachineProfileStatus('No se pudo guardar el perfil en el almacenamiento local del navegador.',true);
+      return false;
+    }
+    updateNcMachineProfileStatus();
+    invalidateStockCalculation();
+    if($('ncCode').value.trim())parseCurrentText(false);
+    toast(Object.keys(next).length?'Perfil GRBL aplicado al cálculo temporal NC.':'Perfil GRBL eliminado; se usa la estimación general.');
+    return true;
+  }
+  function importGrblSettingsDump(){
+    const dump=$('ncGrblDump').value||'';
+    const settingToField={'110':'ncAxisMaxX','111':'ncAxisMaxY','112':'ncAxisMaxZ'};
+    const found={};
+    const pattern=/^\s*\$(110|111|112)\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*$/gm;
+    let match;
+    while((match=pattern.exec(dump))!==null){
+      const rate=validMachineAxisRate(match[2]);
+      if(rate!==null)found[settingToField[match[1]]]=String(rate);
+    }
+    const count=Object.keys(found).length;
+    if(!count){
+      updateNcMachineProfileStatus('No se han encontrado $110, $111 o $112 válidos. Pega el volcado completo de ajustes de GRBL.',true);
+      toast('No se han encontrado velocidades $110–$112 válidas.',true);
+      return;
+    }
+    for(const [id,value] of Object.entries(found))$(id).value=value;
+    applyNcMachineProfile();
+  }
+  loadNcMachineProfile();
+  $('ncGrblImport').addEventListener('click',importGrblSettingsDump);
+  $('ncMachineProfileApply').addEventListener('click',applyNcMachineProfile);
+  $('ncMachineProfileClear').addEventListener('click',()=>{
+    for(const entry of NC_MACHINE_AXES)$(entry.id).value='';
+    state.machineProfile={};
+    try{localStorage.removeItem(NC_MACHINE_PROFILE_KEY);}catch(_){}
+    updateNcMachineProfileStatus();
+    invalidateStockCalculation();
+    if($('ncCode').value.trim())parseCurrentText(false);
+    toast('Perfil GRBL limpiado. Se restaura la estimación general.');
+  });
+    async function parseCurrentText(opening=false){
     const token=++state.parseToken;const text=$('ncCode').value;
     $('ncParseState').textContent='Interpretando…';
-    try{const result=await api('/api/nc/parse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text})});if(token!==state.parseToken)return;applyParsed(result,opening);}
+    try{const result=await api('/api/nc/parse',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,machine_profile:getNcMachineProfilePayload()})});if(token!==state.parseToken)return;applyParsed(result,opening);}
     catch(e){if(token===state.parseToken){$('ncParseState').textContent='Error de interpretación';if(opening)toast(e.message,true);}}
   }
   function scheduleParse(){clearTimeout(state.parseTimer);const lines=$('ncCode').value.split('\n').length;const delay=lines>5000?1400:(lines>2500?1000:650);state.parseTimer=setTimeout(()=>parseCurrentText(false),delay);}
@@ -1099,7 +1221,7 @@
   }
   $('ncValidate').onclick=async()=>{
     try{
-      const result=await api('/api/nc/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value})});
+      const result=await api('/api/nc/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value,machine_profile:getNcMachineProfilePayload()})});
       state.analysis=result;
       const diagnostics=result.diagnostics||[],stats=result.stats||{};
       const dangers=diagnostics.filter(d=>d[1]==='peligro').length;
@@ -1144,7 +1266,7 @@
       switchInspectorTab('warnings');toast('Precheck terminado: '+dangers+' peligros y '+warnings+' avisos.');
     }catch(e){toast(e.message,true);}
   };
-  $('ncExplain').onclick=async()=>{const line=state.selectedLine||1;try{if(!state.analysis)state.analysis=await api('/api/nc/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value})});const item=state.analysis.lines.find(x=>x.line_number===line);if(!item){toast('No hay información para esa línea.',true);return;}const st=item.state||{};$('inspectorBody').hidden=false;$('inspectorToggle').textContent='− Inspector CNC · abierto';$('ncInsight').innerHTML=`<b>LÍNEA ${line} · ${escapeHtml(item.move_kind||'INSTRUCCIÓN')}</b><br>${escapeHtml(item.explanation||'Sin explicación disponible.')}<br><br><span class="muted">XYZ: ${item.position?.map(v=>fmt(v,3)).join(' · ')||'—'} mm · Distancia: ${fmt(item.distance_mm,3)} mm</span>`;$('ncStates').innerHTML=Object.entries(st).map(([k,v])=>`<div><b>${escapeHtml(k)}</b>: ${escapeHtml(String(v))}</div>`).join('')||'Sin estados modales disponibles.';switchInspectorTab('line');}catch(e){toast(e.message,true);}};
+  $('ncExplain').onclick=async()=>{const line=state.selectedLine||1;try{if(!state.analysis)state.analysis=await api('/api/nc/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:$('ncCode').value,machine_profile:getNcMachineProfilePayload()})});const item=state.analysis.lines.find(x=>x.line_number===line);if(!item){toast('No hay información para esa línea.',true);return;}const st=item.state||{};$('inspectorBody').hidden=false;$('inspectorToggle').textContent='− Inspector CNC · abierto';$('ncInsight').innerHTML=`<b>LÍNEA ${line} · ${escapeHtml(item.move_kind||'INSTRUCCIÓN')}</b><br>${escapeHtml(item.explanation||'Sin explicación disponible.')}<br><br><span class="muted">XYZ: ${item.position?.map(v=>fmt(v,3)).join(' · ')||'—'} mm · Distancia: ${fmt(item.distance_mm,3)} mm</span>`;$('ncStates').innerHTML=Object.entries(st).map(([k,v])=>`<div><b>${escapeHtml(k)}</b>: ${escapeHtml(String(v))}</div>`).join('')||'Sin estados modales disponibles.';switchInspectorTab('line');}catch(e){toast(e.message,true);}};
   $('inspectorToggle').onclick=()=>{const body=$('inspectorBody');body.hidden=!body.hidden;$('inspectorToggle').textContent=body.hidden?'＋ Inspector CNC · bajo demanda':'− Inspector CNC · abierto';};
   let ncSearchMatches=[],ncSearchIndex=-1,ncLastSearch='';
   function updateNcSearch(){
@@ -1687,6 +1809,7 @@
       const selectedTool=$('ncToolType').value,toolType=selectedTool==='auto'?null:selectedTool;
       const requestBody={
         text:sourceText,grid_step:readOptional('ncGridStep')||.8,tool_type:toolType,
+        machine_profile:getNcMachineProfilePayload(),
         stock_x:readOptional('ncStockX'),stock_y:readOptional('ncStockY'),
         stock_center_x:readOptional('ncStockCX'),stock_center_y:readOptional('ncStockCY'),
         stock_thickness:readOptional('ncStockZ'),diameter:readOptional('ncToolD'),
