@@ -7,11 +7,12 @@ def test_model_first_focus_workspace_is_loaded_after_the_existing_ui():
     script = Path("web/focus-workspace.js").read_text(encoding="utf-8")
 
     assert 'href="/assets/focus-workspace.css?v=focus-workspace-2"' in html
-    assert '<script src="/assets/focus-workspace.js?v=focus-workspace-2"></script>' in html
+    assert '<script src="/assets/focus-workspace.js?v=focus-workspace-3"></script>' in html
     assert html.index("ui-aether.js") < html.index("focus-workspace.js")
     assert "buildWorkspaceNavigation" in script
     assert "buildAdvancedPanel" in script
     assert "focus-settings-hidden" in script
+    assert "zExcludeBlack.addEventListener('change'" in script
     assert "cam-ribbon" in css
     assert ".focus-settings-hidden .settings-column" in css
     assert ".focus-advanced-details" in css
