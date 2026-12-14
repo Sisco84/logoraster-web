@@ -12,7 +12,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     assert '<script src="/assets/ui-aether.js?v=nc-editor-icons-2"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
     assert '<script src="/assets/nc-library.js?v=unified-tool-manager-1"></script>' in html
-    assert '<script src="/assets/app.js?v=nc-time-breakdown-ui-1"></script>' in html
+    assert '<script src="/assets/app.js?v=grbl-axis-rate-profile-1"></script>' in html
     assert 'option value="centerline"' in html
     assert "setNcLayout" in ui and "aether-nc-divider" in ui
     assert "aether-bottom-nav" in ui and "aetherMobileSpeed" in ui
