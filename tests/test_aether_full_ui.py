@@ -71,7 +71,7 @@ def test_centerline_and_time_breakdown_are_real_backend_features():
     assert "def _trace_centerline_paths" in engine
     assert 'planner == "centerline"' in engine
     assert "CONTORNEADO POR LINEA CENTRAL" in engine
-    assert "estimate_time_breakdown(parsed.moves)" in backend
+    assert "estimate_time_breakdown(parsed.moves, axis_max_rates=axis_max_rates)" in backend
     assert "time_breakdown" in backend
     assert "entry_seconds" in timing and "rapid_seconds" in timing
 
