@@ -717,6 +717,8 @@ def nc_analyze(payload: NCText, user: User = Depends(current_user)):
             "time_breakdown": time_breakdown,
             "machine_profile": {"controller": "GRBL", "axis_max_rates": axis_max_rates} if axis_max_rates else None,
         }
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -821,6 +823,8 @@ def nc_stock(payload: StockRequest, user: User = Depends(current_user)):
                                "tip_diameter": tip, "cut_length": cut_length}},
             "warnings": warnings,
         }
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(400, str(exc)) from exc
 
