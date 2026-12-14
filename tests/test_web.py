@@ -491,8 +491,8 @@ M30"""
     durations = [move['duration_seconds'] for move in payload['moves']]
     assert sum(durations) == pytest.approx(breakdown['total_seconds'])
     assert breakdown['rapid_seconds'] == pytest.approx(0.48)
-    assert breakdown['cut_seconds'] == pytest.approx(30.0)
-    assert breakdown['other_seconds'] == pytest.approx(1.0)
+    assert breakdown['cut_seconds'] == pytest.approx(31.0)
+    assert breakdown['other_seconds'] == pytest.approx(0.0)
     assert breakdown['dwell_seconds'] == pytest.approx(2.0)
     assert breakdown['total_seconds'] == pytest.approx(33.48)
 
