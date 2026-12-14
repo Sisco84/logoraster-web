@@ -377,7 +377,8 @@
   $('ncLibraryController').addEventListener('change',renderCodes);
   $('ncLibrarySupport').addEventListener('change',renderCodes);
   $('ncToolKind').addEventListener('change',()=>{
-    loadToolForm();
+    $('ncToolAngleLib').disabled=$('ncToolKind').value!=='V-bit';
+    $('ncToolTipLib').disabled=$('ncToolKind').value==='flat';
     syncToolApplyCompatibility(window.LogoRasterApp?.getActiveMode?.()||'nc');
   });
   $('ncToolMaterial').addEventListener('change',()=>{
