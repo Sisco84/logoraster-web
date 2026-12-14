@@ -11,26 +11,38 @@
   }
 
   function moveDuration(move, options = {}) {
+    const explicitDuration = Number(move && move.duration_seconds);
+    if (move && move.duration_seconds !== null && move.duration_seconds !== undefined &&
+        Number.isFinite(explicitDuration) && explicitDuration >= 0) {
+      return explicitDuration;
+    }
     if (Number(move && move.code) === 4) {
       return Math.max(0, finiteNumber(move && move.dwell_seconds, 0));
     }
     const rapidFeed = finiteNumber(options.rapidFeed, 5000);
     const defaultFeed = finiteNumber(options.defaultFeed, 3000);
+    const defaultEntryFeed = finiteNumber(options.defaultEntryFeed, 800);
     const minLength = Math.max(0, finiteNumber(options.minLength, 0));
     const minDuration = Math.max(0, finiteNumber(options.minDuration, 0));
     const start = Array.isArray(move && move.start) ? move.start : [0, 0, 0];
     const end = Array.isArray(move && move.end) ? move.end : start;
-    const distance = Math.hypot(
-      finiteNumber(end[0], 0) - finiteNumber(start[0], 0),
-      finiteNumber(end[1], 0) - finiteNumber(start[1], 0),
-      finiteNumber(end[2], 0) - finiteNumber(start[2], 0)
-    );
+    const dx = finiteNumber(end[0], 0) - finiteNumber(start[0], 0);
+    const dy = finiteNumber(end[1], 0) - finiteNumber(start[1], 0);
+    const dz = finiteNumber(end[2], 0) - finiteNumber(start[2], 0);
+    const code = Number(move && move.code);
+    const distance = code === 0
+      ? Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz))
+      : Math.hypot(dx, dy, dz);
     const length = Math.max(minLength, Number.isFinite(distance) ? distance : minLength);
     if (length <= 1e-9) return 0;
-    const declaredFeed = finiteNumber(move && move.feed, defaultFeed);
-    const feed = Number(move && move.code) === 0
-      ? rapidFeed
-      : (declaredFeed > 0 ? declaredFeed : defaultFeed);
+    const declaredFeed = finiteNumber(move && move.feed, 0);
+    const feedMode = String(move && move.feed_mode || 'G94').toUpperCase();
+    if (code !== 0 && feedMode === 'G93' && declaredFeed > 0) {
+      return Math.max(minDuration, 60 / declaredFeed);
+    }
+    const verticalEntry = Math.abs(dz) > 0.015 && Math.hypot(dx, dy) <= 0.03;
+    const feed = code === 0 ? rapidFeed :
+      (declaredFeed > 0 ? declaredFeed : (verticalEntry ? defaultEntryFeed : defaultFeed));
     const safeFeed = feed > 0 ? feed : defaultFeed;
     return Math.max(minDuration, length / safeFeed * 60);
   }
