@@ -700,11 +700,14 @@ def parse_gcode_text(text: str) -> ParsedProgram:
         arc_words = {k: v * unit_scale for k, v in words if k in ("I", "J", "K", "R")}
         p_words = [v for k, v in words if k == "P"]
         fs = [v for k, v in words if k == "F"]
-        if fs:
-            # G93 F is inverse minutes and is independent of G20/G21 units.
-            feed = fs[-1] * (1.0 if feed_mode == "G93" else unit_scale)
-        block_feed = (fs[-1] if fs and feed_mode == "G93" else
-                      None if feed_mode == "G93" else feed)
+        if feed_mode == "G93":
+            # G93 F applies only to this motion block; it is not the G94
+            # modal feed register and must never overwrite that value.
+            block_feed = fs[-1] if fs else None
+        else:
+            if fs:
+                feed = fs[-1] * unit_scale
+            block_feed = feed
 
         if cancel_g92:
             coord_offset = [0.0, 0.0, 0.0]
