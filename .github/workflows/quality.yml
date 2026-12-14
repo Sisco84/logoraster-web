@@ -60,4 +60,5 @@ jobs:
           node --check web/account.js
           node --check web/stock3d.js
           node --check web/ui-aether.js
+          node --check web/focus-workspace.js
           node --test tests/test_playback.js

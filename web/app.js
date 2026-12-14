@@ -131,9 +131,9 @@
   function setRibbonInterface(enabled) {
     document.body.classList.toggle('classic-interface',!enabled);
     if(ribbonToggle){
-      ribbonToggle.textContent=enabled?'Interfaz clásica':'Interfaz Ribbon';
-      ribbonToggle.setAttribute('aria-label',enabled?'Cambiar a la interfaz clásica':'Volver a la interfaz Ribbon');
-      ribbonToggle.title=enabled?'Cambiar a la interfaz clásica':'Volver a la nueva interfaz Ribbon';
+      ribbonToggle.textContent=enabled?'Interfaz clásica':'Espacio CAM';
+      ribbonToggle.setAttribute('aria-label',enabled?'Cambiar a la interfaz clásica':'Volver al espacio CAM');
+      ribbonToggle.title=enabled?'Cambiar a la interfaz clásica':'Volver al espacio CAM';
     }
     try{localStorage.setItem('lr-interface-mode',enabled?'ribbon':'classic');}catch(_error){}
   }
@@ -1976,6 +1976,7 @@
     getCurrentNc:()=>$('ncCode').value,
     getCurrentFilename:()=>state.ncName||'programa.nc',
     getCurrentMode:()=>state.lastMode||'nc',
+    getActiveMode:()=>state.mode||'vcarve',
     getCurrentProjectId:()=>state.currentProjectId,
     getCurrentProjectTitle:()=>state.currentProjectTitle,
     flushAutosave,

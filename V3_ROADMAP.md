@@ -69,7 +69,7 @@ Estado real en main (auditoría 2026-12-10):
 - [x] Limpieza residual del contorneado central: cobertura física de celdas, conservación de pequeñas islas y presupuesto adaptativo de rondas; mantener pruebas de que la V-bit no sale del trazo.
 - [x] Clasificar los componentes residuales en «eje seguro detectable» y «sin eje seguro con la herramienta actual», con capa visual roja/ámbar y recuentos en la respuesta CAM.
 - [x] Incorporar la profundidad geométrica efectiva al diagnóstico; impedir marcas de limpieza viable por debajo del mínimo de 0,03 mm admitido por el generador.
-- [ ] Convertirla en un gestor persistente contextual entre modos.
+- [x] Convertirla en un gestor persistente contextual entre modos: acceso común desde V-Carve, Z-Depth y NC Studio, selección recordada, duplicación y aplicación contextual.
 - [ ] Ampliar perfiles de máquina/material con datos trazables y límites físicos reales; no inventar avances ni profundidades.
 
 ### Fase 3 · NC Studio y simulación
@@ -86,7 +86,7 @@ Estado real en main (auditoría 2026-12-10):
 
 ### Fase 4 · Experiencia de taller
 - Interfaz moderna por áreas/ribbon de trabajo: V-Carve, Z-Depth y NC Studio.
-- Gestor de herramientas persistente y contextual; controles visibles según el proceso seleccionado.
+- [x] Gestor de herramientas persistente y contextual; acceso unificado, controles de aplicación según el proceso y opciones secundarias plegadas.
 - Una sola importación de imagen clara, área de diseño con zoom/pan, rejilla, dimensiones y origen.
 - Coordenadas y estado de mecanizado en una zona inferior estable.
 - Vistas coherentes en escritorio y tablet; accesibilidad por teclado y mensajes de error accionables.
