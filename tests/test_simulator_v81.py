@@ -529,3 +529,20 @@ def test_g93_arc_segments_share_one_block_duration_instead_of_multiplying_it():
     assert len(arc_moves) > 10
     assert all(move.feed_mode == "G93" for move in arc_moves)
     assert sum(G.move_duration_seconds(move) for move in arc_moves) == pytest.approx(30.0)
+
+
+
+def test_g93_f_is_per_block_and_does_not_replace_modal_g94_feed():
+    program = G.parse_gcode_text(
+        "G21 G90 G94 G1 X10 Y0 F600\n"
+        "G93 G1 X20 Y0 F2\n"
+        "G94 G1 X30 Y0"
+    )
+    durations = [G.move_duration_seconds(move) for move in program.moves]
+    assert durations == pytest.approx([1.0, 30.0, 1.0])
+
+
+def test_g0_remains_rapid_even_while_g93_is_active():
+    program = G.parse_gcode_text("G21 G90 G93 G0 X10 Y0 Z0 F2")
+    assert len(program.moves) == 1
+    assert G.move_duration_seconds(program.moves[0]) == pytest.approx(0.12)
