@@ -512,7 +512,7 @@ def test_frontend_displays_authoritative_nc_time_instead_of_recomputing_from_dis
 
 
 def test_nc_parse_applies_grbl_axis_limits_to_backend_durations_and_breakdown():
-    source = "G21 G90 G94\\nG0 X30 Y40 Z0\\nG1 X60 Y40 F1200"
+    source = "G21 G90 G94\nG0 X30 Y40 Z0\nG1 X60 Y40 F1200"
     profile = {"controller": "GRBL", "axis_max_rates": {"X": 300, "Y": 600}}
     response = client.post(
         "/api/nc/parse",
@@ -541,10 +541,10 @@ def test_nc_parse_rejects_invalid_grbl_axis_rate_profile():
 
 def test_nc_stock_playback_times_use_the_same_grbl_axis_limits():
     source = (
-        "G21 G90 G94\\n"
-        "G0 X5 Y5 Z1\\n"
-        "G1 Z-0.5 F100\\n"
-        "G1 X10 Y5 F600\\n"
+        "G21 G90 G94\n"
+        "G0 X5 Y5 Z1\n"
+        "G1 Z-0.5 F100\n"
+        "G1 X10 Y5 F600\n"
         "G0 Z2"
     )
     profile = {"controller": "GRBL", "axis_max_rates": {"X": 300, "Y": 600, "Z": 60}}
