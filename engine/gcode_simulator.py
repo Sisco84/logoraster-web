@@ -831,7 +831,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
         if moved:
             # Inverse-time F is specified once per G93 motion block. The
             # duration is stored on the move so every player uses the same clock.
-            if feed_mode == "G93":
+            if mode != 0 and feed_mode == "G93":
                 if not fs:
                     g93_missing_feed_blocks += 1
                 elif block_feed is None or not math.isfinite(float(block_feed)) or float(block_feed) <= 0:
