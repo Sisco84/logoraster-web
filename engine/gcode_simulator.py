@@ -770,16 +770,38 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                 points, was_capped = _linearize_plane_arc(
                     start, end, axes_map, center, radius, start_angle, sweep
                 )
+                arc_segments_for_block = []
                 previous = start
                 for point in points:
-                    if math.dist(previous, point) > 1e-10:
-                        # Arc chords are represented as feed moves so the same
-                        # cutter-removal kernel can process their full path.
-                        # source_motion preserves the original G2/G3 identity.
-                        moves.append(Move(
-                            len(moves), source_line_no, 1, previous, point, feed, False, mode
-                        ))
+                    segment_length = math.dist(previous, point)
+                    if segment_length > 1e-10:
+                        arc_segments_for_block.append((previous, point, segment_length))
                     previous = point
+                arc_feed = block_feed
+                if feed_mode == "G93":
+                    if not fs:
+                        g93_missing_feed_blocks += 1
+                    elif arc_feed is None or not math.isfinite(float(arc_feed)) or float(arc_feed) <= 0:
+                        g93_invalid_feed_blocks += 1
+                arc_total_seconds = (
+                    60.0 / float(arc_feed)
+                    if feed_mode == "G93" and arc_feed is not None and
+                    math.isfinite(float(arc_feed)) and float(arc_feed) > 0
+                    else None
+                )
+                arc_chord_total = sum(segment[2] for segment in arc_segments_for_block)
+                for segment_start, segment_end, segment_length in arc_segments_for_block:
+                    segment_seconds = (
+                        arc_total_seconds * segment_length / arc_chord_total
+                        if arc_total_seconds is not None and arc_chord_total > 1e-12
+                        else None
+                    )
+                    # Preserve the source G2/G3 block's single inverse-time
+                    # duration across its tessellated display/cutter segments.
+                    moves.append(Move(
+                        len(moves), source_line_no, 1, segment_start, segment_end,
+                        arc_feed, False, mode, 0.0, feed_mode, segment_seconds
+                    ))
                 approximated_arcs += 1
                 arc_segments += len(points)
                 arc_plane_counts[plane] = arc_plane_counts.get(plane, 0) + 1
@@ -804,15 +826,42 @@ def parse_gcode_text(text: str) -> ParsedProgram:
         end = tuple(target)
         moved = math.dist(start, end) > 1e-10
         if moved:
+            # Inverse-time F is specified once per G93 motion block. The
+            # duration is stored on the move so every player uses the same clock.
+            if feed_mode == "G93":
+                if not fs:
+                    g93_missing_feed_blocks += 1
+                elif block_feed is None or not math.isfinite(float(block_feed)) or float(block_feed) <= 0:
+                    g93_invalid_feed_blocks += 1
+            g93_duration = (
+                60.0 / float(block_feed)
+                if feed_mode == "G93" and block_feed is not None and
+                math.isfinite(float(block_feed)) and float(block_feed) > 0
+                else None
+            )
             # Cutting is classified after parsing the complete file, once its
             # positive/negative depth convention is known.
-            moves.append(Move(len(moves), source_line_no, mode, start, end, feed, False))
+            moves.append(Move(
+                len(moves), source_line_no, mode, start, end, block_feed, False,
+                None, 0.0, feed_mode, g93_duration
+            ))
         pos[:] = target
 
     depth_sign = infer_gcode_depth_sign(moves)
     moves = [Move(m.index, m.source_line, m.code, m.start, m.end, m.feed,
-                  infer_move_cutting(m, depth_sign), m.source_motion, m.dwell_seconds) for m in moves]
+                  infer_move_cutting(m, depth_sign), m.source_motion, m.dwell_seconds,
+                  m.feed_mode, m.duration_seconds) for m in moves]
 
+    if g93_missing_feed_blocks:
+        warnings.append(
+            f"{g93_missing_feed_blocks} bloque(s) G93 no declaran F en el propio movimiento; "
+            "su tiempo se estima provisionalmente con el avance de respaldo."
+        )
+    if g93_invalid_feed_blocks:
+        warnings.append(
+            f"{g93_invalid_feed_blocks} bloque(s) G93 contienen F no positivo o no válido; "
+            "su tiempo se estima provisionalmente con el avance de respaldo."
+        )
     if dwell_count:
         warnings.append(
             f"{dwell_count} pausa(s) G4 añadidas a la reproducción: {dwell_total_seconds:.3f} s en total. "
