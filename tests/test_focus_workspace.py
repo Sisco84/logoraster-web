@@ -66,8 +66,8 @@ def test_tool_manager_has_one_shared_contextual_entry_point():
     assert "syncToolApplyCompatibility" in library
     assert "BIBLIOTECA CAM · COMPARTIDA" in library
     assert "focus-tool-launcher" in css
-    assert "focus-tool-profiles" in css
-    assert "focus-tool-sync" in css
+    assert "focus-tool-profiles" in ui
+    assert "focus-tool-sync" in ui
     assert "body.classic-interface .focus-tool-launcher" in css
 
 
