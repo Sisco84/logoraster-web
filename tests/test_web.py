@@ -503,7 +503,7 @@ def test_frontend_displays_authoritative_nc_time_instead_of_recomputing_from_dis
     script = client.get('/assets/app.js').text
     assert 'id="ncTimeSummary"' in page
     assert 'id="ncTotalTime"' in page
-    assert 'nc-time-breakdown-ui-1' in page
+    assert 'grbl-axis-rate-profile-1' in page
     assert 'PlaybackCore.moveDuration(m)' in script
     assert 'renderNCTimeBreakdown(result.time_breakdown||{})' in script
     assert 'TIEMPO NC ESTIMADO' in page
