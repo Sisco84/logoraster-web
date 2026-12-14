@@ -254,8 +254,14 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 coolant = "Desactivado"; coolant_declared = True
 
         fs = [value for key, value in words if key == "F"]
-        if fs:
-            feed_mm_min = fs[-1] * (1.0 if feed_mode.startswith("G93") else unit_scale)
+        if feed_mode.startswith("G93"):
+            # Inverse-time F is required on each motion block and must not
+            # overwrite the independent modal G94 feed register.
+            feed_value_for_block = fs[-1] if fs else None
+        else:
+            if fs:
+                feed_mm_min = fs[-1] * unit_scale
+            feed_value_for_block = feed_mm_min
         ss = [value for key, value in words if key == "S"]
         if ss:
             spindle_rpm = ss[-1]
@@ -308,15 +314,15 @@ def analyze_nc_source(source: str) -> NCAnalysis:
             move_kind = "G1 avance/corte"
             totals["g1_count"] += 1
             totals["cut_distance_mm"] += move_distance
-            if feed_mm_min is None:
-                diagnostics.append(("aviso", "G1 sin avance F definido en el estado modal."))
+            if feed_value_for_block is None:
+                diagnostics.append(("aviso", "G1 sin avance F definido para el modo de avance activo."))
             if spindle in ("Parado", "Parado (supuesto)") and abs(pos[2]) > 0.02:
                 diagnostics.append(("aviso", "Hay un G1 en profundidad sin husillo declarado en marcha; comprueba M3/M4 y el estado real."))
-            if feed_mm_min and feed_mm_min > 0:
+            if feed_value_for_block and feed_value_for_block > 0:
                 if feed_mode.startswith("G93"):
-                    totals["estimated_seconds"] += 60.0 / feed_mm_min
+                    totals["estimated_seconds"] += 60.0 / feed_value_for_block
                 else:
-                    totals["estimated_seconds"] += move_distance / feed_mm_min * 60.0
+                    totals["estimated_seconds"] += move_distance / feed_value_for_block * 60.0
         elif line_has_axes and line_motion in (2, 3) and not cycle_active:
             # The trajectory parser approximates valid G17 XY arcs using I/J or
             # signed R. The inspector does not duplicate geometric validation,
@@ -399,9 +405,10 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                     explanations.append(f"Coordenadas/objetivos: {coords}.")
             if fs:
                 if feed_mode.startswith("G93"):
-                    duration = (60.0 / feed_mm_min) if feed_mm_min and feed_mm_min > 0 else None
+                    inverse_feed = feed_value_for_block
+                    duration = (60.0 / inverse_feed) if inverse_feed and inverse_feed > 0 else None
                     suffix = f" Duración del bloque: {duration:.3f} s." if duration is not None else ""
-                    explanations.append(f"Avance inverso F{fs[-1]:g} = {feed_mm_min:.3f} 1/min.{suffix}")
+                    explanations.append(f"Avance inverso F{fs[-1]:g} = {inverse_feed:.3f} 1/min.{suffix}")
                 else:
                     explanations.append(f"Avance F{fs[-1]:g} = {feed_mm_min:.3f} mm/min en el modo de unidades actual.")
             if ss:
