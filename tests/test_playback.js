@@ -109,3 +109,18 @@ test('checks cancellation again after yielding during a large dirty-bound scan',
   assert.equal(result, null);
   assert.ok(checks >= 10);
 });
+
+
+
+test('uses the dominant axis for coordinated G0 rapid moves', () => {
+  const diagonal = { start: [0, 0, 0], end: [3000, 4000, 0], code: 0 };
+  assert.equal(moveDuration(diagonal), 48);
+});
+
+
+test('uses inverse-time G93 F for one block and backend duration when supplied', () => {
+  const inverse = { start: [0, 0, 0], end: [10, 0, 0], code: 1, feed: 2, feed_mode: 'G93' };
+  const authoritative = { ...inverse, duration_seconds: 12.75 };
+  assert.equal(moveDuration(inverse), 30);
+  assert.equal(moveDuration(authoritative), 12.75);
+});
