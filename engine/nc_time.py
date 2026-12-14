@@ -21,12 +21,43 @@ def _format_seconds(value: float) -> str:
     return f"{seconds} s"
 
 
+def normalise_axis_max_rates(value) -> dict[str, float]:
+    """Validate GRBL max-rate values from $110/$111/$112 (mm/min).
+
+    Missing axes remain unconfigured; callers retain the legacy timing fallback
+    for those axes rather than guessing a machine-specific rate.
+    """
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError("El perfil de máquina debe ser un objeto con velocidades máximas por eje.")
+    raw = value.get("axis_max_rates", value)
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("axis_max_rates debe ser un objeto con valores X, Y y Z.")
+    result: dict[str, float] = {}
+    for axis in ("X", "Y", "Z"):
+        candidate = raw.get(axis, raw.get(axis.lower()))
+        if candidate is None or candidate == "":
+            continue
+        try:
+            rate = float(candidate)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"La velocidad máxima del eje {axis} debe ser numérica.") from exc
+        if not math.isfinite(rate) or not 0.1 <= rate <= 1_000_000:
+            raise ValueError(f"La velocidad máxima del eje {axis} debe estar entre 0,1 y 1.000.000 mm/min.")
+        result[axis] = rate
+    return result
+
+
 def estimate_move_duration_seconds(
     move,
     *,
     rapid_feed: float = 5000.0,
     default_cut_feed: float = 3000.0,
     default_entry_feed: float = 800.0,
+    axis_max_rates=None,
 ) -> float:
     """Estimate one move from its G-code mode, programmed F and geometry."""
     def value(key, fallback=None):
@@ -35,13 +66,14 @@ def estimate_move_duration_seconds(
         return getattr(move, key, fallback)
 
     explicit = value("duration_seconds", None)
-    if explicit is not None:
-        try:
-            explicit = float(explicit)
-            if math.isfinite(explicit) and explicit >= 0:
-                return explicit
-        except (TypeError, ValueError):
-            pass
+    try:
+        explicit_duration = float(explicit) if explicit is not None else None
+        if explicit_duration is not None and (
+            not math.isfinite(explicit_duration) or explicit_duration < 0
+        ):
+            explicit_duration = None
+    except (TypeError, ValueError):
+        explicit_duration = None
 
     try:
         code = int(value("code", -1))
@@ -65,18 +97,27 @@ def estimate_move_duration_seconds(
     if not all(math.isfinite(v) for v in (*a, *b)):
         return 0.0
     dx, dy, dz = (b[i] - a[i] for i in range(3))
+    deltas = {"X": dx, "Y": dy, "Z": dz}
+    try:
+        axis_rates = normalise_axis_max_rates(axis_max_rates)
+    except ValueError:
+        axis_rates = {}
 
     if code == 0:
-        # G0 is coordinated axis motion: the longest axis displacement sets
-        # the block time, not the longer Euclidean diagonal distance.
-        distance = max(abs(dx), abs(dy), abs(dz))
+        # Coordinated rapid: each configured GRBL axis has its own max rate.
+        # Axes without a profile value retain the legacy rapid-feed fallback.
         try:
             rapid = float(rapid_feed)
         except (TypeError, ValueError):
             rapid = 5000.0
         if not math.isfinite(rapid) or rapid <= 0:
             rapid = 5000.0
-        return distance / max(rapid, 1.0) * 60.0
+        axis_seconds = [
+            abs(deltas[axis]) / axis_rates.get(axis, rapid) * 60.0
+            for axis in ("X", "Y", "Z")
+            if abs(deltas[axis]) > 1e-12
+        ]
+        return max(axis_seconds, default=0.0)
 
     feed_mode = str(value("feed_mode", "G94") or "G94").strip().upper()
     feed_value = value("feed", None)
@@ -84,9 +125,21 @@ def estimate_move_duration_seconds(
         feed = float(feed_value) if feed_value is not None else 0.0
     except (TypeError, ValueError):
         feed = 0.0
-    if feed_mode == "G93" and math.isfinite(feed) and feed > 0:
-        # Inverse-time F is 1/min and defines the duration of the entire block.
-        return 60.0 / feed
+
+    if feed_mode == "G93":
+        # Inverse-time F sets the programmed block duration. The configured
+        # max-rate on an axis can only make that block slower, never faster.
+        programmed = explicit_duration
+        if programmed is None and math.isfinite(feed) and feed > 0:
+            programmed = 60.0 / feed
+        if programmed is None:
+            programmed = 0.0
+        axis_seconds = [
+            abs(deltas[axis]) / axis_rates[axis] * 60.0
+            for axis in ("X", "Y", "Z")
+            if axis in axis_rates and abs(deltas[axis]) > 1e-12
+        ]
+        return max([programmed, *axis_seconds])
 
     distance = math.sqrt(dx * dx + dy * dy + dz * dz)
     if distance <= 1e-12:
@@ -100,6 +153,17 @@ def estimate_move_duration_seconds(
             feed = 3000.0
     if not math.isfinite(feed) or feed <= 0:
         feed = 3000.0
+
+    # G94 F is a path speed. Limit it when any participating axis would exceed
+    # its configured maximum: v_path <= v_axis * path_length / axis_delta.
+    if axis_rates:
+        axis_path_limits = [
+            axis_rates[axis] * distance / abs(deltas[axis])
+            for axis in ("X", "Y", "Z")
+            if axis in axis_rates and abs(deltas[axis]) > 1e-12
+        ]
+        if axis_path_limits:
+            feed = min(feed, *axis_path_limits)
     return distance / max(feed, 1.0) * 60.0
 
 
@@ -109,6 +173,7 @@ def estimate_time_breakdown(
     rapid_feed: float = 5000.0,
     default_cut_feed: float = 3000.0,
     default_entry_feed: float = 800.0,
+    axis_max_rates=None,
 ) -> dict:
     """Break down G-code time into cutting, Z entry, rapid, dwell and other."""
     buckets = {
@@ -125,6 +190,7 @@ def estimate_time_breakdown(
             return move.get(key, fallback)
         return getattr(move, key, fallback)
 
+    axis_rates = normalise_axis_max_rates(axis_max_rates)
     for move in moves:
         try:
             code = int(value(move, "code", -1))
@@ -144,6 +210,7 @@ def estimate_time_breakdown(
             move, rapid_feed=rapid_feed,
             default_cut_feed=default_cut_feed,
             default_entry_feed=default_entry_feed,
+            axis_max_rates=axis_rates,
         )
 
         if code == 4:
@@ -192,10 +259,15 @@ def estimate_time_breakdown(
         "dwell_text": _format_seconds(buckets["dwell_seconds"]),
         "other_text": _format_seconds(buckets["other_seconds"]),
         "total_text": _format_seconds(total),
+        "axis_max_rates": axis_rates,
         "basis": (
-            f"G0 por eje dominante a {rapid_feed:g} mm/min; G1/G2/G3 según F en "
-            "G94 (mm/min) o G93 (1/min); G4 P en segundos. Estimación del avance "
-            "programado, sin aceleraciones, look-ahead, jerk ni overrides del control."
+            f"G0 por eje, con rápido de respaldo {rapid_feed:g} mm/min; G1/G2/G3 "
+            "según F en G94 (mm/min) o G93 (1/min); G4 P en segundos. "
+            + ("Límites GRBL activos: " + ", ".join(
+                f"{axis} ${setting}={axis_rates[axis]:g} mm/min"
+                for axis, setting in (("X",110),("Y",111),("Z",112)) if axis in axis_rates
+            ) + ". " if axis_rates else "Sin límites por eje configurados. ")
+            + "No incluye aceleraciones, look-ahead, jerk, overrides ni rampas del husillo del control."
         ),
     }
     return result
