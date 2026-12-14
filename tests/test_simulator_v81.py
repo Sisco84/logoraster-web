@@ -505,3 +505,44 @@ def test_trajectory_batches_preallocate_float32_buffers_and_keep_decimation_endp
     assert len(selected) == 4
     assert selected[0] == moves[0].index
     assert selected[-1] == moves[-1].index
+
+
+
+def test_g0_timing_uses_dominant_axis_and_g93_uses_inverse_time_per_block():
+    rapid_program = G.parse_gcode_text("G21 G90 G0 X3000 Y4000 Z0")
+    rapid_timeline = G.move_timeline_seconds(rapid_program.moves)
+    assert rapid_timeline[-1] == pytest.approx(48.0)
+
+    inverse_program = G.parse_gcode_text(
+        "G21 G90 G93 G1 X10 Y0 F2\nG1 X20 Y0 F4"
+    )
+    durations = [G.move_duration_seconds(move) for move in inverse_program.moves]
+    assert durations == pytest.approx([30.0, 15.0])
+    assert G.move_timeline_seconds(inverse_program.moves)[-1] == pytest.approx(45.0)
+
+
+def test_g93_arc_segments_share_one_block_duration_instead_of_multiplying_it():
+    program = G.parse_gcode_text(
+        "G21 G90 G17 G0 X10 Y0 Z0\nG93 G3 X0 Y10 I-10 J0 F2"
+    )
+    arc_moves = [move for move in program.moves if move.source_motion == 3]
+    assert len(arc_moves) > 10
+    assert all(move.feed_mode == "G93" for move in arc_moves)
+    assert sum(G.move_duration_seconds(move) for move in arc_moves) == pytest.approx(30.0)
+
+
+
+def test_g93_f_is_per_block_and_does_not_replace_modal_g94_feed():
+    program = G.parse_gcode_text(
+        "G21 G90 G94 G1 X10 Y0 F600\n"
+        "G93 G1 X20 Y0 F2\n"
+        "G94 G1 X30 Y0"
+    )
+    durations = [G.move_duration_seconds(move) for move in program.moves]
+    assert durations == pytest.approx([1.0, 30.0, 1.0])
+
+
+def test_g0_remains_rapid_even_while_g93_is_active():
+    program = G.parse_gcode_text("G21 G90 G93 G0 X10 Y0 Z0 F2")
+    assert len(program.moves) == 1
+    assert G.move_duration_seconds(program.moves[0]) == pytest.approx(0.12)

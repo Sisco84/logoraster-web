@@ -240,7 +240,9 @@ def _moves_json(parsed: GS.ParsedProgram, limit: int = 250_000) -> list[dict[str
         "source_motion": m.source_motion,
         "start": [round(float(v), 4) for v in m.start],
         "end": [round(float(v), 4) for v in m.end],
-        "feed": None if m.feed is None else float(m.feed), "cutting": bool(m.cutting), "dwell_seconds": float(m.dwell_seconds),
+        "feed": None if m.feed is None else float(m.feed), "feed_mode": m.feed_mode,
+        "duration_seconds": float(GS.move_duration_seconds(m)),
+        "cutting": bool(m.cutting), "dwell_seconds": float(m.dwell_seconds),
     } for m in moves]
 
 

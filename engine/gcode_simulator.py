@@ -18,6 +18,8 @@ from typing import Iterable
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from nc_time import estimate_move_duration_seconds
+
 
 def machine_xyz_to_opengl(points, vertical_exaggeration: float = 1.0):
     """Map CNC XYZ (Z positive up) to the OpenGL view basis, display only.
@@ -81,6 +83,8 @@ class Move:
     cutting: bool = False
     source_motion: int | None = None
     dwell_seconds: float = 0.0
+    feed_mode: str = "G94"
+    duration_seconds: float | None = None
 
     @property
     def xy_length(self) -> float:
@@ -138,25 +142,28 @@ def interpolate_move(move: Move, progress: float) -> tuple[float, float, float]:
     return tuple(a + (b - a) * t for a, b in zip(move.start, move.end))
 
 
-def move_duration_seconds(move: Move, *, rapid_feed: float = 5000.0, default_feed: float = 3000.0) -> float:
-    """Approximate move time; G4 dwell events use their explicit seconds."""
-    if move.code == 4:
-        return max(0.0, float(move.dwell_seconds))
-    feed = rapid_feed if move.code == 0 else (move.feed or default_feed)
-    if not math.isfinite(float(feed)) or float(feed) <= 0:
-        feed = rapid_feed if move.code == 0 else default_feed
-    return move.length / float(feed) * 60.0
+def move_duration_seconds(move: Move, *, rapid_feed: float = 5000.0,
+                          default_feed: float = 3000.0,
+                          default_entry_feed: float = 800.0) -> float:
+    """Use the shared G-code timing rules for playback and stock simulation."""
+    return estimate_move_duration_seconds(
+        move, rapid_feed=rapid_feed,
+        default_cut_feed=default_feed,
+        default_entry_feed=default_entry_feed,
+    )
 
 
 def move_timeline_seconds(moves: Iterable[Move], *, rapid_feed: float = 5000.0,
-                          default_feed: float = 3000.0) -> np.ndarray:
+                          default_feed: float = 3000.0,
+                          default_entry_feed: float = 800.0) -> np.ndarray:
     """Return cumulative G-code times in a compact float64 array."""
     move_list = moves if isinstance(moves, list) else list(moves)
     timeline = np.empty(len(move_list) + 1, dtype=np.float64)
     timeline[0] = 0.0
     for index, move in enumerate(move_list):
         timeline[index + 1] = timeline[index] + move_duration_seconds(
-            move, rapid_feed=rapid_feed, default_feed=default_feed)
+            move, rapid_feed=rapid_feed, default_feed=default_feed,
+            default_entry_feed=default_entry_feed)
     return timeline
 
 
@@ -177,6 +184,7 @@ def position_at_time(moves: Iterable[Move], timeline: Iterable[float], elapsed: 
 
 def frame_elapsed_seconds(moves: Iterable[Move], frame_move_indices: Iterable[int],
                           *, rapid_feed: float = 5000.0, default_feed: float = 3000.0,
+                          default_entry_feed: float = 800.0,
                           frame_elapsed_times: Iterable[float] | None = None) -> list[float]:
     """Cumulative simulated time for snapshots, preferring exact in-move timestamps."""
     frame_indices = list(frame_move_indices)
@@ -187,7 +195,10 @@ def frame_elapsed_seconds(moves: Iterable[Move], frame_move_indices: Iterable[in
     move_list = moves if isinstance(moves, list) else list(moves)
     if not frame_indices:
         return []
-    cumulative = move_timeline_seconds(move_list, rapid_feed=rapid_feed, default_feed=default_feed)
+    cumulative = move_timeline_seconds(
+        move_list, rapid_feed=rapid_feed, default_feed=default_feed,
+        default_entry_feed=default_entry_feed,
+    )
     result = []
     for index in frame_indices:
         completed = max(0, min(len(move_list), int(index) + 1))
@@ -550,6 +561,9 @@ def parse_gcode_text(text: str) -> ParsedProgram:
     plane = 17
     mode: int | None = None
     feed: float | None = None
+    feed_mode = "G94"
+    g93_missing_feed_blocks = 0
+    g93_invalid_feed_blocks = 0
     moves: list[Move] = []
     warnings: list[str] = []
     unsupported: set[str] = set()
@@ -655,6 +669,10 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                 absolute = True
             elif g == 91:
                 absolute = False
+            elif g == 93:
+                feed_mode = "G93"
+            elif g == 94:
+                feed_mode = "G94"
             elif g in (0, 1, 2, 3):
                 mode = g
             elif g in (17, 18, 19):
@@ -662,7 +680,7 @@ def parse_gcode_text(text: str) -> ParsedProgram:
             elif g == 4:
                 # Non-modal dwell; its P word is handled as an event below.
                 pass
-            elif g in (40, 49, 80, 94, 98, 99):
+            elif g in (40, 49, 80, 98, 99):
                 # Compensation cancellation and feed mode are modal but do
                 # not alter the programmed work-coordinate position.
                 pass
@@ -682,8 +700,14 @@ def parse_gcode_text(text: str) -> ParsedProgram:
         arc_words = {k: v * unit_scale for k, v in words if k in ("I", "J", "K", "R")}
         p_words = [v for k, v in words if k == "P"]
         fs = [v for k, v in words if k == "F"]
-        if fs:
-            feed = fs[-1] * unit_scale
+        if feed_mode == "G93":
+            # G93 F applies only to this motion block; it is not the G94
+            # modal feed register and must never overwrite that value.
+            block_feed = fs[-1] if fs else None
+        else:
+            if fs:
+                feed = fs[-1] * unit_scale
+            block_feed = feed
 
         if cancel_g92:
             coord_offset = [0.0, 0.0, 0.0]
@@ -749,16 +773,38 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                 points, was_capped = _linearize_plane_arc(
                     start, end, axes_map, center, radius, start_angle, sweep
                 )
+                arc_segments_for_block = []
                 previous = start
                 for point in points:
-                    if math.dist(previous, point) > 1e-10:
-                        # Arc chords are represented as feed moves so the same
-                        # cutter-removal kernel can process their full path.
-                        # source_motion preserves the original G2/G3 identity.
-                        moves.append(Move(
-                            len(moves), source_line_no, 1, previous, point, feed, False, mode
-                        ))
+                    segment_length = math.dist(previous, point)
+                    if segment_length > 1e-10:
+                        arc_segments_for_block.append((previous, point, segment_length))
                     previous = point
+                arc_feed = block_feed
+                if feed_mode == "G93":
+                    if not fs:
+                        g93_missing_feed_blocks += 1
+                    elif arc_feed is None or not math.isfinite(float(arc_feed)) or float(arc_feed) <= 0:
+                        g93_invalid_feed_blocks += 1
+                arc_total_seconds = (
+                    60.0 / float(arc_feed)
+                    if feed_mode == "G93" and arc_feed is not None and
+                    math.isfinite(float(arc_feed)) and float(arc_feed) > 0
+                    else None
+                )
+                arc_chord_total = sum(segment[2] for segment in arc_segments_for_block)
+                for segment_start, segment_end, segment_length in arc_segments_for_block:
+                    segment_seconds = (
+                        arc_total_seconds * segment_length / arc_chord_total
+                        if arc_total_seconds is not None and arc_chord_total > 1e-12
+                        else None
+                    )
+                    # Preserve the source G2/G3 block's single inverse-time
+                    # duration across its tessellated display/cutter segments.
+                    moves.append(Move(
+                        len(moves), source_line_no, 1, segment_start, segment_end,
+                        arc_feed, False, mode, 0.0, feed_mode, segment_seconds
+                    ))
                 approximated_arcs += 1
                 arc_segments += len(points)
                 arc_plane_counts[plane] = arc_plane_counts.get(plane, 0) + 1
@@ -783,15 +829,42 @@ def parse_gcode_text(text: str) -> ParsedProgram:
         end = tuple(target)
         moved = math.dist(start, end) > 1e-10
         if moved:
+            # Inverse-time F is specified once per G93 motion block. The
+            # duration is stored on the move so every player uses the same clock.
+            if mode != 0 and feed_mode == "G93":
+                if not fs:
+                    g93_missing_feed_blocks += 1
+                elif block_feed is None or not math.isfinite(float(block_feed)) or float(block_feed) <= 0:
+                    g93_invalid_feed_blocks += 1
+            g93_duration = (
+                60.0 / float(block_feed)
+                if mode != 0 and feed_mode == "G93" and block_feed is not None and
+                math.isfinite(float(block_feed)) and float(block_feed) > 0
+                else None
+            )
             # Cutting is classified after parsing the complete file, once its
             # positive/negative depth convention is known.
-            moves.append(Move(len(moves), source_line_no, mode, start, end, feed, False))
+            moves.append(Move(
+                len(moves), source_line_no, mode, start, end, block_feed, False,
+                None, 0.0, feed_mode, g93_duration
+            ))
         pos[:] = target
 
     depth_sign = infer_gcode_depth_sign(moves)
     moves = [Move(m.index, m.source_line, m.code, m.start, m.end, m.feed,
-                  infer_move_cutting(m, depth_sign), m.source_motion, m.dwell_seconds) for m in moves]
+                  infer_move_cutting(m, depth_sign), m.source_motion, m.dwell_seconds,
+                  m.feed_mode, m.duration_seconds) for m in moves]
 
+    if g93_missing_feed_blocks:
+        warnings.append(
+            f"{g93_missing_feed_blocks} bloque(s) G93 no declaran F en el propio movimiento; "
+            "su tiempo se estima provisionalmente con el avance de respaldo."
+        )
+    if g93_invalid_feed_blocks:
+        warnings.append(
+            f"{g93_invalid_feed_blocks} bloque(s) G93 contienen F no positivo o no válido; "
+            "su tiempo se estima provisionalmente con el avance de respaldo."
+        )
     if dwell_count:
         warnings.append(
             f"{dwell_count} pausa(s) G4 añadidas a la reproducción: {dwell_total_seconds:.3f} s en total. "
