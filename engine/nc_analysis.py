@@ -398,7 +398,12 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 else:
                     explanations.append(f"Coordenadas/objetivos: {coords}.")
             if fs:
-                explanations.append(f"Avance F{fs[-1]:g} = {feed_mm_min:.3f} mm/min en el modo de unidades actual.")
+                if feed_mode.startswith("G93"):
+                    duration = (60.0 / feed_mm_min) if feed_mm_min and feed_mm_min > 0 else None
+                    suffix = f" Duración del bloque: {duration:.3f} s." if duration is not None else ""
+                    explanations.append(f"Avance inverso F{fs[-1]:g} = {feed_mm_min:.3f} 1/min.{suffix}")
+                else:
+                    explanations.append(f"Avance F{fs[-1]:g} = {feed_mm_min:.3f} mm/min en el modo de unidades actual.")
             if ss:
                 explanations.append(f"Velocidad de husillo S{ss[-1]:g} rpm.")
             if cycle_active and line_has_axes and not move_distance:
