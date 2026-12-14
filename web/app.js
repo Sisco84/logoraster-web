@@ -1167,7 +1167,7 @@
     }
     const count=Object.keys(found).length;
     if(!count){
-      updateNcMachineProfileStatus('No se han encontrado $110, $111 o $112 válidos. Pega la salida $ completa del controlador.',true);
+      updateNcMachineProfileStatus('No se han encontrado $110, $111 o $112 válidos. Pega el volcado completo de ajustes de GRBL.',true);
       toast('No se han encontrado velocidades $110–$112 válidas.',true);
       return;
     }
