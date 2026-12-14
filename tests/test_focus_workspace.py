@@ -6,8 +6,8 @@ def test_model_first_focus_workspace_is_loaded_after_the_existing_ui():
     css = Path("web/focus-workspace.css").read_text(encoding="utf-8")
     script = Path("web/focus-workspace.js").read_text(encoding="utf-8")
 
-    assert 'href="/assets/focus-workspace.css?v=focus-workspace-1"' in html
-    assert '<script src="/assets/focus-workspace.js?v=focus-workspace-1"></script>' in html
+    assert 'href="/assets/focus-workspace.css?v=focus-workspace-2"' in html
+    assert '<script src="/assets/focus-workspace.js?v=focus-workspace-2"></script>' in html
     assert html.index("ui-aether.js") < html.index("focus-workspace.js")
     assert "buildWorkspaceNavigation" in script
     assert "buildAdvancedPanel" in script
