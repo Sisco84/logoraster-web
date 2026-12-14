@@ -19,3 +19,17 @@ def test_nc_time_breakdown_separates_cut_entry_rapid_and_dwell():
     assert isinstance(result["suggestions"], list) and result["suggestions"]
     assert result["rapid_moves"] == result["entry_moves"] == result["cut_moves"] == result["dwell_moves"] == 1
     assert "aceleraciones" in result["basis"]
+
+
+
+def test_time_breakdown_uses_same_dominant_axis_and_inverse_time_rules_as_playback():
+    moves = [
+        {"code": 0, "start": [0, 0, 0], "end": [3000, 4000, 0]},
+        {"code": 1, "start": [0, 0, 0], "end": [10, 0, 0], "feed": 2, "feed_mode": "G93", "cutting": True},
+    ]
+    result = estimate_time_breakdown(moves)
+    assert result["rapid_seconds"] == 48.0
+    assert result["cut_seconds"] == 30.0
+    assert result["total_seconds"] == 78.0
+    assert "G93" in result["basis"]
+    assert "aceleraciones" in result["basis"]
