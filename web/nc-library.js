@@ -279,6 +279,7 @@
     $('ncToolAngleLib').disabled=$('ncToolKind').value!=='V-bit';
     $('ncToolTipLib').disabled=$('ncToolKind').value==='flat';
     loadMaterialParams();
+    syncToolApplyCompatibility(window.LogoRasterApp?.getActiveMode?.()||'nc');
   }
   function captureMaterialParams(){
     const keys=['spindleRpm','feedXY','plunge','stepDown','stepOver'];
@@ -335,7 +336,7 @@
     document.querySelectorAll('[data-nc-library-tab]').forEach(b=>b.classList.toggle('active',b.dataset.ncLibraryTab===which));
     $('ncCodesPane').hidden=which!=='codes';$('ncToolsPane').hidden=which!=='tools';$('ncExercisesPane').hidden=which!=='exercises';$('ncTutorialsPane').hidden=which!=='tutorials';
     if(which==='codes'){renderCodes();$('ncLibrarySearch').focus();}
-    else if(which==='tools'){if(!selectedTool&&tools.length)selectedTool=tools[0].id;renderTools();loadToolForm();}
+    else if(which==='tools'){if(!selectedTool&&tools.length)selectedTool=tools[0].id;renderTools();loadToolForm();syncToolApplyCompatibility(mode);}
     else if(which==='tutorials'){window.LogoRasterNCTutorials?.open();}
     else{renderExercise();}
   }
