@@ -204,7 +204,8 @@ body[data-theme="aula"] .focus-settings-toggle{
 body[data-theme="aula"] .focus-settings-hidden .focus-settings-toggle{
   background:#dcefeb;border-color:#8bc9c2;color:#075d60
 }
-body.classic-interface .focus-mode-nav{display:none!important}
+body.classic-interface .focus-mode-nav,
+body.classic-interface .focus-tool-launcher{display:none!important}
 
 
 /* Unified tool library: one entry point, contextual apply action, quiet defaults. */
