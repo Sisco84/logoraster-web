@@ -24,9 +24,13 @@ def test_nc_preflight_diagnostic_rows_jump_to_the_original_nc_line():
     assert "t.scrollTop=Math.max(0,(line-4)*19)" in app
 
 
-def test_nc_preflight_reports_partial_time_estimate_without_claiming_full_cycle_time():
+def test_nc_preflight_reports_full_estimated_time_and_timing_basis():
     app = Path("web/app.js").read_text(encoding="utf-8")
 
-    assert "Tiempo parcial G1:" in app
+    assert "Tiempo NC estimado:" in app
+    assert "Corte y avance:" in app
+    assert "Entradas Z:" in app
+    assert "Rápidos G0:" in app
+    assert "time.basis" in app
     assert "No disponible" in app
     assert "result.stats||{}" in app

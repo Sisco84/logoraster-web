@@ -963,9 +963,28 @@
     if(parsedResult&&parsedResult.moves){applyParsed(parsedResult,true);}else parseCurrentText(true);
     $('ncTimeline').value=0;$('ncTimeline').max=Math.max(0,state.moves.length-1);updatePlaybackUI();
   }
+  function formatNcDuration(value){
+    const total=Math.max(0,Math.round(Number(value)||0));
+    const hours=Math.floor(total/3600),minutes=Math.floor((total%3600)/60),seconds=total%60;
+    if(hours)return `${hours} h ${String(minutes).padStart(2,'0')} min`;
+    if(minutes)return `${minutes} min ${String(seconds).padStart(2,'0')} s`;
+    return `${seconds} s`;
+  }
+  function renderNCTimeBreakdown(summary){
+    const data=summary||{};
+    const set=(id,value)=>{const target=$(id);if(target)target.textContent=String(value??'—');};
+    set('ncTotalTime',data.total_text||(Number(data.total_seconds)>0?formatNcDuration(data.total_seconds):'—'));
+    set('ncTimeCut',data.cut_text||formatNcDuration(data.cut_seconds));
+    set('ncTimeEntry',data.entry_text||formatNcDuration(data.entry_seconds));
+    set('ncTimeRapid',data.rapid_text||formatNcDuration(data.rapid_seconds));
+    set('ncTimeDwell',data.dwell_text||formatNcDuration(data.dwell_seconds));
+    set('ncTimeOther',data.other_text||formatNcDuration(data.other_seconds));
+    set('ncTimeBasis',data.basis||'Abre o genera un programa NC para calcular su duración estimada.');
+  }
   function moveKind(m){
     const dx=Math.abs(m.end[0]-m.start[0]),dy=Math.abs(m.end[1]-m.start[1]),dz=Math.abs(m.end[2]-m.start[2]);
     if(m.code===0)return 'RÁPIDO';
+    if(m.code===4)return 'PAUSA G4';
     if(m.source_motion===2)return 'ARCO G2';
     if(m.source_motion===3)return 'ARCO G3';
     if(m.code===1 && m.cutting && dz>0.015 && dx+dy<0.03)return 'BAJADA / Z';
@@ -977,26 +996,37 @@
     const groups=[];let current=null;
     for(let i=0;i<moves.length;i++){
       const m=moves[i],kind=moveKind(m),feed=Number(m.feed)|| (m.code===0?5000:3000);
+      const feedMode=String(m.feed_mode||'G94').toUpperCase();
       const dx=m.end[0]-m.start[0],dy=m.end[1]-m.start[1],dz=m.end[2]-m.start[2],dist=Math.hypot(dx,dy,dz);
-      const contiguous=current && current.kind===kind && Math.abs(current.feed-feed)<0.01 &&
+      // The parser supplies duration_seconds from the same timing engine used
+      // by the playback clock. Never derive operation time again from chord
+      // length/F: that breaks G0 diagonals and G93 arcs.
+      const seconds=PlaybackCore.moveDuration(m);
+      const contiguous=current && current.kind===kind && current.code===m.code &&
+        current.feedMode===feedMode && Math.abs(current.feed-feed)<0.01 &&
         Math.hypot(current.end[0]-m.start[0],current.end[1]-m.start[1],current.end[2]-m.start[2])<0.015 &&
         i-current.lastMove<=1;
       if(!contiguous){
-        current={kind,feed,startMove:i,endMove:i,lineStart:m.line,lineEnd:m.line,count:0,distance:0,seconds:0,start:m.start.slice(),end:m.end.slice(),lastMove:i};
+        current={kind,code:m.code,feed,feedMode,startMove:i,endMove:i,lineStart:m.line,lineEnd:m.line,count:0,distance:0,seconds:0,start:m.start.slice(),end:m.end.slice(),lastMove:i};
         groups.push(current);
       }
       current.endMove=i;current.lastMove=i;current.lineEnd=m.line;current.end=m.end.slice();current.count++;current.distance+=dist;
-      if(feed>0)current.seconds+=dist/feed*60;
+      current.seconds+=seconds;
     }
     return groups;
   }
   function renderOperations(filter=''){
     const list=$('operationList');if(!list)return;
     const q=String(filter||'').trim().toLowerCase();
-    const visible=state.operations.filter((op,i)=>!q||`${op.kind} ${op.lineStart} ${op.lineEnd} ${op.feed}`.toLowerCase().includes(q)).slice(0,600);
-    list.innerHTML=visible.map(op=>`<button class="operation-row" data-move="${op.startMove}"><span class="op-kind">${op.kind}</span><span class="op-detail">L${op.lineStart}–${op.lineEnd} · ${op.count} bloques · F${fmt(op.feed,0)}</span><span class="op-metric">${fmt(op.distance,1)} mm</span></button>`).join('') || '<div class="muted">No hay operaciones que coincidan con el filtro.</div>';
-    $('operationSummary').textContent=`${state.operations.length.toLocaleString('es-ES')} operaciones · ${state.moves.length.toLocaleString('es-ES')} movimientos · ${fmt(state.operations.reduce((a,o)=>a+o.distance,0),1)} mm totales`;
-    list.querySelectorAll('[data-move]').forEach(btn=>btn.addEventListener('click',()=>{stopPlayback();const idx=Number(btn.dataset.move),m=state.moves[idx];setMove(idx);if(m){state.selectedLine=m.line;scrollToLine(m.line);const t=$('ncCode'),start=t.value.split('\n').slice(0,m.line-1).join('\n').length+(m.line>1?1:0);t.focus();t.setSelectionRange(start,start+(t.value.split('\n')[m.line-1]||'').length);updateCursorReadout();}switchInspectorTab('line');$('inspectorBody').hidden=false;}));
+    const visible=state.operations.filter(op=>!q||`${op.kind} ${op.lineStart} ${op.lineEnd} ${op.feed} ${op.feedMode}`.toLowerCase().includes(q)).slice(0,600);
+    list.innerHTML=visible.map(op=>{
+      const feedLabel=op.code===0?'G0 · rápido':op.code===4?'G4 · pausa':(op.feedMode==='G93'?`F${fmt(op.feed,2)} · G93`:`F${fmt(op.feed,0)} · G94`);
+      return `<button class="operation-row" data-move="${op.startMove}"><span class="op-kind">${op.kind}</span><span class="op-detail">L${op.lineStart}–${op.lineEnd} · ${op.count} bloques · ${feedLabel}</span><span class="op-metric"><b>${fmt(op.distance,1)} mm</b><small>${formatNcDuration(op.seconds)}</small></span></button>`;
+    }).join('') || '<div class="muted">No hay operaciones que coincidan con el filtro.</div>';
+    const totalDistance=state.operations.reduce((sum,op)=>sum+op.distance,0);
+    const totalSeconds=state.operations.reduce((sum,op)=>sum+op.seconds,0);
+    $('operationSummary').textContent=`${state.operations.length.toLocaleString('es-ES')} operaciones · ${state.moves.length.toLocaleString('es-ES')} movimientos · ${fmt(totalDistance,1)} mm · ${formatNcDuration(totalSeconds)} estimados`;
+    list.querySelectorAll('[data-move]').forEach(btn=>btn.addEventListener('click',()=>{stopPlayback();const idx=Number(btn.dataset.move),m=state.moves[idx];setMove(idx);if(m){state.selectedLine=m.line;scrollToLine(m.line);const t=$('ncCode'),start=t.value.split('\\n').slice(0,m.line-1).join('\\n').length+(m.line>1?1:0);t.focus();t.setSelectionRange(start,start+(t.value.split('\\n')[m.line-1]||'').length);updateCursorReadout();}switchInspectorTab('line');$('inspectorBody').hidden=false;}));
   }
   function switchInspectorTab(tab){
     document.querySelectorAll('.inspector-tab').forEach(b=>b.classList.toggle('active',b.dataset.inspectorTab===tab));
@@ -1021,6 +1051,7 @@
     $('ncMoveCount').textContent=movesTruncated?fmt(totalMoveCount,0)+' NC':fmt(state.moves.length,0)+' MOV.';
     $('ncParseState').textContent=movesTruncated?'NC completo · trayectoria no cargada':fmt(state.moves.length,0)+' movimientos · interpretado';
     $('ncParseState').dataset.timeBreakdown=JSON.stringify(result.time_breakdown||{});
+    renderNCTimeBreakdown(result.time_breakdown||{});
     $('ncParseState').dataset.warnings=JSON.stringify(result.warnings||[]);
     const warningCount=(result.warnings||[]).length;
     $('ncWarnings').textContent=warningCount?(warningCount===1?'1 aviso':`${warningCount} avisos`):'';
@@ -1073,8 +1104,8 @@
       const diagnostics=result.diagnostics||[],stats=result.stats||{};
       const dangers=diagnostics.filter(d=>d[1]==='peligro').length;
       const warnings=diagnostics.filter(d=>d[1]==='aviso').length;
-      const estimated=Number(stats.estimated_seconds||0);
-      const estimateText=estimated>0?(Math.floor(estimated/60)+' min '+Math.round(estimated%60)+' s'):'No disponible';
+      const time=result.time_breakdown||{};
+      const estimateText=time.total_text||(Number(time.total_seconds)>0?formatNcDuration(time.total_seconds):'No disponible');
       const bounds='X '+fmt(stats.min_x,1)+'–'+fmt(stats.max_x,1)+' · Y '+fmt(stats.min_y,1)+'–'+fmt(stats.max_y,1)+' mm';
       const rows=diagnostics.slice(0,250).map(d=>{
         const line=Math.max(1,Number(d[0])||1),severity=d[1]==='peligro'?'danger':d[1]==='aviso'?'warning':'info';
@@ -1092,12 +1123,18 @@
             '<div class="nc-preflight-count"><b>'+fmt(stats.g2_g3_count,0)+'</b><span>Bloques G2/G3</span></div>'+
           '</div>'+
           '<div class="nc-preflight-data">'+
-            '<span><b>Tiempo parcial G1:</b> '+estimateText+'</span>'+
+            '<span><b>Tiempo NC estimado:</b> '+escapeHtml(estimateText)+'</span>'+
+            '<span><b>Corte y avance:</b> '+escapeHtml(time.cut_text||formatNcDuration(time.cut_seconds))+'</span>'+
+            '<span><b>Entradas Z:</b> '+escapeHtml(time.entry_text||formatNcDuration(time.entry_seconds))+'</span>'+
+            '<span><b>Rápidos G0:</b> '+escapeHtml(time.rapid_text||formatNcDuration(time.rapid_seconds))+'</span>'+
+            '<span><b>Pausas G4:</b> '+escapeHtml(time.dwell_text||formatNcDuration(time.dwell_seconds))+'</span>'+
+            '<span><b>Otros movimientos:</b> '+escapeHtml(time.other_text||formatNcDuration(time.other_seconds))+'</span>'+
             '<span><b>Distancia rápida:</b> '+fmt(stats.rapid_distance_mm,1)+' mm</span>'+
             '<span><b>Distancia G1:</b> '+fmt(stats.cut_distance_mm,1)+' mm</span>'+
             '<span><b>Profundidad Z máx.:</b> '+fmt(stats.max_depth_mm,2)+' mm</span>'+
             '<span><b>Extensión XY:</b> '+bounds+'</span>'+
           '</div>'+
+          '<p class="nc-preflight-time-basis">'+escapeHtml(time.basis||'Estimación basada en el avance programado; no incluye la dinámica del controlador.')+'</p>'+
           '<p class="nc-preflight-caution">Este precheck analiza un subconjunto de G-code y no certifica seguridad física. No conoce necesariamente offsets reales, sujeciones, útiles, colisiones ni límites configurados en el control. Comprueba el programa en tu máquina antes de ejecutarlo.</p>'+
         '</section>'+
         '<div class="nc-preflight-list-head"><b>Incidencias por línea</b><span>Pulsa una incidencia para localizarla en el editor.</span></div>'+

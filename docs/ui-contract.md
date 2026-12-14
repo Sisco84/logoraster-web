@@ -8,7 +8,7 @@ Los valores `id` de esta lista son contratos internos de integración entre HTML
 
 La lista es el inventario de IDs estáticos del HTML en el momento de la generación. Los IDs creados dinámicamente por los módulos de interfaz se documentan en `docs/handoff/UI_CHANGES_2026-12-05_FULL.md`.
 
-## Inventario (333 IDs)
+## Inventario (341 IDs)
 
 - `appShell`
 - `accountName`
@@ -239,6 +239,14 @@ La lista es el inventario de IDs estáticos del HTML en el momento de la generac
 - `ncBlockLabel`
 - `ncTimeline`
 - `ncLineLabel`
+- `ncTimeSummary`
+- `ncTotalTime`
+- `ncTimeCut`
+- `ncTimeEntry`
+- `ncTimeRapid`
+- `ncTimeDwell`
+- `ncTimeOther`
+- `ncTimeBasis`
 - `ncWarnings`
 - `authGate`
 - `authTitle`

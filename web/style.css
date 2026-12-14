@@ -705,3 +705,26 @@ body[data-theme="aula"] .z-black-mask-legend{color:#8a5018}
 
 .z-depth-strategy-note{display:block;color:#9bb2c2;font-size:8px;line-height:1.55}
 body[data-theme="aula"] .z-depth-strategy-note{color:#536a7e}
+
+
+/* NC time estimate: same server-calculated movement durations as playback. */
+.nc-time-summary{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px solid #293f55;background:#0d1928;color:#8da5b8}
+.nc-time-total{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.nc-time-total>span{font-size:8px;letter-spacing:.13em;font-weight:800;color:#7895aa}
+.nc-time-total>strong{font:700 14px var(--mono);color:var(--cyan);font-variant-numeric:tabular-nums}
+.nc-time-categories{display:flex;align-items:center;gap:7px 15px;flex-wrap:wrap}
+.nc-time-categories>span{font-size:8px;color:#7f98ad}
+.nc-time-categories b{margin-left:4px;color:#c5d6e4;font:9px var(--mono);font-variant-numeric:tabular-nums}
+.nc-time-summary>small{font-size:8px;line-height:1.45;color:#687f95}
+.operation-row .op-metric{display:flex;flex-direction:column;align-items:flex-end;gap:3px;white-space:nowrap}
+.operation-row .op-metric>b{font:9px var(--mono);color:#b4c6d6}
+.operation-row .op-metric>small{font:8px var(--mono);color:#63c9c4}
+.nc-preflight-time-basis{margin:8px 0 0;padding:7px 8px;border-left:2px solid #3c7d83;background:rgba(37,160,163,.07);font-size:8px;line-height:1.5;color:#85a6b6}
+@media(max-width:620px){
+  .nc-time-summary{gap:7px;padding:9px}
+  .nc-time-total>strong{font-size:13px}
+  .nc-time-categories{gap:6px 11px}
+  .nc-time-categories>span{font-size:8px}
+  .operation-row{grid-template-columns:58px minmax(0,1fr) auto;gap:5px}
+  .operation-row .op-metric{min-width:65px}
+}
