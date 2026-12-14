@@ -81,3 +81,13 @@ def test_cam_tool_manager_access_is_shared_but_keeps_mobile_and_classic_fallback
     assert "@media(max-width:820px)" in css
     assert "body.classic-interface .focus-tool-launcher" in css
     assert "fallback.click()" in ui
+
+
+def test_tool_geometry_kind_can_be_changed_without_reloading_saved_values():
+    library = Path("web/nc-library.js").read_text(encoding="utf-8")
+    handler = library.split("$('ncToolKind').addEventListener('change',()=>{", 1)[1].split("});", 1)[0]
+
+    assert "$('ncToolAngleLib').disabled=$('ncToolKind').value!=='V-bit'" in handler
+    assert "$('ncToolTipLib').disabled=$('ncToolKind').value==='flat'" in handler
+    assert "syncToolApplyCompatibility" in handler
+    assert "loadToolForm()" not in handler
