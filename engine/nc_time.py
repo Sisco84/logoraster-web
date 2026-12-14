@@ -133,7 +133,18 @@ def estimate_move_duration_seconds(
         if programmed is None and math.isfinite(feed) and feed > 0:
             programmed = 60.0 / feed
         if programmed is None:
-            programmed = 0.0
+            # Invalid/missing G93 F is warned about by the parser. Keep a
+            # conservative visible fallback instead of making the block vanish.
+            fallback_distance = math.sqrt(dx * dx + dy * dy + dz * dz)
+            vertical_entry = abs(dz) > 0.015 and math.hypot(dx, dy) <= 0.03
+            fallback_rate = default_entry_feed if vertical_entry else default_cut_feed
+            try:
+                fallback_rate = float(fallback_rate)
+            except (TypeError, ValueError):
+                fallback_rate = 800.0 if vertical_entry else 3000.0
+            if not math.isfinite(fallback_rate) or fallback_rate <= 0:
+                fallback_rate = 800.0 if vertical_entry else 3000.0
+            programmed = fallback_distance / fallback_rate * 60.0
         axis_seconds = [
             abs(deltas[axis]) / axis_rates[axis] * 60.0
             for axis in ("X", "Y", "Z")
