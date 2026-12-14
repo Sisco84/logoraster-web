@@ -1,4 +1,5 @@
 from fastapi.testclient import TestClient
+import pytest
 from PIL import Image, ImageDraw
 import base64
 from pathlib import Path
