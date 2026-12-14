@@ -187,6 +187,11 @@
     const z = $('mode-zdepth');
     buildAdvancedPanel(v, ['vTip','vCutLength','vFeed','vPlunge','vRapid','vSpindle']);
     buildAdvancedPanel(z, ['zResolution','zGamma','zContrast','zAngleField','zTipField','zCutLength','zFeed','zPlunge'], ['#zBlackMaskOptions']);
+    const zExcludeBlack = $('zExcludeBlack');
+    if (zExcludeBlack) zExcludeBlack.addEventListener('change', () => {
+      const advanced = z && z.querySelector('.focus-advanced-details');
+      if (zExcludeBlack.checked && advanced) advanced.open = true;
+    });
     [v,z].forEach(view => {
       addSettingsToggle(view);
       if (!view) return;
