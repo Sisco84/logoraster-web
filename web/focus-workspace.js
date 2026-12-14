@@ -3,6 +3,25 @@
   const $ = (id) => document.getElementById(id);
   const app = () => window.LogoRasterApp;
 
+  let toolLauncher = null;
+
+  function updateToolLauncher() {
+    if (!toolLauncher) return;
+    const tool = window.LogoRasterNCLibrary?.getSelectedTool?.();
+    const label = toolLauncher.querySelector('.focus-tool-current');
+    const detail = toolLauncher.querySelector('.focus-tool-spec');
+    if (label) label.textContent = tool?.name || 'Seleccionar herramienta';
+    if (detail) {
+      const type = tool?.type === 'V-bit' ? 'V-bit' : tool?.type === 'flat' ? 'Plana' : tool?.type === 'ball' ? 'Esférica' : '';
+      const geometry = tool ? (type + ' · Ø ' + Number(tool.diameter || 0).toLocaleString('es-ES') + ' mm') : 'Biblioteca CAM';
+      detail.textContent = geometry;
+    }
+    toolLauncher.title = tool
+      ? 'Herramienta seleccionada: ' + tool.name + '. Abrir gestor unificado.'
+      : 'Abrir gestor unificado de herramientas';
+    toolLauncher.setAttribute('aria-label', tool ? 'Gestor de herramientas. Seleccionada: ' + tool.name : 'Abrir gestor de herramientas');
+  }
+
   function buildWorkspaceNavigation() {
     const header = document.querySelector('.header-center');
     const source = document.querySelector('.sidebar');
@@ -24,8 +43,75 @@
       });
       nav.appendChild(tab);
     });
-    header.appendChild(nav);
+    toolLauncher = document.createElement('button');
+    toolLauncher.type = 'button';
+    toolLauncher.className = 'focus-tool-launcher';
+    toolLauncher.innerHTML = '<span class="focus-tool-icon" aria-hidden="true">⚒</span><span class="focus-tool-copy"><b class="focus-tool-current">Cargando herramienta…</b><small class="focus-tool-spec">Biblioteca CAM</small></span><span class="focus-tool-chevron" aria-hidden="true">⌄</span>';
+    toolLauncher.addEventListener('click', () => {
+      if (window.LogoRasterNCLibrary?.open) {
+        window.LogoRasterNCLibrary.open('tools');
+      } else {
+        const fallback = $('vOpenToolLibrary') || $('zOpenToolLibrary') || $('ncToolToggle');
+        if (fallback) fallback.click();
+      }
+    });
+    header.append(nav, toolLauncher);
+    updateToolLauncher();
     syncWorkspaceNavigation();
+  }
+
+  function compactToolManager() {
+    const pane = $('ncToolsPane');
+    if (!pane) return;
+    const cloud = pane.querySelector('.nc-tool-cloud-actions');
+    if (cloud && !cloud.parentElement?.classList.contains('focus-tool-sync')) {
+      const details = document.createElement('details');
+      details.className = 'focus-tool-fold focus-tool-sync';
+      const summary = document.createElement('summary');
+      summary.textContent = 'Sincronización de cuenta';
+      cloud.parentNode.insertBefore(details, cloud);
+      details.append(summary, cloud);
+    }
+    const form = pane.querySelector('.nc-tool-form');
+    if (!form) return;
+    const profile = form.querySelector('.nc-tool-material-profile');
+    if (profile && !profile.parentElement?.classList.contains('focus-tool-profiles')) {
+      const details = document.createElement('details');
+      details.className = 'focus-tool-fold focus-tool-profiles';
+      const summary = document.createElement('summary');
+      summary.textContent = 'Parámetros de corte por material · opcional';
+      profile.parentNode.insertBefore(details, profile);
+      details.append(summary, profile);
+    }
+    const notes = Array.from(form.querySelectorAll(':scope > .nc-library-footnote'));
+    if (notes.length && !form.querySelector('.focus-tool-notes')) {
+      const details = document.createElement('details');
+      details.className = 'focus-tool-fold focus-tool-notes';
+      const summary = document.createElement('summary');
+      summary.textContent = 'Información y advertencias';
+      notes[0].parentNode.insertBefore(details, notes[0]);
+      details.appendChild(summary);
+      notes.forEach(note => details.appendChild(note));
+    }
+  }
+
+  function observeToolLibrary() {
+    const list = $('ncToolLibraryList');
+    if (list) new MutationObserver(updateToolLauncher).observe(list, {childList:true,subtree:true});
+    const name = $('ncToolName');
+    if (name) name.addEventListener('input', updateToolLauncher);
+    ['ncToolSave','ncToolDuplicate','ncToolDelete','ncToolApplyCam','ncToolApply'].forEach(id => {
+      const button = $(id);
+      if (button) button.addEventListener('click', () => window.setTimeout(updateToolLauncher, 0));
+    });
+    const backdrop = $('ncLibraryBackdrop');
+    if (backdrop) {
+      const observer = new MutationObserver(() => {
+        if (!backdrop.hidden && backdrop.dataset.tab === 'tools') compactToolManager();
+      });
+      observer.observe(backdrop, {attributes:true,attributeFilter:['hidden','data-tab']});
+    }
+    updateToolLauncher();
   }
 
   function syncWorkspaceNavigation() {
@@ -96,6 +182,7 @@
   function init() {
     document.body.classList.add('focus-workspace-on');
     buildWorkspaceNavigation();
+    observeToolLibrary();
     const v = $('mode-vcarve');
     const z = $('mode-zdepth');
     buildAdvancedPanel(v, ['vTip','vCutLength','vFeed','vPlunge','vRapid','vSpindle']);
