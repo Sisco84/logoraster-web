@@ -44,3 +44,40 @@ def test_focus_workspace_keeps_existing_cam_controls_reachable():
         assert f'id="{control}"' in html
     assert "Parámetros avanzados" in script
     assert "Ocultar ajustes" in script
+
+
+def test_tool_manager_has_one_shared_contextual_entry_point():
+    html = Path("web/index.html").read_text(encoding="utf-8")
+    app = Path("web/app.js").read_text(encoding="utf-8")
+    ui = Path("web/focus-workspace.js").read_text(encoding="utf-8")
+    library = Path("web/nc-library.js").read_text(encoding="utf-8")
+    css = Path("web/focus-workspace.css").read_text(encoding="utf-8")
+
+    assert 'id="vOpenToolLibrary"' in html
+    assert 'id="zOpenToolLibrary"' in html
+    assert 'id="ncToolToggle"' in html
+    assert "getActiveMode:()=>state.mode" in app
+    assert "focus-tool-launcher" in ui
+    assert "LogoRasterNCLibrary.open('tools')" in ui
+    assert "compactToolManager" in ui
+    assert "getSelectedTool" in library
+    assert "selectedKey=key+'.selected'" in library
+    assert "ncToolDuplicate" in library
+    assert "syncToolApplyCompatibility" in library
+    assert "BIBLIOTECA CAM · COMPARTIDA" in library
+    assert "focus-tool-launcher" in css
+    assert "focus-tool-profiles" in css
+    assert "focus-tool-sync" in css
+    assert "body.classic-interface .focus-tool-launcher" in css
+
+
+def test_cam_tool_manager_access_is_shared_but_keeps_mobile_and_classic_fallbacks():
+    css = Path("web/focus-workspace.css").read_text(encoding="utf-8")
+    ui = Path("web/focus-workspace.js").read_text(encoding="utf-8")
+
+    assert "body.focus-workspace-on:not(.classic-interface) #vOpenToolLibrary" in css
+    assert "body.focus-workspace-on:not(.classic-interface) #zOpenToolLibrary" in css
+    assert "body.focus-workspace-on:not(.classic-interface) #ncToolToggle" in css
+    assert "@media(max-width:820px)" in css
+    assert "body.classic-interface .focus-tool-launcher" in css
+    assert "fallback.click()" in ui
