@@ -103,6 +103,7 @@ def analyze_nc_source(source: str) -> NCAnalysis:
     tool_number: int | None = None
     modal_missing_reported: set[str] = set()
     pos = [0.0, 0.0, 0.0]
+    coord_offset = [0.0, 0.0, 0.0]  # G92: programmed value -> work mm, as in the simulator
     line_results: list[LineInsight] = []
     all_diagnostics: list[tuple[int, str, str]] = []
     totals = {"g0_count": 0, "g1_count": 0, "g2_g3_count": 0,
@@ -270,6 +271,17 @@ def analyze_nc_source(source: str) -> NCAnalysis:
             tool_number = int(ts[-1])
 
         axes = {key: value * unit_scale for key, value in words if key in "XYZ"}
+        g_ints = {int(round(value)) for value in g_values if abs(value - round(value)) < 1e-7}
+        g92_cancel = any(abs(value - 92.1) < 1e-7 for value in g_values)
+        # G92 renames the current point and machine/offset blocks need data that
+        # is not in the file. Neither is a programmed displacement.
+        no_motion_block = g92_cancel or bool(g_ints & {4, 10, 28, 30, 41, 42, 43, 44, 53, 92})
+        if g92_cancel:
+            coord_offset = [0.0, 0.0, 0.0]
+        elif 92 in g_ints:
+            for axis, idx in (("X", 0), ("Y", 1), ("Z", 2)):
+                if axis in axes:
+                    coord_offset[idx] = pos[idx] - axes[axis]
         if axes and not cycle_active:
             # Teach explicitly when the file relies on controller power-on
             # defaults; the inspector keeps a provisional assumption for math.
@@ -283,10 +295,10 @@ def analyze_nc_source(source: str) -> NCAnalysis:
                 if missing and key not in modal_missing_reported:
                     diagnostics.append(("aviso", message))
                     modal_missing_reported.add(key)
-        if axes and not cycle_active:
+        if axes and not cycle_active and not no_motion_block:
             for axis, idx in (("X", 0), ("Y", 1), ("Z", 2)):
                 if axis in axes:
-                    pos[idx] = axes[axis] if absolute else pos[idx] + axes[axis]
+                    pos[idx] = axes[axis] + coord_offset[idx] if absolute else pos[idx] + axes[axis]
         move_distance = math.dist(old_pos, tuple(pos)) if axes and not cycle_active else 0.0
         move_kind = "—"
         g4_active = any(abs(value - 4.0) < 1e-8 for value in g_values)
@@ -308,7 +320,10 @@ def analyze_nc_source(source: str) -> NCAnalysis:
             move_kind = "G0 rápido"
             totals["g0_count"] += 1
             totals["rapid_distance_mm"] += move_distance
-            if min(old_pos[2], pos[2]) < -0.02:
+            # A vertical retract out of the cut is the normal, safe exit move.
+            vertical_retract = (math.hypot(pos[0] - old_pos[0], pos[1] - old_pos[1]) <= 1e-6
+                                and pos[2] > old_pos[2])
+            if min(old_pos[2], pos[2]) < -0.02 and not vertical_retract:
                 diagnostics.append(("peligro", "Movimiento rápido G0 por debajo de Z0: comprueba que no atraviese el material."))
         elif move_distance > 1e-9 and line_motion == 1:
             move_kind = "G1 avance/corte"

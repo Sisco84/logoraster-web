@@ -16,6 +16,7 @@ from typing import Any
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile, Depends, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -44,6 +45,7 @@ from nc_time import estimate_time_breakdown, normalise_axis_max_rates
 
 MAX_UPLOAD = 25 * 1024 * 1024
 MAX_VCARVE_PREVIEW_CELLS = 2_500_000
+MAX_IMAGE_PIXELS = 64_000_000  # Same limit as images stored in projects.
 MAX_NC_CHARS = 15_000_000
 MAX_INTERACTIVE_MOVES = 250_000
 CAM_SEMAPHORE = BoundedSemaphore(int(os.getenv("MAX_PARALLEL_CAM", "2")))
@@ -67,9 +69,35 @@ async def csrf_guard(request: Request, call_next):
             header_token = request.headers.get("x-csrf-token", "")
             session_token = request.cookies.get("lr_session", "")
             if (not cookie_token or not header_token or not secrets.compare_digest(cookie_token, header_token)
-                    or not validate_csrf_cookie(session_token, cookie_token)):
+                    # Database lookup: keep it off the event loop.
+                    or not await run_in_threadpool(validate_csrf_cookie, session_token, cookie_token)):
                 return JSONResponse({"detail": "Validación CSRF fallida. Recarga la página e inténtalo de nuevo."}, status_code=403)
     return await call_next(request)
+
+
+# Same policy as the Caddyfile: Render serves the app without that proxy.
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+CONTENT_SECURITY_POLICY = (
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+    "script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; "
+    "frame-ancestors 'none'; form-action 'self'"
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if request.url.path not in {"/api/docs", "/api/redoc"}:  # Swagger loads its UI from a CDN.
+        response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+    return response
+
 
 app.mount("/assets", StaticFiles(directory=WEB), name="assets")
 
@@ -89,6 +117,24 @@ def _encode_stock_playback_frames(frames) -> bytes:
         compressed.extend(compressor.compress(frame16.tobytes(order="C")))
     compressed.extend(compressor.flush())
     return bytes(compressed)
+
+
+def _store_image(path: Path, data: bytes) -> None:
+    """Write an upload to disk after checking its real pixel size.
+
+    A small, highly compressed file can expand to gigabytes when decoded. Only
+    the header is read here, before any pixel memory is allocated.
+    """
+    try:
+        with Image.open(io.BytesIO(data)) as image:
+            pixels = image.width * image.height
+    except Image.DecompressionBombError:
+        pixels = MAX_IMAGE_PIXELS + 1
+    except (OSError, ValueError, SyntaxError) as exc:
+        raise HTTPException(400, "El archivo no es una imagen válida o está dañado.") from exc
+    if pixels > MAX_IMAGE_PIXELS:
+        raise HTTPException(413, "La imagen supera el límite de 64 megapíxeles. Reduce su resolución y vuelve a intentarlo.")
+    path.write_bytes(data)
 
 
 def _image_b64(image) -> str:
@@ -409,7 +455,7 @@ def vcarve_geometry(
     suffix = Path(file.filename or "image.png").suffix.lower() or ".png"
     with tempfile.TemporaryDirectory(prefix="logoraster-vcarve-geometry-") as temp:
         src = Path(temp) / ("input" + suffix)
-        src.write_bytes(data)
+        _store_image(src, data)
         try:
             with CAM_SEMAPHORE:
                 original = E.load_gray(str(src))
@@ -449,7 +495,7 @@ def vcarve_preview(
     suffix = Path(file.filename or "image.png").suffix.lower() or ".png"
     with tempfile.TemporaryDirectory(prefix="logoraster-vcarve-preview-") as temp:
         src = Path(temp) / ("input" + suffix)
-        src.write_bytes(data)
+        _store_image(src, data)
         try:
             with CAM_SEMAPHORE:
                 frame = E.make_frame(float(size_x_mm), float(size_y_mm), float(step_mm), _origin(fx, fy))
@@ -519,7 +565,7 @@ def vcarve(
     with tempfile.TemporaryDirectory(prefix="logoraster-web-") as temp:
         src = Path(temp) / ("input" + suffix)
         out = Path(temp) / "output.nc"
-        src.write_bytes(data)
+        _store_image(src, data)
         try:
             with CAM_SEMAPHORE:
                 result = E.png_to_gcode(
@@ -593,7 +639,7 @@ def zdepth(
     with tempfile.TemporaryDirectory(prefix="logoraster-web-z-") as temp:
         src = Path(temp) / ("input" + suffix)
         out = Path(temp) / "output.nc"
-        src.write_bytes(data)
+        _store_image(src, data)
         try:
             selected_tool = _normalise_tool_type(tool_type)
             with CAM_SEMAPHORE:

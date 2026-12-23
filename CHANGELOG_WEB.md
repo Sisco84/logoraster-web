@@ -1,5 +1,23 @@
 # LogoRaster Web · Changelog
 
+## Revisión general — 2026-12-23
+
+### Corregido
+- Simulador: un ciclo G73/G81/G82/G83 después de movimientos modales (`X10` sin repetir G0/G1) partía de una posición antigua y colocaba mal los taladros o el retorno G98.
+- Simulador: los bloques posteriores a M2/M30 ya no se simulan; se avisa de ellos.
+- Validar: la retirada vertical de la herramienta ya no se marca como peligro. Los G0 que cruzan material, salen en diagonal o bajan en rápido siguen avisando.
+- Validar: G92, G53, G28 y similares ya no cuentan como desplazamientos.
+- Interfaz: error JavaScript que impedía rellenar el desglose de tiempo CAM; controles solapados en NC Studio; en móvil la página no llegaba a «Descargar NC».
+- Cuentas: límite de 80 altas por hora y conexión con código de clase válido (12 sin él); los espacios alrededor del correo ya no impiden entrar.
+
+### Rendimiento
+- Z-Depth: holgura de barrido con solución exacta en lugar de búsqueda iterativa (diferencia máxima medida: 0,001 mm en Z).
+- V-Carve línea central: ordenación y cobertura vectorizadas, con el mismo G-code.
+
+### Seguridad y mantenimiento
+- Imágenes CAM limitadas a 64 megapíxeles antes de descomprimirlas; cabeceras de seguridad también sin Caddy.
+- Al arrancar se borran los invitados con más de un día y sin ninguna sesión, junto con sus proyectos: nadie puede volver a abrirlos.
+
 ## V2.0.0 — Aula multiusuario y despliegue
 
 ### Cuentas y seguridad

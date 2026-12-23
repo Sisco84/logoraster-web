@@ -1635,3 +1635,40 @@ body[data-theme="aula"] .aether-bottom-nav .aether-bottom-item:focus-visible {
     transition:none!important;
   }
 }
+
+/* NC Studio: keep every control reachable instead of overlapping when narrow. */
+#mode-nc .sim-toolbar{flex-wrap:wrap}
+#mode-nc .sim-toolbar>#trajectoryViewControls{flex:1 1 320px;min-width:min(320px,100%)}
+#mode-nc .nc-toolbar>.aether-time-estimate-panel{flex-wrap:wrap;gap:4px 14px;overflow:hidden}
+#mode-nc .sim-toolbar>.speed-select #ncSpeed{min-width:0}
+body:not([data-theme="aula"]) #mode-nc #ncUndo,
+body:not([data-theme="aula"]) #mode-nc #ncRedo,
+body:not([data-theme="aula"]) #mode-nc #ncFind,
+body:not([data-theme="aula"]) #mode-nc #ncExplain{background:#15263a;border:1px solid #3a5369;color:#dcecf2}
+body:not([data-theme="aula"]) #mode-nc #ncUndo:hover,
+body:not([data-theme="aula"]) #mode-nc #ncRedo:hover,
+body:not([data-theme="aula"]) #mode-nc #ncFind:hover,
+body:not([data-theme="aula"]) #mode-nc #ncExplain:hover{background:#1b344a;border-color:#4d7088}
+#mode-nc .aether-command-group>#ncUndo,
+#mode-nc .aether-command-group>#ncRedo,
+#mode-nc .aether-command-group>#ncFind,
+#mode-nc .aether-command-group>#ncExplain{min-height:34px;padding:6px 10px;border-radius:6px;font-size:10px;font-weight:700}
+@media(max-width:820px){
+  /* The fixed action bar already offers Generate: a sticky dock hid the view switch. */
+  #mode-vcarve .bottom-dock,#mode-zdepth .bottom-dock{position:static}
+  /* The page itself scrolls on phones; a fixed-height shell cut off the results. */
+  .app-shell{height:auto!important;min-height:100dvh}
+  .app-shell>.main-area{height:auto!important;overflow:visible!important}
+}
+@media(max-width:620px){
+  #mode-nc .sim-toolbar>#trajectoryViewControls{grid-column:1/-1;grid-row:3;min-width:0}
+  #mode-nc .sim-toolbar>.speed-select{min-width:0;max-width:100%;justify-self:stretch;display:grid;grid-template-columns:minmax(0,1fr) auto;font-size:9px}
+  #mode-nc .sim-toolbar>.speed-select #ncSpeed{grid-column:1;width:100%}
+}
+
+/* Timeline markers share the exact track of the slider they annotate. */
+#mode-nc .timeline-row{display:grid;grid-template-columns:104px minmax(0,1fr) 116px;gap:10px}
+#mode-nc .timeline-row>#ncTimeline{grid-column:2;grid-row:1;width:100%;min-width:0;margin:0}
+#mode-nc .timeline-row>#ncBlockLabel{grid-column:1;grid-row:1}
+#mode-nc .timeline-row>#ncLineLabel{grid-column:3;grid-row:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mode-nc .timeline-row>.aether-timeline-markers{position:relative;grid-column:2;grid-row:1;align-self:stretch;left:auto;right:auto;top:auto;bottom:auto;min-height:24px;min-width:0}

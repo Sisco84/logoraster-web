@@ -38,8 +38,10 @@
       if(csrf&&!headers.has('X-CSRF-Token'))headers.set('X-CSRF-Token',decodeURIComponent(csrf));
     }
     const response = await fetch(url, {...options,headers});
+    // Read the body once: proxies answer with HTML while the server restarts.
     let body;
-    try { body = await response.json(); } catch { body = {detail: await response.text()}; }
+    try { body = await response.json(); }
+    catch { body = {detail: response.ok?'El servidor ha devuelto una respuesta no válida.':`El servidor no está disponible ahora mismo (HTTP ${response.status}). Espera unos segundos y vuelve a intentarlo.`}; if(response.ok)throw new Error(body.detail); }
     if (!response.ok) { const detail=body.detail; const error=new Error(typeof detail==='string'?detail:(detail?.message||body.message||`Error HTTP ${response.status}`)); error.status=response.status; throw error; }
     return body;
   }
@@ -210,7 +212,7 @@
     const aspect=width/Math.max(1,height),maxW=stage.clientWidth*.9;
     const mobile=window.matchMedia('(max-width:720px)').matches;
     const switchPanel=$('vPreviewSwitch');
-    const availableH=mobile&&!switchPanel.hidden?stage.clientHeight-switchPanel.offsetHeight-24:stage.clientHeight*.82;
+    const availableH=mobile&&!switchPanel.hidden&&stage.contains(switchPanel)?stage.clientHeight-switchPanel.offsetHeight-24:stage.clientHeight*.82;
     const maxH=Math.max(100,availableH);
     let drawW=Math.min(maxW,maxH*aspect),drawH=drawW/aspect;
     if(!Number.isFinite(drawW)||drawW<=0||drawH<=0)return;

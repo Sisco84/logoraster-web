@@ -587,8 +587,9 @@ def parse_gcode_text(text: str) -> ParsedProgram:
     lines = expansion.lines
     source_line_count = expansion.original_line_count
     warnings = list(expansion.warnings)
+    program_end_line: int | None = None
+    ignored_after_end = 0
     for expanded_index, raw in enumerate(lines):
-        line_no = expanded_index + 1
         source_line_no = expansion.source_line_map[expanded_index]
         for key, value in re.findall(r"\(\s*LR_META:([A-Z0-9_]+)=([^)]*)\)", raw, flags=re.I):
             # Older LogoRaster exports can contain empty optional metadata fields;
@@ -639,6 +640,14 @@ def parse_gcode_text(text: str) -> ParsedProgram:
         words = [(m.group(1).upper(), float(m.group(2))) for m in words_re.finditer(cleaned)]
         if not words:
             continue
+
+        if program_end_line is not None and source_line_no > program_end_line:
+            # M2/M30 stop the control: later blocks are never executed.
+            if any(k in "XYZ" for k, _ in words):
+                ignored_after_end += 1
+            continue
+        if any(k == "M" and v in (2, 30) for k, v in words):
+            program_end_line = source_line_no
 
         raw_g = [v for k, v in words if k == "G"]
         g_codes: list[int] = []
@@ -859,6 +868,11 @@ def parse_gcode_text(text: str) -> ParsedProgram:
                   infer_move_cutting(m, depth_sign), m.source_motion, m.dwell_seconds,
                   m.feed_mode, m.duration_seconds) for m in moves]
 
+    if ignored_after_end:
+        warnings.append(
+            f"{ignored_after_end} bloque(s) con coordenadas aparecen después del fin de programa "
+            f"(M2/M30, línea {program_end_line}); el control no los ejecuta y no se simulan."
+        )
     if g93_missing_feed_blocks:
         warnings.append(
             f"{g93_missing_feed_blocks} bloque(s) G93 no declaran F en el propio movimiento; "

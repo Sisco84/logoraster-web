@@ -170,6 +170,7 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
             # A newly selected cycle inherits the previous values unless the
             # current block overrides them.
             cycle = {**(cycle or {}), "code": new_cycle}
+            motion = 0  # Expanded cycles always finish with a G0 retract.
             expanded_counts[new_cycle] += 1
 
         if suppressed_cycle is not None:
@@ -180,7 +181,13 @@ def expand_drilling_cycles(source_lines: list[str]) -> CycleExpansion:
         # position used as the reference for a later canned cycle.
         if cycle is None:
             emit(raw, source_line)
-            if axes_words and explicit_motion in (0, 1, 2, 3):
+            # Motion words are modal: an axis-only block keeps moving the tool,
+            # so a later cycle must start from that updated position. Blocks the
+            # trajectory parser omits (machine offsets, compensation) or treats
+            # as non-motion (G4) leave its position unchanged as well.
+            if g_ints & {4, 10, 28, 30, 41, 42, 43, 44, 53}:
+                continue
+            if axes_words and motion in (0, 1, 2, 3):
                 target = pos.copy()
                 for axis, idx in (("X", 0), ("Y", 1), ("Z", 2)):
                     if axis in axes_words:

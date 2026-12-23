@@ -218,8 +218,8 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
 
     For every heightmap sample touched by the cutter, minimize the cutter's
     swept surface along the complete segment. The cutter profile plus linear
-    Z interpolation is convex along a segment, so a vectorized golden-section
-    search finds its minimum without relying on fixed-distance sampling.
+    Z interpolation is convex along a segment, so its minimum has a closed form
+    and does not rely on fixed-distance sampling.
     """
     x0, y0, z0 = map(float, p0[:3])
     x1, y1, z1 = map(float, p1[:3])
@@ -290,7 +290,7 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
     inside = perpendicular_sq <= radius * radius + 1e-10
     if not np.any(inside):
         return 0.0, 0.0
-    qx, qy, target = qx[inside], qy[inside], target[inside]
+    target = target[inside]
     projection, perpendicular_sq = projection[inside], perpendicular_sq[inside]
     nearest_distance = np.sqrt(perpendicular_sq)
     if profile_kind == "flat":
@@ -306,7 +306,7 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
     potential = target > min(z0, z1) + nearest_rise + 1e-7
     if not np.any(potential):
         return 0.0, 0.0
-    qx, qy, target = qx[potential], qy[potential], target[potential]
+    target = target[potential]
     projection, perpendicular_sq = projection[potential], perpendicular_sq[potential]
     half_span = np.sqrt(np.maximum(0.0, radius * radius - perpendicular_sq) / length_sq)
     lower = np.maximum(0.0, projection - half_span)
@@ -314,52 +314,40 @@ def _segment_sweep_clearance_lift(p0, p1, target_surface, step_x, step_y,
     intersects = lower <= upper
     if not np.any(intersects):
         return 0.0, 0.0
-    qx, qy, target = qx[intersects], qy[intersects], target[intersects]
+    target = target[intersects]
     lower, upper = lower[intersects], upper[intersects]
-
-    def surface_at(t):
-        px_t = x0 + t * vx
-        py_t = y0 + t * vy
-        distance = np.hypot(qx - px_t, qy - py_t)
-        z = z0 + t * (z1 - z0)
-        if profile_kind == "flat":
-            rise = np.zeros_like(distance)
-        elif profile_kind == "ball":
-            rise = radius - np.sqrt(np.maximum(0.0, radius * radius - distance * distance))
-        else:
-            rise = np.maximum(0.0, distance - tip_radius) / tangent
-        return z + rise
 
     if profile_kind == "flat":
         t_star = np.where(z1 < z0, upper, lower)
+        minimum_surface = z0 + t_star * (z1 - z0)
     else:
-        left, right = lower.copy(), upper.copy()
-        golden = (math.sqrt(5.0) - 1.0) * 0.5
-        a = right - golden * (right - left)
-        b = left + golden * (right - left)
-        fa, fb = surface_at(a), surface_at(b)
-        for _ in range(20):
-            choose_left = fa <= fb
-            old_left, old_right = left, right
-            old_a, old_b = a, b
-            new_left = np.where(choose_left, old_left, old_a)
-            new_right = np.where(choose_left, old_b, old_right)
-            new_a = np.where(
-                choose_left,
-                new_right - golden * (new_right - new_left),
-                old_b,
-            )
-            new_b = np.where(
-                choose_left,
-                old_a,
-                new_left + golden * (new_right - new_left),
-            )
-            left, right, a, b = new_left, new_right, new_a, new_b
-            fa = surface_at(a)
-            fb = surface_at(b)
-        t_star = 0.5 * (left + right)
+        # The swept height along the segment is convex, with a closed-form
+        # minimum for both profiles. Solving it directly is exact and avoids an
+        # iterative search for every segment of a long raster program.
+        projection = projection[intersects]
+        perpendicular_sq = perpendicular_sq[intersects]
+        length = math.sqrt(length_sq)
+        slope = (z1 - z0) / length
+        if profile_kind == "ball":
+            s_star = -slope * np.sqrt(
+                np.maximum(0.0, radius * radius - perpendicular_sq) / (1.0 + slope * slope))
+        else:
+            cone = abs(slope) * tangent
+            if cone >= 1.0:  # Steeper than the flank: the minimum is an endpoint.
+                s_star = np.full(projection.shape, -math.copysign(math.inf, slope))
+            else:
+                s_star = (-slope * tangent / math.sqrt(1.0 - cone * cone)) * np.sqrt(perpendicular_sq)
+                on_tip = perpendicular_sq + s_star * s_star < tip_radius * tip_radius
+                s_star = np.where(on_tip, -math.copysign(1.0, slope) * np.sqrt(
+                    np.maximum(0.0, tip_radius * tip_radius - perpendicular_sq)), s_star)
+        t_star = np.clip(projection + s_star / length, lower, upper)
+        distance_sq = perpendicular_sq + ((t_star - projection) * length) ** 2
+        if profile_kind == "ball":
+            rise = radius - np.sqrt(np.maximum(0.0, radius * radius - distance_sq))
+        else:
+            rise = np.maximum(0.0, np.sqrt(distance_sq) - tip_radius) / tangent
+        minimum_surface = z0 + t_star * (z1 - z0) + rise
 
-    minimum_surface = surface_at(t_star)
     deficit = np.maximum(0.0, target - minimum_surface)
     if not np.any(deficit > 1e-6):
         return 0.0, 0.0

@@ -49,6 +49,8 @@ SESSION_COOKIE = "lr_session"
 CSRF_COOKIE = "lr_csrf"
 SESSION_TTL_DAYS = int(os.getenv("SESSION_TTL_DAYS", "14"))
 GUEST_SESSION_TTL_DAYS = max(1, min(90, int(os.getenv("GUEST_SESSION_TTL_DAYS", "30"))))
+MAX_REGISTRATIONS_PER_HOUR = 12
+MAX_CLASS_REGISTRATIONS_PER_HOUR = 80
 COOKIE_SECURE = os.getenv("COOKIE_SECURE", "0").lower() in {"1", "true", "yes"}
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 _DUMMY_PASSWORD_HASH = password_hasher.hash("not-a-real-user-password-9d6c6d5f")
@@ -364,11 +366,33 @@ def migrate_schema() -> None:
             )
 
 
+def purge_unreachable_guests(db: Session) -> int:
+    """Delete guest identities that no session can open any more.
+
+    Guests have no password: once their last session expires or is closed, the
+    account and its projects cannot be reached by anyone, yet they would keep
+    using database space forever. Registered accounts are never touched.
+    """
+    orphans = select(User.id).where(
+        User.role == "guest", User.created_at < utcnow() - timedelta(days=1),
+        ~select(UserSession.id).where(UserSession.user_id == User.id).exists(),
+    )
+    ids = list(db.scalars(orphans))
+    for offset in range(0, len(ids), 500):
+        batch = ids[offset:offset + 500]
+        # SQLite does not enforce ON DELETE CASCADE by default.
+        db.query(Project).filter(Project.owner_id.in_(batch)).delete(synchronize_session=False)
+        db.query(UserToolLibrary).filter(UserToolLibrary.user_id.in_(batch)).delete(synchronize_session=False)
+        db.query(User).filter(User.id.in_(batch), User.role == "guest").delete(synchronize_session=False)
+    return len(ids)
+
+
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)
     migrate_schema()
     with SessionLocal() as db:
         db.query(UserSession).filter(UserSession.expires_at < utcnow()).delete(synchronize_session=False)
+        purge_unreachable_guests(db)
         email = os.getenv("BOOTSTRAP_TEACHER_EMAIL", "").strip().lower()
         password = os.getenv("BOOTSTRAP_TEACHER_PASSWORD", "")
         name = os.getenv("BOOTSTRAP_TEACHER_NAME", "Profesor administrador").strip() or "Profesor administrador"
@@ -481,7 +505,14 @@ def register(payload: RegisterPayload, request: Request, response: Response, db:
     ip_key = "register:" + ip
     now = utcnow()
     attempt = db.get(LoginAttempt, ip_key)
-    if attempt and attempt.window_started > now - timedelta(hours=1) and attempt.count >= 12:
+    # A whole classroom normally shares one public IP. A valid class code proves
+    # the sign-up is expected, so it gets a group-sized quota.
+    has_class = payload.role == "student" and bool(payload.class_code) and db.scalar(
+        select(Classroom.id).where(Classroom.join_code == payload.class_code.strip().upper())) is not None
+    limit = MAX_CLASS_REGISTRATIONS_PER_HOUR if has_class else MAX_REGISTRATIONS_PER_HOUR
+    if attempt and attempt.window_started > now - timedelta(hours=1) and attempt.count >= limit:
+        attempt.count += 1
+        db.commit()
         raise HTTPException(429, "Se han creado demasiadas cuentas desde esta conexión. Espera una hora o contacta con tu profesor.")
     if attempt is None:
         attempt = LoginAttempt(ip=ip_key, window_started=now, count=0)
@@ -548,7 +579,7 @@ def login(payload: LoginPayload, request: Request, response: Response, db: Sessi
         db.add(attempt)
     elif attempt.window_started <= now - timedelta(minutes=15):
         attempt.window_started, attempt.count = now, 0
-    user = db.scalar(select(User).where(User.email == str(payload.email).lower()))
+    user = db.scalar(select(User).where(User.email == str(payload.email).strip().lower()))
     valid = False
     try:
         valid_hash = user.password_hash if user and user.active else _DUMMY_PASSWORD_HASH
