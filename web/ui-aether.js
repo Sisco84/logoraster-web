@@ -191,7 +191,7 @@
     if (output) {
       const observer = new MutationObserver(() => {
         if (output.textContent && output.textContent !== '—') setCamStep(prefix, 'result');
-        refreshCamBreakdown(prefix);
+        renderCamBreakdown(prefix);
       });
       observer.observe(output, { childList: true, characterData: true, subtree: true, attributes: true });
     }

@@ -861,6 +861,15 @@ def _emit_islands(em, active, frame, start_xy):
 
 
 def _cut_component(em, rows, frame, entry_col, far_col, top):
+    # Same expressions as WorkFrame.col_x/row_y with their constants hoisted.
+    xmin, ymax, step_x, step_y = frame.xmin, frame.ymax, frame.step_x, frame.step_y
+
+    def col_x(col):
+        return xmin + (col + 0.5) * step_x
+
+    def row_y(row_index):
+        return ymax - (row_index + 0.5) * step_y
+
     first = rows[top].pop(0)
     d = 1 if entry_col == first[0] else -1
     if first[0] == first[1]:
@@ -897,13 +906,17 @@ def _cut_component(em, rows, frame, entry_col, far_col, top):
             row, run, chain_new = rr, new_run, False
             continue
         # sin enlace directo: siguiente tramo pendiente de la misma isla más cercano
-        cx, cy = frame.col_x(e), frame.row_y(row)
+        cx, cy = col_x(e), row_y(row)
         best = None
         for rr, lst in rows.items():
-            y = frame.row_y(rr)
+            if not lst:
+                continue
+            dy2 = (row_y(rr) - cy) ** 2
+            if best is not None and dy2 >= best[0]:
+                continue  # No run in this row can be strictly closer.
             for ru in lst:
-                for end_col, other in ((ru[0], ru[1]), (ru[1], ru[0])):
-                    dist = (frame.col_x(end_col) - cx) ** 2 + (y - cy) ** 2
+                for end_col in ru:
+                    dist = (col_x(end_col) - cx) ** 2 + dy2
                     if best is None or dist < best[0]:
                         best = (dist, rr, ru, end_col)
         if best is None:
@@ -1375,34 +1388,36 @@ def _centerline_uncovered_mask(paths, target_mask, frame, tool_angle, tool_tip_d
     # Sub-cell spacing keeps the continuous sweep accurate while bounding the
     # spatial index on unusually dense native-resolution artwork.
     sample_spacing = max(0.025, min(sx, sy) * 0.25, total_length / 300_000.0)
-    sample_xy = []
-    sample_radii = []
+    xy_chunks = []
+    radius_chunks = []
     for path in paths:
         points = np.asarray(path, dtype=np.float64)
         if len(points) < 2:
             continue
-        for start, end in zip(points[:-1], points[1:]):
-            length = math.hypot(float(end[0] - start[0]), float(end[1] - start[1]))
-            count = max(1, int(math.ceil(length / sample_spacing)))
-            for index in range(count + 1):
-                fraction = index / count
-                x = float(start[0] + (end[0] - start[0]) * fraction)
-                y = float(start[1] + (end[1] - start[1]) * fraction)
-                depth = max(0.0, float(start[2] + (end[2] - start[2]) * fraction))
-                row, col = frame.cell_of(x, y)
-                if (0 <= row < target.shape[0] and 0 <= col < target.shape[1]
-                        and target[row, col]):
-                    sample_xy.append((x, y))
-                    sample_radii.append(tip_radius + depth * tan_half)
+        start, delta = points[:-1], points[1:] - points[:-1]
+        lengths = np.hypot(delta[:, 0], delta[:, 1])
+        counts = np.maximum(1, np.ceil(lengths / sample_spacing).astype(np.intp))
+        segment = np.repeat(np.arange(len(counts)), counts + 1)
+        first = np.cumsum(counts + 1) - (counts + 1)
+        fraction = (np.arange(len(segment)) - first[segment]) / counts[segment]
+        samples = start[segment] + delta[segment] * fraction[:, None]
+        # Same truncation as WorkFrame.cell_of.
+        rows = np.trunc((frame.ymax - samples[:, 1]) / sy).astype(np.intp)
+        cols = np.trunc((samples[:, 0] - frame.xmin) / sx).astype(np.intp)
+        inside = ((rows >= 0) & (rows < target.shape[0]) & (cols >= 0) & (cols < target.shape[1]))
+        inside[inside] = target[rows[inside], cols[inside]]
+        if inside.any():
+            xy_chunks.append(samples[inside, :2])
+            radius_chunks.append(tip_radius + np.maximum(0.0, samples[inside, 2]) * tan_half)
 
-    if not sample_xy:
+    if not xy_chunks:
         return target.copy()
 
-    tree = cKDTree(np.asarray(sample_xy, dtype=np.float64))
-    radii = np.asarray(sample_radii, dtype=np.float32)
+    sample_xy_array = np.concatenate(xy_chunks)
+    tree = cKDTree(sample_xy_array)
+    radii = np.concatenate(radius_chunks).astype(np.float32)
     target_indices = np.flatnonzero(target)
     flat_residual = residual.ravel()
-    sample_xy_array = np.asarray(sample_xy, dtype=np.float64)
     sample_uncertainty = sample_spacing * 0.5
     target_width = target.shape[1]
 
@@ -1885,21 +1900,20 @@ def _order_centerline_paths(paths):
     if len(remaining) < 2:
         return remaining
 
-    ordered = [remaining.pop(0)]
-    while remaining:
-        current = np.asarray(ordered[-1][-1][:2], dtype=float)
-        best = None
-        for index, path in enumerate(remaining):
-            start = np.asarray(path[0][:2], dtype=float)
-            end = np.asarray(path[-1][:2], dtype=float)
-            start_distance = float(np.linalg.norm(start - current))
-            end_distance = float(np.linalg.norm(end - current))
-            candidate = (min(start_distance, end_distance), index, end_distance < start_distance)
-            if best is None or candidate[0] < best[0]:
-                best = candidate
-        _, index, reverse = best
-        selected = remaining.pop(index)
-        if reverse:
+    starts = np.array([path[0][:2] for path in remaining], dtype=np.float64)
+    ends = np.array([path[-1][:2] for path in remaining], dtype=np.float64)
+    pending = np.ones(len(remaining), dtype=bool)
+    pending[0] = False
+    ordered = [remaining[0]]
+    for _ in range(len(remaining) - 1):
+        x, y = ordered[-1][-1][:2]
+        start_distance = np.hypot(starts[:, 0] - x, starts[:, 1] - y)
+        end_distance = np.hypot(ends[:, 0] - x, ends[:, 1] - y)
+        nearest = np.where(pending, np.minimum(start_distance, end_distance), np.inf)
+        index = int(np.argmin(nearest))  # First index wins ties.
+        selected = remaining[index]
+        pending[index] = False
+        if end_distance[index] < start_distance[index]:
             selected.reverse()
         ordered.append(selected)
     return ordered
@@ -1971,8 +1985,9 @@ def _emit_centerline_world(g, paths, feed_cut, feed_plunge, z_travel, tool_angle
         previous_depth = depth
         chains += 1
         index = 1
+        path_points = np.asarray(path, dtype=float)
         while index < len(path):
-            arc = _fit_centerline_arc(path, index - 1)
+            arc = _fit_centerline_arc(path_points, index - 1)
             if arc is not None:
                 end_index, clockwise, center_x, center_y = arc
                 end_x, end_y, end_depth = path[end_index]
