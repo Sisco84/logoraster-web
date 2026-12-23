@@ -28,7 +28,7 @@ def test_light_theme_preview_switches_show_distinct_checked_and_unchecked_states
     assert 'border-color:#075e61!important' in css
     assert 'box-shadow:0 1px 3px rgba(0,35,35,.30)!important' in css
     assert 'outline:3px solid #087f85!important' in css
-    assert 'aula-control-states-7' in html
+    assert 'revision-2026-12-23' in html
 
 
 def test_light_theme_navigation_has_high_contrast_idle_and_current_states():
