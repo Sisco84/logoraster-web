@@ -95,6 +95,7 @@
     const [projects, classes, exercises] = await Promise.all([
       req('/api/projects'), req('/api/classrooms'), req('/api/exercises')
     ]);
+    if (me.is_admin) loadUsage();
     renderProjects(projects.projects || []);
     renderClassrooms(classes.classrooms || []);
     renderExercises(exercises.exercises || []);
@@ -196,6 +197,22 @@
       } catch (e) { dashboardMessage(e.message); }
     }));
   }
+  async function loadUsage() {
+    const host = $('usageReport');
+    try {
+      const data = await req(`/api/admin/usage?days=${$('usageDays').value}`);
+      const t = data.totals, a = data.accounts;
+      const columns = [['visit_registered', 'Con cuenta'], ['visit_guest', 'Invitados'], ['vcarve', 'V-Carve'], ['zdepth', 'Z-Depth'], ['stock', 'Simul. 3D']];
+      const errors = e => ['vcarve', 'zdepth', 'stock'].reduce((sum, key) => sum + (e[key]?.errors || 0), 0);
+      const seconds = value => value === null ? '—' : `${value.toLocaleString('es-ES')} s`;
+      const row = (label, e) => `<tr><th scope="row">${escapeHtml(label)}</th>${columns.map(([key]) => `<td>${e[key]?.count || 0}</td>`).join('')}<td class="${errors(e) ? 'has-errors' : ''}">${errors(e)}</td></tr>`;
+      const day = value => new Date(`${value}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
+      host.innerHTML = `<div class="usage-table"><table><thead><tr><th scope="col">Día</th>${columns.map(([, name]) => `<th scope="col">${name}</th>`).join('')}<th scope="col">Errores</th></tr></thead><tbody>${row('Total', t)}${data.days.map(d => row(day(d.day), d.events)).join('')}</tbody></table></div>
+        <p class="muted">Tiempo medio: V-Carve ${seconds(t.vcarve.average_seconds)} · Z-Depth ${seconds(t.zdepth.average_seconds)} · Simulación 3D ${seconds(t.stock.average_seconds)}</p>
+        <p class="muted">Cuentas ahora: ${a.teacher} de profesor · ${a.student} de alumno · ${a.guest} de invitado. Invitados eliminados en el periodo: ${t.guests_purged.count}.</p>
+        <p class="muted">Las dos primeras columnas son entradas a la web, no personas distintas. Solo se guardan recuentos${data.since ? `, desde el ${new Date(`${data.since}T12:00:00`).toLocaleDateString('es-ES')}` : ''}.</p>`;
+    } catch (e) { host.innerHTML = `<p class="muted">No se pudo cargar el uso: ${escapeHtml(e.message)}</p>`; }
+  }
   async function showTeacherInvite() {
     try { const result = await req('/api/admin/teacher-invites', { method:'POST' }); dashboardMessage(`Invitación para nuevo profesor (caduca ${new Date(result.expires_at).toLocaleDateString('es-ES')}): ${result.code}. Cópiala ahora; solo se mostrará una vez.`); }
     catch(e) { dashboardMessage(e.message); }
@@ -225,6 +242,7 @@
       finally {button.disabled=false;}
     });
     $('createClassForm').addEventListener('submit', async e => { e.preventDefault(); try { const result=await req('/api/classrooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('className').value})}); $('className').value=''; await loadDashboard(); dashboardMessage(`Clase creada. Comparte este código con tus alumnos: ${result.classroom.join_code}`); } catch(err){dashboardMessage(err.message);} });
+    $('usageDays').addEventListener('change', loadUsage);
     $('createTeacherInvite').addEventListener('click',showTeacherInvite);
     $('changePasswordForm').addEventListener('submit',async e=>{e.preventDefault();if($('newPassword').value!==$('newPasswordConfirm').value){dashboardMessage('Las nuevas contraseñas no coinciden.');return;}try{await req('/api/auth/change-password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current_password:$('currentPassword').value,new_password:$('newPassword').value})});$('currentPassword').value='';$('newPassword').value='';$('newPasswordConfirm').value='';dashboardMessage('Contraseña cambiada. Las demás sesiones han sido cerradas.');}catch(err){dashboardMessage(err.message);}});
     $('joinClassForm').addEventListener('submit', async e => { e.preventDefault(); try { const result=await req('/api/classrooms/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:$('joinClassCode').value})}); $('joinClassCode').value=''; await loadDashboard(); dashboardMessage(`Te has unido a ${result.classroom.name}.`); } catch(err){dashboardMessage(err.message);} });
