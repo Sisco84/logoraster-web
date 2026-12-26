@@ -1,5 +1,19 @@
 # LogoRaster Web · Changelog
 
+## Código e interfaz — 2026-12-26
+
+### Corregido
+- Móvil: «Reproducir» en la barra inferior pulsaba Play dos veces y la simulación no arrancaba. Tras pasar por NC Studio, «Generar G-code» también la ponía en marcha.
+- Cuentas: varias primeras visitas simultáneas desde la misma IP (un aula) podían devolver error 500 al entrar como invitado, registrarse o iniciar sesión. El contador de intentos ya no pierde peticiones concurrentes.
+- V-Carve: el deslizador de umbral quedaba tapado por los interruptores de la vista previa.
+- Móvil: la navegación inferior ya no aparece antes de iniciar sesión.
+
+### Interfaz
+- Tema claro: acceso, panel de Aula, biblioteca, tutoriales y tiempos NC usaban textos casi invisibles o fondos oscuros heredados.
+- Escritorio: textos de ajustes y resultados más grandes; la cabecera ya no se solapa en ventanas de unos 1024 px.
+- Móvil: cabeceras más compactas, sin el botón «Generar» duplicado.
+- Accesibilidad: nombre para la línea de tiempo, valor del separador de NC Studio y pestaña actual anunciada correctamente.
+
 ## Revisión general — 2026-12-23
 
 ### Corregido

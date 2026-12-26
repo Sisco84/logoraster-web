@@ -115,8 +115,8 @@ def test_light_theme_scrollbars_active_controls_and_editor_action_icons_are_visi
     assert "icons.undo+'<span>Deshacer</span>'" in ui
     assert "icons.redo+'<span>Rehacer</span>'" in ui
     assert "icons.search+'<span>Buscar</span>'" in ui
-    assert "ui-aether.css?v=revision-2026-12-23" in html
-    assert "ui-aether.js?v=revision-2026-12-23" in html
+    assert "ui-aether.css?v=revision-2026-12-26" in html
+    assert "ui-aether.js?v=revision-2026-12-26" in html
 
 
 

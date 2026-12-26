@@ -19,7 +19,6 @@
     toolLauncher.title = tool
       ? 'Herramienta seleccionada: ' + tool.name + '. Abrir gestor unificado.'
       : 'Abrir gestor unificado de herramientas';
-    toolLauncher.setAttribute('aria-label', tool ? 'Gestor de herramientas. Seleccionada: ' + tool.name : 'Abrir gestor de herramientas');
   }
 
   function buildWorkspaceNavigation() {
@@ -124,7 +123,8 @@
         ? aulaOpen
         : tab.dataset.mode === mode;
       tab.classList.toggle('active', selected);
-      tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+      if (selected) tab.setAttribute('aria-current', 'page');
+      else tab.removeAttribute('aria-current');
     });
   }
 
@@ -192,12 +192,7 @@
       const advanced = z && z.querySelector('.focus-advanced-details');
       if (zExcludeBlack.checked && advanced) advanced.open = true;
     });
-    [v,z].forEach(view => {
-      addSettingsToggle(view);
-      if (!view) return;
-      const observer = new MutationObserver(syncWorkspaceNavigation);
-      observer.observe(view, {attributes:true, attributeFilter:['class']});
-    });
+    [v,z].forEach(addSettingsToggle);
     ['vOpenToolLibrary','zOpenToolLibrary'].forEach(id => {
       const button = $(id);
       if (button) button.textContent = 'Herramientas…';
