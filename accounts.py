@@ -498,29 +498,50 @@ def first_run_setup(payload: SetupPayload, response: Response, db: Session = Dep
     return {"ok": True, "user": user_public(user)}
 
 
+def rate_limit_attempt(db: Session, key: str, now: datetime, window: timedelta) -> LoginAttempt:
+    """Return the counter row for ``key``, restarting it once its window expires.
+
+    Two first requests from the same address (a classroom behind one public IP)
+    can both find no row; the loser of that insert reuses the winner's row.
+    """
+    attempt = db.get(LoginAttempt, key)
+    if attempt is None:
+        attempt = LoginAttempt(ip=key, window_started=now, count=0)
+        db.add(attempt)
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            attempt = db.get(LoginAttempt, key)
+            if attempt is None:
+                raise
+    elif attempt.window_started <= now - window:
+        attempt.window_started, attempt.count = now, 0
+        db.commit()
+    return attempt
+
+
+def count_attempt(db: Session, attempt: LoginAttempt) -> None:
+    """Increment in SQL so simultaneous requests cannot overwrite each other."""
+    attempt.count = LoginAttempt.count + 1
+    db.commit()
+
+
 @router.post("/auth/register")
 def register(payload: RegisterPayload, request: Request, response: Response, db: Session = Depends(get_db)):
     # Throttle account creation per source IP to reduce automated public sign-ups.
     ip = request.client.host if request.client else "unknown"
     ip_key = "register:" + ip
-    now = utcnow()
-    attempt = db.get(LoginAttempt, ip_key)
+    attempt = rate_limit_attempt(db, ip_key, utcnow(), timedelta(hours=1))
     # A whole classroom normally shares one public IP. A valid class code proves
     # the sign-up is expected, so it gets a group-sized quota.
     has_class = payload.role == "student" and bool(payload.class_code) and db.scalar(
         select(Classroom.id).where(Classroom.join_code == payload.class_code.strip().upper())) is not None
     limit = MAX_CLASS_REGISTRATIONS_PER_HOUR if has_class else MAX_REGISTRATIONS_PER_HOUR
-    if attempt and attempt.window_started > now - timedelta(hours=1) and attempt.count >= limit:
-        attempt.count += 1
-        db.commit()
+    over_limit = attempt.count >= limit
+    count_attempt(db, attempt)
+    if over_limit:
         raise HTTPException(429, "Se han creado demasiadas cuentas desde esta conexión. Espera una hora o contacta con tu profesor.")
-    if attempt is None:
-        attempt = LoginAttempt(ip=ip_key, window_started=now, count=0)
-        db.add(attempt)
-    elif attempt.window_started <= now - timedelta(hours=1):
-        attempt.window_started, attempt.count = now, 0
-    attempt.count += 1
-    db.commit()
     email = str(payload.email).strip().lower()
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise HTTPException(400, "Introduce un correo electrónico válido.")
@@ -570,15 +591,9 @@ def register(payload: RegisterPayload, request: Request, response: Response, db:
 def login(payload: LoginPayload, request: Request, response: Response, db: Session = Depends(get_db)):
     ip = request.client.host if request.client else "unknown"
     ip_key = ip + ":" + hashlib.sha256(str(payload.email).strip().lower().encode("utf-8")).hexdigest()[:20]
-    attempt = db.get(LoginAttempt, ip_key)
-    now = utcnow()
-    if attempt and attempt.window_started > now - timedelta(minutes=15) and attempt.count >= 10:
+    attempt = rate_limit_attempt(db, ip_key, utcnow(), timedelta(minutes=15))
+    if attempt.count >= 10:
         raise HTTPException(429, "Demasiados intentos. Espera 15 minutos antes de volver a intentarlo.")
-    if attempt is None:
-        attempt = LoginAttempt(ip=ip_key, window_started=now, count=0)
-        db.add(attempt)
-    elif attempt.window_started <= now - timedelta(minutes=15):
-        attempt.window_started, attempt.count = now, 0
     user = db.scalar(select(User).where(User.email == str(payload.email).strip().lower()))
     valid = False
     try:
@@ -587,8 +602,7 @@ def login(payload: LoginPayload, request: Request, response: Response, db: Sessi
     except (VerifyMismatchError, VerificationError):
         valid = False
     if not valid:
-        attempt.count += 1
-        db.commit()
+        count_attempt(db, attempt)
         raise HTTPException(401, "Correo o contraseña incorrectos.")
     attempt.count = 0
     if password_hasher.check_needs_rehash(user.password_hash):
@@ -643,17 +657,10 @@ def create_guest_session(request: Request, response: Response, db: Session = Dep
     # from an already authenticated guest browser without consuming this quota.
     ip = request.client.host if request.client else "unknown"
     ip_key = "guest:" + ip
-    now = utcnow()
-    attempt = db.get(LoginAttempt, ip_key)
-    if attempt is None:
-        attempt = LoginAttempt(ip=ip_key, window_started=now, count=0)
-        db.add(attempt)
-    elif attempt.window_started <= now - timedelta(hours=1):
-        attempt.window_started, attempt.count = now, 0
+    attempt = rate_limit_attempt(db, ip_key, utcnow(), timedelta(hours=1))
     if attempt.count >= 30:
         raise HTTPException(429, "Se han creado demasiadas sesiones de invitado desde esta conexión. Inténtalo más tarde.")
-    attempt.count += 1
-    db.commit()
+    count_attempt(db, attempt)
 
     guest = User(
         email=f"guest-{uuid4().hex}@guest.logoraster.invalid",

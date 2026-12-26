@@ -161,7 +161,10 @@ body.focus-workspace-on:not(.classic-interface) .aether-bottom-nav{display:none!
   body.focus-workspace-on:not(.classic-interface) .top-header{
     grid-template-columns:150px minmax(0,1fr) auto;padding:0 8px;gap:5px
   }
-  .focus-mode-tab.nav-item{min-width:70px;padding:0 7px;font-size:8px}
+  .focus-mode-tab.nav-item{min-width:0;padding:0 8px;font-size:9px}
+  .focus-mode-tab.nav-item .nav-icon{flex:0 0 14px;width:14px}
+  body.focus-workspace-on:not(.classic-interface) .server-state{display:none}
+  body.focus-workspace-on:not(.classic-interface) .brand-name{font-size:13px;letter-spacing:.06em}
   body.focus-workspace-on:not(.classic-interface) .header-right .btn{padding:5px 6px;font-size:8px}
   body.focus-workspace-on:not(.classic-interface) .work-layout,
   body.focus-workspace-on:not(.classic-interface) .z-layout{
@@ -183,7 +186,7 @@ body.focus-workspace-on:not(.classic-interface) .aether-bottom-nav{display:none!
   body.focus-workspace-on:not(.classic-interface) .header-center{display:none}
   body.focus-workspace-on:not(.classic-interface) .focus-settings-toggle{display:none}
   body.focus-workspace-on:not(.classic-interface) .focus-advanced-details{margin-bottom:8px}
-  body.focus-workspace-on:not(.classic-interface) .aether-bottom-nav{display:grid!important}
+  body.focus-workspace-on:not(.classic-interface):not(.aether-auth-active):not(.aether-dashboard-active):not(.aether-library-active) .aether-bottom-nav{display:grid!important}
 }
 body[data-theme="aula"] .focus-mode-tab.nav-item{
   color:#4d6477;border-color:transparent;background:transparent
@@ -258,7 +261,6 @@ body.classic-interface .focus-tool-launcher{display:none!important}
   .focus-tool-launcher{max-width:165px;min-width:0;padding:4px 6px;gap:5px}
   .focus-tool-current{max-width:92px}
   .focus-tool-spec{display:none}
-  .focus-mode-tab.nav-item{min-width:65px}
 }
 @media(max-width:820px){
   .focus-tool-launcher{display:none!important}
@@ -271,9 +273,39 @@ body[data-theme="aula"] .focus-tool-launcher:hover{
   background:#e9f4f3;border-color:#83c0b9;color:#075d60;
 }
 body[data-theme="aula"] .focus-tool-icon{background:#dcefeb;color:#087f81}
-body[data-theme="aula"] .focus-tool-spec{color:#647f91}
+body[data-theme="aula"] .focus-tool-spec{color:#4d6478}
 body[data-theme="aula"] .focus-tool-fold{background:#f8fafc;border-color:#cfdae5}
 body[data-theme="aula"] .focus-tool-fold>summary{color:#38576d}
 body[data-theme="aula"] .nc-tool-list-actions #ncToolDuplicate{
   background:#f0f5f8;border-color:#c6d5e0;color:#31546c
+}
+
+
+/* Legibility: the compact desktop layout had dropped labels to 7-9px. */
+@media(min-width:821px){
+  body.focus-workspace-on:not(.classic-interface) .field>span,
+  body.focus-workspace-on:not(.classic-interface) .field-label-row>span,
+  body.focus-workspace-on:not(.classic-interface) .toggle-line label,
+  body.focus-workspace-on:not(.classic-interface) .preview-footer label,
+  body.focus-workspace-on:not(.classic-interface) .settings-panel .panel-note,
+  body.focus-workspace-on:not(.classic-interface) .settings-panel .z-depth-strategy-note,
+  .focus-advanced-details>summary,.focus-tool-fold>summary{font-size:11px}
+  body.focus-workspace-on:not(.classic-interface) .field input,
+  body.focus-workspace-on:not(.classic-interface) .field select,
+  body.focus-workspace-on:not(.classic-interface) .input-unit{font-size:12px}
+  body.focus-workspace-on:not(.classic-interface) .panel-head h2{font-size:13px}
+  body.focus-workspace-on:not(.classic-interface) .panel-kicker,
+  body.focus-workspace-on:not(.classic-interface) .dock-stat span{font-size:9px}
+  body.focus-workspace-on:not(.classic-interface) .dock-status,
+  body.focus-workspace-on:not(.classic-interface) .dock-actions .filename,
+  body.focus-workspace-on:not(.classic-interface) .nc-time-categories>span,
+  body.focus-workspace-on:not(.classic-interface) .nc-time-summary>small,
+  .focus-settings-toggle{font-size:10px}
+  body.focus-workspace-on:not(.classic-interface) .nc-time-categories b{font-size:11px}
+  body.focus-workspace-on:not(.classic-interface) .dock-stat b{font-size:13px}
+  body.focus-workspace-on:not(.classic-interface) .dock-actions .btn{flex:0 0 auto;width:auto;min-width:max-content;font-size:11px;white-space:nowrap}
+  /* Only the time and the actions are shown here; two columns stop them overlapping. */
+  body.focus-workspace-on:not(.classic-interface) .mode-view.cam-desktop-compact .bottom-dock.cam-command-dock{grid-template-columns:minmax(0,1fr) auto!important}
+  /* The switch keeps the same inset as the fields above it. */
+  body.focus-workspace-on:not(.classic-interface) .settings-panel>.toggle-line{padding-inline:10px}
 }

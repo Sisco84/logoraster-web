@@ -215,9 +215,10 @@
       else if (mode.id === 'mode-nc' && $('playBtn')) $('playBtn').click();
     });
     action.id = 'aetherMobilePrimary';
-    // The active action is assigned centrally in updateActionbar().
-    // Do not add a second click listener here: it used to toggle the CAM
-    // sheet open and then immediately closed it in the onclick handler.
+    // The primary action is resolved from the active mode in the listener above;
+    // updateActionbar() must not give it an onclick as well, or a single tap
+    // plays and pauses at once. The secondary action is the opposite: it is
+    // assigned only in updateActionbar().
     const settings = button('aether-mobile-secondary', 'Ajustes');
     settings.id = 'aetherMobileSecondary';
     const speedWrap = node('label','aether-speed-wrap');
@@ -260,14 +261,8 @@
     } else if (isNc) {
       const playing = $('playBtn') && $('playBtn').getAttribute('aria-label') === 'Pausar simulación';
       primary.innerHTML = (playing ? icons.pause : icons.play) + '<span>' + (playing ? 'Pausar' : 'Reproducir') + '</span>';
-      primary.onclick = () => $('playBtn') && $('playBtn').click();
       secondary.innerHTML = '<span>+1 bloque</span>';
       secondary.onclick = () => $('nextBtn') && $('nextBtn').click();
-    } else {
-      primary.textContent = 'Abrir V-Carve';
-      primary.onclick = () => app() && app().setMode('vcarve');
-      secondary.textContent = 'Cerrar';
-      secondary.onclick = () => $('dashboardClose') && $('dashboardClose').click();
     }
     actionbar.classList.toggle('is-nc', !!isNc);
     const speedWrap = actionbar.querySelector('.aether-speed-wrap');
@@ -323,12 +318,15 @@
     divider.setAttribute('role','separator');
     divider.setAttribute('aria-orientation','vertical');
     divider.setAttribute('aria-label','Redimensionar editor y simulación');
+    divider.setAttribute('aria-valuemin','28');
+    divider.setAttribute('aria-valuemax','72');
     divider.tabIndex = 0;
     layout.insertBefore(divider, simulation);
     const applyRatio = (next) => {
       ratio = Math.max(0.28, Math.min(0.72, next));
       layout.style.setProperty('--aether-editor-ratio', ratio + 'fr');
       layout.style.setProperty('--aether-sim-ratio', (1 - ratio) + 'fr');
+      divider.setAttribute('aria-valuenow', String(Math.round(ratio * 100)));
       try { localStorage.setItem('logoraster-nc-ratio', String(ratio)); } catch (_) {}
     };
     try {
@@ -1003,12 +1001,6 @@
     };
     observeOverlay('dashboardOverlay','aether-dashboard-active');
     observeOverlay('ncLibraryBackdrop','aether-library-active');
-    window.addEventListener('resize',() => {
-      const container = document.querySelector('#mode-nc .nc-layout');
-      if (container && isMobile() && container.dataset.aetherLayout === 'split') {
-        // Keep split mode user-selectable on phones, but simulation is the safe default.
-      }
-    });
     window.addEventListener('orientationchange',() => setNcLayout(ncLayout,false));
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',init,{once:true});
