@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import io
+import time
 import math
 import os
 import sys
@@ -32,7 +33,7 @@ if APP_ENV == "production":
     if not database_url.startswith(("postgresql://", "postgresql+psycopg://")):
         raise RuntimeError("En producción debes configurar DATABASE_URL con PostgreSQL. SQLite queda reservado al uso local.")
 
-from accounts import router as accounts_router, init_db, current_user, validate_csrf_cookie, User
+from accounts import router as accounts_router, init_db, current_user, record_usage, validate_csrf_cookie, User
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -97,6 +98,42 @@ async def security_headers(request: Request, call_next):
     if request.url.path not in {"/api/docs", "/api/redoc"}:  # Swagger loads its UI from a CDN.
         response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
     return response
+
+
+USAGE_ROUTES = {
+    ("POST", "/api/vcarve"): "vcarve",
+    ("POST", "/api/zdepth"): "zdepth",
+    ("POST", "/api/nc/stock"): "stock",
+    ("POST", "/api/auth/guest"): "visit_guest",
+    ("POST", "/api/auth/login"): "visit_registered",
+    ("POST", "/api/auth/register"): "visit_registered",
+    ("GET", "/api/auth/me"): "visit",
+}
+
+
+@app.middleware("http")
+async def count_usage(request: Request, call_next):
+    """Keep anonymous daily totals: only which feature ran, its result and duration."""
+    event = USAGE_ROUTES.get((request.method, request.url.path))
+    if event is None:
+        return await call_next(request)
+    started = time.perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        if event == "visit":  # A browser that comes back with its session still open.
+            role = getattr(request.state, "user_role", None)
+            event = "visit_guest" if role == "guest" else "visit_registered"
+        is_visit = event.startswith("visit_")
+        # Rejected sessions and mistyped passwords are not application errors.
+        if status < 400:
+            elapsed = 0 if is_visit else int((time.perf_counter() - started) * 1000)
+            await run_in_threadpool(record_usage, event, 1, 0, elapsed)
+        elif not is_visit and status not in (401, 403):
+            await run_in_threadpool(record_usage, event, 0, 1)
 
 
 app.mount("/assets", StaticFiles(directory=WEB), name="assets")

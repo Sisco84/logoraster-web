@@ -8,7 +8,7 @@ def test_aether_ui_assets_and_core_user_proposals_are_wired():
     ui = Path("web/ui-aether.js").read_text(encoding="utf-8")
     css = Path("web/ui-aether.css").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=revision-2026-12-23"' in html
+    assert 'href="/assets/ui-aether.css?v=usage-panel-1"' in html
     assert '<script src="/assets/ui-aether.js?v=revision-2026-12-23"></script>' in html
     assert '<script src="/assets/stock3d.js?v=stock-half-lut-1"></script>' in html
     assert '<script src="/assets/nc-library.js?v=unified-tool-manager-1"></script>' in html
@@ -161,7 +161,7 @@ def test_desktop_toolbar_compaction_does_not_change_mobile_breakpoint_layout():
 def test_compact_toolbar_frontend_assets_are_cache_busted():
     html = Path("web/index.html").read_text(encoding="utf-8")
 
-    assert 'href="/assets/ui-aether.css?v=revision-2026-12-23"' in html
+    assert 'href="/assets/ui-aether.css?v=usage-panel-1"' in html
     assert '<script src="/assets/ui-aether.js?v=revision-2026-12-23"></script>' in html
 
 

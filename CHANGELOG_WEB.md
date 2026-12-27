@@ -1,5 +1,10 @@
 # LogoRaster Web · Changelog
 
+## Panel de uso — 2026-12-26
+
+- Panel solo para el administrador: entradas, programas V-Carve y Z-Depth, simulaciones 3D, errores, tiempo medio e invitados eliminados, por día.
+- Tabla nueva `usage_daily` con recuentos diarios. No guarda usuarios, IP ni contenido de archivos.
+
 ## Revisión general — 2026-12-23
 
 ### Corregido

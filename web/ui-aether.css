@@ -1672,3 +1672,15 @@ body:not([data-theme="aula"]) #mode-nc #ncExplain:hover{background:#1b344a;borde
 #mode-nc .timeline-row>#ncBlockLabel{grid-column:1;grid-row:1}
 #mode-nc .timeline-row>#ncLineLabel{grid-column:3;grid-row:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mode-nc .timeline-row>.aether-timeline-markers{position:relative;grid-column:2;grid-row:1;align-self:stretch;left:auto;right:auto;top:auto;bottom:auto;min-height:24px;min-width:0}
+
+/* Administrator usage report. */
+.usage-panel{margin-top:16px;padding-top:12px;border-top:1px solid var(--aether-line)}
+.usage-panel select{padding:5px 8px;border:1px solid var(--aether-line);border-radius:6px;background:var(--aether-panel-2);color:var(--aether-ink);font-size:12px}
+.usage-table{max-height:320px;overflow:auto;margin:8px 0}
+.usage-table table{width:100%;border-collapse:collapse;font-size:12px;font-variant-numeric:tabular-nums}
+.usage-table th,.usage-table td{padding:6px 8px;border-bottom:1px solid var(--aether-line);text-align:right;white-space:nowrap}
+.usage-table th:first-child{text-align:left}
+.usage-table thead th{position:sticky;top:0;background:var(--aether-panel-2);color:var(--aether-muted);font-weight:600}
+.usage-table tbody tr:first-child{font-weight:700;color:var(--aether-accent)}
+.usage-table .has-errors{color:#e7a08f}
+body[data-theme="aula"] .usage-table .has-errors{color:#a63d33}

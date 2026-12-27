@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import io
+import logging
 import math
 import os
 import re
@@ -13,17 +14,19 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 from uuid import uuid4
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError, VerificationError
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import (Boolean, DateTime, ForeignKey, Integer, LargeBinary, String, Text,
                         UniqueConstraint, create_engine, select, func, update, inspect, text)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker, Session
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from PIL import Image, UnidentifiedImageError
 
+logger = logging.getLogger("uvicorn.error")
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("LOGORASTER_DATA_DIR", ROOT / "data")).resolve()
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -113,6 +116,16 @@ class UserToolLibrary(Base):
     tools_json: Mapped[str] = mapped_column(Text, default="[]")
     revision: Mapped[int] = mapped_column(Integer, default=1)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+
+class UsageDaily(Base):
+    """Anonymous daily totals. Never store users, addresses or file data here."""
+    __tablename__ = "usage_daily"
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    event: Mapped[str] = mapped_column(String(40), primary_key=True)
+    count: Mapped[int] = mapped_column(Integer, default=0)
+    errors: Mapped[int] = mapped_column(Integer, default=0)
+    total_ms: Mapped[int] = mapped_column(Integer, default=0)
 
 
 class Project(Base):
@@ -387,12 +400,44 @@ def purge_unreachable_guests(db: Session) -> int:
     return len(ids)
 
 
+USAGE_EVENTS = ("visit_guest", "visit_registered", "vcarve", "zdepth", "stock", "guests_purged")
+
+
+def usage_today():
+    """Current date in Spain, where the classes take place."""
+    try:
+        return datetime.now(ZoneInfo("Europe/Madrid")).date()
+    except ZoneInfoNotFoundError:  # Windows without the tzdata package.
+        return datetime.now().date()
+
+
+def record_usage(event: str, count: int = 1, errors: int = 0, elapsed_ms: int = 0) -> None:
+    """Add to today's totals. Statistics must never break the request they measure."""
+    day = usage_today().isoformat()
+    try:
+        with SessionLocal() as db:
+            for _ in range(2):
+                changed = db.execute(
+                    update(UsageDaily).where(UsageDaily.day == day, UsageDaily.event == event).values(
+                        count=UsageDaily.count + count, errors=UsageDaily.errors + errors,
+                        total_ms=UsageDaily.total_ms + elapsed_ms)).rowcount
+                if not changed:
+                    db.add(UsageDaily(day=day, event=event, count=count, errors=errors, total_ms=elapsed_ms))
+                try:
+                    db.commit()
+                    return
+                except IntegrityError:  # Another request created today's row first.
+                    db.rollback()
+    except SQLAlchemyError:
+        logger.exception("No se pudo guardar la estadística de uso")
+
+
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)
     migrate_schema()
     with SessionLocal() as db:
         db.query(UserSession).filter(UserSession.expires_at < utcnow()).delete(synchronize_session=False)
-        purge_unreachable_guests(db)
+        purged = purge_unreachable_guests(db)
         email = os.getenv("BOOTSTRAP_TEACHER_EMAIL", "").strip().lower()
         password = os.getenv("BOOTSTRAP_TEACHER_PASSWORD", "")
         name = os.getenv("BOOTSTRAP_TEACHER_NAME", "Profesor administrador").strip() or "Profesor administrador"
@@ -401,6 +446,9 @@ def init_db() -> None:
                 raise RuntimeError("BOOTSTRAP_TEACHER_PASSWORD debe tener al menos 14 caracteres.")
             db.add(User(email=email, display_name=name, password_hash=password_hasher.hash(password), role="teacher", is_admin=True))
         db.commit()
+    if purged:
+        logger.warning("Invitados sin sesión eliminados: %d", purged)
+        record_usage("guests_purged", purged)
 
 
 def user_public(user: User) -> dict:
@@ -430,6 +478,7 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     if not user or not user.active:
         raise HTTPException(401, "La cuenta no está disponible.")
     request.state.session_row = session_row
+    request.state.user_role = user.role
     return user
 
 
@@ -970,6 +1019,30 @@ def put_tool_library(payload: ToolLibraryPayload, user: User = Depends(current_u
         raise HTTPException(409, f"Conflicto al sincronizar la biblioteca (revisión actual {revision}). Descárgala y vuelve a intentarlo.")
     return {"ok": True, "tools": normalized, "revision": int(record.revision),
             "updated_at": record.updated_at.isoformat() if record.updated_at else None}
+
+
+@router.get("/admin/usage")
+def usage_report(days: int = Query(30, ge=1, le=366), admin: User = Depends(require_admin),
+                 db: Session = Depends(get_db)):
+    first = (usage_today() - timedelta(days=days - 1)).isoformat()
+    by_day: dict[str, dict] = {}
+    totals = {event: {"count": 0, "errors": 0, "average_seconds": None} for event in USAGE_EVENTS}
+    elapsed = dict.fromkeys(USAGE_EVENTS, 0)
+    rows = db.scalars(select(UsageDaily).where(UsageDaily.day >= first).order_by(UsageDaily.day.desc()))
+    for row in rows:
+        if row.event not in totals:
+            continue
+        by_day.setdefault(row.day, {})[row.event] = {"count": row.count, "errors": row.errors}
+        totals[row.event]["count"] += row.count
+        totals[row.event]["errors"] += row.errors
+        elapsed[row.event] += row.total_ms
+    for event in ("vcarve", "zdepth", "stock"):
+        if totals[event]["count"]:
+            totals[event]["average_seconds"] = round(elapsed[event] / totals[event]["count"] / 1000, 1)
+    accounts = dict(db.execute(select(User.role, func.count(User.id)).group_by(User.role)).all())
+    return {"ok": True, "since": db.scalar(select(func.min(UsageDaily.day))), "totals": totals,
+            "accounts": {role: accounts.get(role, 0) for role in ("teacher", "student", "guest")},
+            "days": [{"day": day, "events": events} for day, events in by_day.items()]}
 
 
 @router.post("/admin/teacher-invites")
