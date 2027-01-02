@@ -1,5 +1,13 @@
 # LogoRaster Web · Changelog
 
+## Interfaz más legible — 2027-01-02
+
+- Ningún texto por debajo de 11 px (había de 7 a 10 px).
+- La cabecera muestra la fresa con la que se calcula en V-Carve y Z-Depth, no la seleccionada en la biblioteca.
+- Sin imagen, «Generar» abre el selector de imagen.
+- Barras del visor, de resultado y de NC Studio reordenadas, sin solapes entre 1000 y 1920 px. Más visor en portátiles pequeños.
+- Móvil: sin botones duplicados ni menú en la pantalla de acceso.
+
 ## Panel de uso — 2026-12-26
 
 - Panel solo para el administrador: entradas, programas V-Carve y Z-Depth, simulaciones 3D, errores, tiempo medio e invitados eliminados, por día.

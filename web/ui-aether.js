@@ -240,6 +240,7 @@
     speedWrap.appendChild(speed);
     actionbar.append(action, speedWrap, settings);
     document.body.appendChild(actionbar);
+    window.addEventListener('logoraster:cam-state', updateActionbar);
     updateActionbar();
   }
   function updateActionbar() {
@@ -251,7 +252,7 @@
     const primary = $('aetherMobilePrimary');
     const secondary = $('aetherMobileSecondary');
     if (isV || isZ) {
-      primary.textContent = 'Generar G-code';
+      primary.textContent = mode.classList.contains('is-empty') ? (isV ? 'Importar imagen' : 'Importar mapa') : 'Generar G-code';
       secondary.textContent = currentCamStep[isV ? 'v' : 'z'] === 'settings' ? 'Cerrar ajustes' : 'Ajustes';
       secondary.onclick = () => {
         const prefix = isV ? 'v' : 'z';

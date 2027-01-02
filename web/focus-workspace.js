@@ -5,9 +5,26 @@
 
   let toolLauncher = null;
 
+  // V-Carve and Z-Depth calculate with the values typed in their own panels, which
+  // can differ from the library selection: show what will really be used.
+  function activeTool() {
+    const mode = document.querySelector('.mode-view.active')?.id;
+    const value = id => Number($(id)?.value || 0);
+    const number = v => v.toLocaleString('es-ES', { maximumFractionDigits: 3 });
+    if (mode === 'mode-vcarve') {
+      return { name: 'V ' + number(value('vAngle')) + '°', type: 'V-bit', diameter: value('vDiameter') };
+    }
+    if (mode === 'mode-zdepth' && $('zToolType')) {
+      const type = $('zToolType').value;
+      const name = type === 'V-bit' ? 'V ' + number(value('zAngle')) + '°' : type === 'ball' ? 'Fresa esférica' : 'Fresa plana';
+      return { name, type, diameter: value('zDiameter') };
+    }
+    return window.LogoRasterNCLibrary?.getSelectedTool?.();
+  }
+
   function updateToolLauncher() {
     if (!toolLauncher) return;
-    const tool = window.LogoRasterNCLibrary?.getSelectedTool?.();
+    const tool = activeTool();
     const label = toolLauncher.querySelector('.focus-tool-current');
     const detail = toolLauncher.querySelector('.focus-tool-spec');
     if (label) label.textContent = tool?.name || 'Seleccionar herramienta';
@@ -111,10 +128,15 @@
       });
       observer.observe(backdrop, {attributes:true,attributeFilter:['hidden','data-tab']});
     }
+    ['vAngle','vDiameter','zToolType','zAngle','zDiameter'].forEach(id => {
+      ['input','change'].forEach(type => $(id)?.addEventListener(type, updateToolLauncher));
+    });
+    ['vImage','vImageAlt','vPreviewImage'].forEach(id => $(id)?.addEventListener(id === 'vPreviewImage' ? 'load' : 'change', () => window.setTimeout(updateToolLauncher, 0)));
     updateToolLauncher();
   }
 
   function syncWorkspaceNavigation() {
+    updateToolLauncher();
     const active = document.querySelector('.mode-view.active');
     const mode = active ? active.id.replace('mode-', '') : 'vcarve';
     const dashboard = $('dashboardOverlay');
@@ -179,6 +201,25 @@
     previewHead.appendChild(button);
   }
 
+  // Without an image there is nothing to calculate: the same button asks for it.
+  function guideEmptyState(view, prefix) {
+    const empty = $(prefix + 'Empty'), generate = $(prefix + 'Generate'), file = $(prefix + 'Image');
+    if (!view || !empty || !generate || !file) return;
+    const sync = () => {
+      view.classList.toggle('is-empty', !empty.hidden);
+      generate.title = empty.hidden ? '' : 'Primero importa una imagen';
+      window.dispatchEvent(new Event('logoraster:cam-state'));
+    };
+    new MutationObserver(sync).observe(empty, { attributes: true, attributeFilter: ['hidden'] });
+    generate.addEventListener('click', event => {
+      if (empty.hidden) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      file.click();
+    }, true);
+    sync();
+  }
+
   function init() {
     document.body.classList.add('focus-workspace-on');
     buildWorkspaceNavigation();
@@ -192,6 +233,8 @@
       const advanced = z && z.querySelector('.focus-advanced-details');
       if (zExcludeBlack.checked && advanced) advanced.open = true;
     });
+    guideEmptyState(v, 'v');
+    guideEmptyState(z, 'z');
     [v,z].forEach(view => {
       addSettingsToggle(view);
       if (!view) return;

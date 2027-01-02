@@ -9,7 +9,7 @@
   padding:0 16px;
 }
 .header-right{gap:5px}
-.header-right .btn{font-size:9px;padding:7px 8px}
+.header-right .btn{font-size:11.5px;padding:7px 8px}
 .sidebar{display:none!important}
 .main-area{grid-column:1!important;grid-row:3!important;min-width:0;min-height:0}
 .cam-ribbon{
@@ -25,7 +25,7 @@
 }
 .cam-ribbon-product{
   display:flex;align-items:center;gap:7px;flex:0 0 auto;
-  color:#718ba1;font-size:8px;font-weight:900;letter-spacing:.13em
+  color:#718ba1;font-size:11px;font-weight:900;letter-spacing:.13em
 }
 .ribbon-product-mark{font:20px/1 Arial;color:var(--cyan)}
 .cam-ribbon-tabs{display:flex;align-items:stretch;align-self:stretch;gap:3px;min-width:0}
@@ -33,7 +33,7 @@
   width:auto;min-width:116px;min-height:34px;padding:0 15px;
   display:flex;flex-direction:row;align-items:center;justify-content:center;gap:8px;
   border:0;border-bottom:2px solid transparent;border-radius:6px 6px 0 0;
-  background:transparent;color:#9bb0c3;font-size:10px;font-weight:900;
+  background:transparent;color:#9bb0c3;font-size:12px;font-weight:900;
   letter-spacing:.075em;box-shadow:none
 }
 .cam-ribbon-tabs .ribbon-mode-tab .nav-icon{font-size:16px;line-height:1;color:#83a0b6}
@@ -45,7 +45,7 @@
 .cam-ribbon-tabs .ribbon-mode-tab.active .nav-icon{color:var(--cyan)}
 .ribbon-engine-state{
   display:flex;align-items:center;gap:7px;margin-left:auto;
-  color:#7591a6;font:800 8px var(--mono);letter-spacing:.08em;white-space:nowrap
+  color:#7591a6;font:800 11px var(--mono);letter-spacing:.08em;white-space:nowrap
 }
 .ribbon-engine-state i{width:6px;height:6px;border-radius:50%;background:#56d4a3;box-shadow:0 0 8px rgba(86,212,163,.45)}
 .cam-ribbon-panels{display:flex;align-items:stretch;flex:1;min-height:0;padding:5px 10px 4px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#38536c transparent}
@@ -59,13 +59,13 @@
 .ribbon-group-commands{display:flex;align-items:stretch;justify-content:flex-start;gap:4px;min-height:61px}
 .ribbon-group-title{
   display:block;padding-top:3px;text-align:center;color:#718ba1;
-  font-size:7px;font-weight:900;letter-spacing:.12em;white-space:nowrap
+  font-size:11px;font-weight:900;letter-spacing:.12em;white-space:nowrap
 }
 .ribbon-command{
   position:relative;display:flex;flex:0 0 auto;min-width:64px;min-height:58px;
   flex-direction:column;align-items:center;justify-content:center;gap:4px;
   padding:5px 7px;border:1px solid transparent;border-radius:6px;
-  background:transparent;color:#b5c8d8;font-size:8px;font-weight:700;line-height:1.2;
+  background:transparent;color:#b5c8d8;font-size:11px;font-weight:700;line-height:1.2;
   text-align:center;white-space:nowrap;transition:background .12s,border-color .12s,color .12s
 }
 .ribbon-command:hover:not(:disabled){background:#1c354b;border-color:#3d6078;color:#f0f8ff}
@@ -116,7 +116,7 @@ body.classic-interface .main-area{grid-column:2!important;grid-row:2!important}
 body.classic-interface .cam-ribbon{display:none!important}
 body.classic-interface .top-header{grid-template-columns:240px minmax(0,1fr) 240px;padding:0 24px}
 body.classic-interface .header-right{gap:7px}
-body.classic-interface .header-right .btn{font-size:9px;padding:7px 8px}
+body.classic-interface .header-right .btn{font-size:11.5px;padding:7px 8px}
 .ribbon-command.is-on{background:rgba(37,213,209,.13);border-color:#347e80;color:#e3ffff}
 .ribbon-command.is-on .ribbon-command-icon{color:#55e0d8}
 body[data-theme="aula"] .ribbon-command.is-on{background:#dcefeb;border-color:#85bfb8;color:#075d5c}
@@ -127,7 +127,7 @@ body.classic-interface .ribbon-interface-toggle{color:var(--cyan)!important}
 }
 @media(min-width:821px) and (max-width:1250px){
   .top-header{grid-template-columns:minmax(155px,185px) minmax(120px,1fr) auto;padding:0 9px}
-  .header-right .btn{padding:6px 6px;font-size:8px}
+  .header-right .btn{padding:6px 6px;font-size:11px}
   .cam-ribbon-head{padding-left:9px;padding-right:9px}
   .ribbon-group{padding-left:5px;padding-right:5px}
   .ribbon-command{min-width:58px;padding-left:5px;padding-right:5px}
@@ -141,7 +141,7 @@ body.classic-interface .ribbon-interface-toggle{color:var(--cyan)!important}
   .cam-ribbon-head{min-height:34px}
   .cam-ribbon-panels{padding-left:5px;padding-right:5px}
   .ribbon-group-commands{min-height:55px}
-  .ribbon-command{min-height:52px;min-width:56px;font-size:7px}
+  .ribbon-command{min-height:52px;min-width:56px;font-size:11px}
   .work-layout,.z-layout{grid-template-columns:minmax(0,1fr)!important}
   body.classic-interface .app-shell{grid-template-columns:60px minmax(0,1fr)!important;grid-template-rows:58px auto!important}
   body.classic-interface .top-header{grid-template-columns:1fr auto!important;padding:0 14px}
