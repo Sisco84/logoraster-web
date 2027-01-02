@@ -1,0 +1,129 @@
+/* Interface refresh: readable type, controls that never overlap, one clear next step.
+   Loaded last. Structure only: colours stay in the theme files. */
+
+/* --- Shared --- */
+label.btn,label.file-btn{display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.settings-panel>.toggle-line.wrap{padding:10px 12px 4px}
+.btn:disabled,.btn[aria-disabled="true"]{cursor:not-allowed}
+.mode-view.is-empty #vGenerate,.mode-view.is-empty #zGenerate{opacity:.45;filter:saturate(.4);box-shadow:none}
+
+@media(min-width:821px){
+  /* Origin grid and step share a row instead of leaving half of it blank. */
+  body.focus-workspace-on:not(.classic-interface) .settings-column{padding-right:4px}
+  body.focus-workspace-on:not(.classic-interface) .field input,
+  body.focus-workspace-on:not(.classic-interface) .field select{font-size:13px}
+  body.focus-workspace-on:not(.classic-interface) .input-unit{height:34px}
+  body.focus-workspace-on:not(.classic-interface) .input-unit input{height:31px;font-size:13px}
+}
+
+@media(min-width:981px){
+  /* Result bar: outcome on the left, actions in working order on the right. */
+  #mode-vcarve.cam-desktop-compact .bottom-dock.cam-command-dock,
+  #mode-zdepth.cam-desktop-compact .bottom-dock.cam-command-dock{display:flex;justify-content:space-between;gap:20px}
+  .cam-command-dock .dock-time{display:grid;grid-template-columns:auto auto;align-items:baseline;justify-content:start;column-gap:10px;flex:1 1 auto}
+  .cam-command-dock .dock-time b{font-size:17px}
+  .cam-command-dock .dock-status{grid-column:1/-1;max-width:none}
+  .cam-command-dock .dock-actions{flex:0 0 auto;gap:8px}
+  .cam-command-dock .dock-actions .file-btn,
+  .cam-command-dock .dock-actions>.btn{min-height:38px;padding:8px 14px;font-size:12.5px;white-space:nowrap}
+  .cam-command-dock .dock-actions .filename{max-width:170px;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* V-Carve viewer bar: navigation above, image adjustment below. */
+  #mode-vcarve.cam-desktop-compact .preview-panel>#vPreviewSwitch{
+    grid-template-columns:auto auto minmax(0,1fr) auto;
+    grid-template-areas:"tabs zoom toolpath dimensions" "threshold threshold threshold options" "status status status status" "note note note note";
+    gap:8px 14px;padding:9px 11px
+  }
+  #mode-vcarve.cam-desktop-compact .v-preview-overlays{grid-area:toolpath;display:flex;flex-wrap:wrap;gap:6px 12px;min-width:0}
+  #mode-vcarve.cam-desktop-compact .v-preview-dimensions{justify-self:end}
+  #mode-vcarve.cam-desktop-compact .threshold-field{grid-template-columns:auto minmax(80px,1fr) minmax(120px,1.4fr);gap:12px}
+  #mode-vcarve.cam-desktop-compact .v-preview-options{gap:14px}
+  #mode-vcarve.cam-desktop-compact .v-toolpath-note{text-align:left}
+  #mode-vcarve #vPreviewSwitch:not(:has(#vResidualToggle:not([hidden]))) .v-toolpath-note{display:none}
+
+  /* NC Studio: one toolbar row. */
+  #mode-nc .nc-toolbar{display:flex;flex-wrap:wrap;gap:8px 14px}
+  #mode-nc .nc-toolbar .mode-heading h1{white-space:nowrap}
+  #mode-nc .nc-toolbar .mode-heading h1 span,
+  #mode-nc .nc-toolbar .aether-command-label{display:none}
+  #mode-nc .nc-toolbar .aether-command-groups{flex:0 1 auto;flex-wrap:wrap;justify-content:flex-start;gap:6px}
+  #mode-nc .nc-toolbar>.aether-time-estimate-panel{flex:0 1 auto;min-width:0;min-height:0;padding:6px 12px;border-radius:6px;flex-wrap:nowrap;align-items:center}
+  #mode-nc .nc-toolbar>.aether-time-estimate-panel .aether-time-estimate-track{display:none}
+  #mode-nc .aether-command-group>#ncUndo,#mode-nc .aether-command-group>#ncRedo{font-size:0;gap:0;min-width:34px;justify-content:center}
+}
+
+/* The total is already in the toolbar: keep only its breakdown by type of move. */
+#mode-nc .nc-time-summary .nc-time-total{display:none}
+
+@media(max-width:820px){
+  /* The sign-in screen has nowhere to navigate yet. */
+  body.aether-auth-active .aether-bottom-nav,
+  body.aether-auth-active .aether-mobile-actionbar{display:none!important}
+  /* Generate lives in the fixed bar; the header keeps only the image. */
+  #mode-vcarve .mode-toolbar #vGenerate,#mode-zdepth .mode-toolbar #zGenerate,
+  #mode-vcarve .mode-heading .eyebrow,#mode-zdepth .mode-heading .eyebrow,#mode-nc .mode-heading .eyebrow{display:none}
+  #mode-vcarve .mode-toolbar,#mode-zdepth .mode-toolbar{gap:8px}
+  #mode-vcarve .mode-toolbar .toolbar-actions,#mode-zdepth .mode-toolbar .toolbar-actions{display:flex;align-items:center;gap:12px;width:100%}
+  #mode-vcarve .mode-toolbar .toolbar-actions>.file-btn,#mode-zdepth .mode-toolbar .toolbar-actions>.file-btn{flex:0 0 auto;width:auto;padding:0 18px}
+  #mode-vcarve .mode-toolbar .filename,#mode-zdepth .mode-toolbar .filename{min-width:0;max-width:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .aether-bottom-item{font-size:12px}
+}
+
+@media(min-width:821px){
+  body.focus-workspace-on:not(.classic-interface) .origin-grid button{min-height:0;height:24px}
+  #mode-nc .nc-toolbar .mode-heading{min-width:0;flex:0 0 auto}
+  .focus-mode-tab.nav-item .nav-icon{flex:0 0 16px}
+}
+@media(min-width:821px) and (max-width:1560px){
+  /* The dot already says the server answers; the words crowd the header. */
+  .header-right .server-state{font-size:0;gap:0}
+}
+@media(min-width:981px) and (max-width:1320px){
+  #mode-nc .nc-toolbar>.aether-time-estimate-panel .aether-time-estimate-detail{display:none}
+  .focus-tool-launcher{max-width:150px}
+}
+#mode-nc .timeline-row{grid-template-columns:132px minmax(0,1fr) 128px}
+#mode-nc .timeline-row>#ncBlockLabel{white-space:nowrap}
+.trajectory-view-btn{white-space:nowrap}
+
+@media(max-width:820px){
+  body.focus-workspace-on.aether-auth-active:not(.classic-interface) .aether-bottom-nav{display:none!important}
+  #mode-vcarve .image-stage,#mode-zdepth .image-stage{min-height:min(42dvh,400px)}
+  .image-stage .stage-empty{margin:auto}
+  #mode-nc .timeline-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #mode-nc .timeline-row>#ncBlockLabel{grid-column:1;grid-row:1}
+  #mode-nc .timeline-row>#ncLineLabel{grid-column:2;grid-row:1}
+  #mode-nc .timeline-row>#ncTimeline,
+  #mode-nc .timeline-row>.aether-timeline-markers{grid-column:1/-1;grid-row:2}
+  #mode-nc .aether-command-groups{grid-template-columns:minmax(0,1fr)}
+  #mode-nc .aether-command-group[data-group="archivo"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #mode-nc .aether-command-group[data-group="archivo"]>.aether-command-label{display:none}
+  #mode-nc .mode-heading h1 span{display:none}
+}
+@media(min-width:981px){
+  #mode-nc .nc-toolbar{gap:8px 10px}
+  #mode-nc .nc-toolbar .aether-command-groups{gap:5px}
+  #mode-nc .nc-toolbar>.aether-time-estimate-panel{gap:12px;padding:6px 10px;margin-left:auto}
+  #mode-nc .nc-toolbar .aether-time-estimate-main{min-width:0}
+  #mode-nc .nc-toolbar .aether-time-estimate-main>span{letter-spacing:.02em}
+  #mode-nc .nc-toolbar .aether-time-estimate-detail{gap:10px;flex-wrap:nowrap}
+}
+/* Light theme: these two kept their dark-theme text colour. */
+body[data-theme="aula"] .aether-cam-time-detail>summary{color:#2c4a60}
+body[data-theme="aula"] .v-fabricability-status{color:#7a4b0c}
+@media(min-width:981px) and (max-width:1430px){
+  #mode-vcarve.cam-desktop-compact .preview-panel>#vPreviewSwitch{
+    grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:"tabs zoom dimensions" "threshold threshold threshold" "options options toolpath" "status status status" "note note note"
+  }
+  #mode-vcarve.cam-desktop-compact .v-preview-options{justify-content:flex-start;flex-wrap:wrap}
+}
+@media(min-width:981px) and (max-height:820px){
+  /* Short laptop screens: give the height to the workpiece. The active tab
+     already names the mode, and the status repeats values of the side panel. */
+  #mode-vcarve .mode-toolbar,#mode-zdepth .mode-toolbar{display:none!important}
+  #mode-vcarve.cam-desktop-compact #vDepthStatus{display:none}
+  #mode-vcarve.cam-desktop-compact .preview-panel>#vPreviewSwitch{gap:5px 12px;padding:6px 10px;margin:5px 8px}
+  #mode-vcarve .v-fabricability-summary{min-height:34px;padding-top:5px;padding-bottom:5px}
+  #mode-vcarve .aether-cam-time-detail,#mode-zdepth .aether-cam-time-detail{margin:0;padding-top:5px;padding-bottom:5px}
+}

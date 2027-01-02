@@ -24,7 +24,7 @@ body.focus-workspace-on:not(.classic-interface) .header-center>i{display:none!im
   display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:7px;
   width:auto;min-width:88px;min-height:36px;padding:0 12px;
   border:1px solid transparent;border-radius:7px;background:transparent;
-  color:#90a5b8;font-size:10px;font-weight:800;letter-spacing:.035em;
+  color:#90a5b8;font-size:12px;font-weight:800;letter-spacing:.035em;
   box-shadow:none;white-space:nowrap;transition:background .15s,border-color .15s,color .15s;
 }
 .focus-mode-tab.nav-item .nav-icon{display:inline-grid;place-items:center;width:16px;height:16px;font-size:14px;color:#8da7ba}
@@ -39,10 +39,10 @@ body.focus-workspace-on:not(.classic-interface) #dashboardOpen,
 body.focus-workspace-on:not(.classic-interface) #aboutBtn{display:none!important}
 body.focus-workspace-on:not(.classic-interface) .account-name{display:none}
 body.focus-workspace-on:not(.classic-interface) .header-right .btn{
-  min-height:32px;padding:6px 9px;font-size:9px
+  min-height:32px;padding:6px 9px;font-size:11.5px
 }
 body.focus-workspace-on:not(.classic-interface) .aether-theme-toggle{
-  min-height:32px;padding:6px 8px;font-size:9px
+  min-height:32px;padding:6px 8px;font-size:11.5px
 }
 body.focus-workspace-on:not(.classic-interface) .aether-bottom-nav{display:none!important}
 
@@ -59,7 +59,7 @@ body.focus-workspace-on:not(.classic-interface) .aether-bottom-nav{display:none!
     font-size:16px;line-height:1.2;font-weight:750
   }
   body.focus-workspace-on:not(.classic-interface) .mode-heading h1 span{
-    font-size:10px;margin-left:7px;color:#7f95a8
+    font-size:12px;margin-left:7px;color:#7f95a8
   }
   body.focus-workspace-on:not(.classic-interface) .work-layout,
   body.focus-workspace-on:not(.classic-interface) .z-layout{
@@ -73,7 +73,7 @@ body.focus-workspace-on:not(.classic-interface) .aether-bottom-nav{display:none!
     min-height:40px;padding:6px 11px;
   }
   body.focus-workspace-on:not(.classic-interface) .panel-head h2{font-size:12px}
-  body.focus-workspace-on:not(.classic-interface) .panel-kicker{font-size:8px;margin-bottom:2px}
+  body.focus-workspace-on:not(.classic-interface) .panel-kicker{font-size:11px;margin-bottom:2px}
   body.focus-workspace-on:not(.classic-interface) .image-stage{
     min-height:0;flex:1;
   }
@@ -84,7 +84,7 @@ body.focus-workspace-on:not(.classic-interface) .aether-bottom-nav{display:none!
     gap:11px;flex-wrap:wrap
   }
   body.focus-workspace-on:not(.classic-interface) .preview-footer label,
-  body.focus-workspace-on:not(.classic-interface) .preview-footer .scale-label{font-size:9px}
+  body.focus-workspace-on:not(.classic-interface) .preview-footer .scale-label{font-size:11.5px}
   body.focus-workspace-on:not(.classic-interface) .settings-column{
     min-height:0;max-height:100%;overflow:auto;gap:8px;padding:0 2px 2px 0;
     scrollbar-width:thin;scrollbar-color:#38536c transparent;
@@ -95,43 +95,43 @@ body.focus-workspace-on:not(.classic-interface) .aether-bottom-nav{display:none!
   body.focus-workspace-on:not(.classic-interface) .settings-panel>.panel-head{
     min-height:38px;padding:7px 10px;
   }
-  body.focus-workspace-on:not(.classic-interface) .settings-panel>.panel-head h2{font-size:11px}
+  body.focus-workspace-on:not(.classic-interface) .settings-panel>.panel-head h2{font-size:12px}
   body.focus-workspace-on:not(.classic-interface) .form-grid{
     gap:7px;padding:8px 10px 2px;
   }
   body.focus-workspace-on:not(.classic-interface) .field{gap:4px}
   body.focus-workspace-on:not(.classic-interface) .field>span,
-  body.focus-workspace-on:not(.classic-interface) .field-label-row>span{font-size:9px}
+  body.focus-workspace-on:not(.classic-interface) .field-label-row>span{font-size:11.5px}
   body.focus-workspace-on:not(.classic-interface) .field input,
   body.focus-workspace-on:not(.classic-interface) .field select,
-  body.focus-workspace-on:not(.classic-interface) .input-unit{height:30px;font-size:10px}
+  body.focus-workspace-on:not(.classic-interface) .input-unit{height:30px;font-size:12px}
   body.focus-workspace-on:not(.classic-interface) .input-unit input{height:27px}
   body.focus-workspace-on:not(.classic-interface) .origin-wrap{padding:8px 10px 2px}
   body.focus-workspace-on:not(.classic-interface) .origin-grid{gap:3px}
   body.focus-workspace-on:not(.classic-interface) .toggle-line{gap:9px}
-  body.focus-workspace-on:not(.classic-interface) .toggle-line label{font-size:9px}
+  body.focus-workspace-on:not(.classic-interface) .toggle-line label{font-size:11.5px}
   body.focus-workspace-on:not(.classic-interface) .angle-pills{display:none!important}
   body.focus-workspace-on:not(.classic-interface) .settings-panel .panel-note,
-  body.focus-workspace-on:not(.classic-interface) .settings-panel .z-depth-strategy-note{font-size:9px;line-height:1.4;margin:7px 10px 0}
+  body.focus-workspace-on:not(.classic-interface) .settings-panel .z-depth-strategy-note{font-size:11.5px;line-height:1.4;margin:7px 10px 0}
   body.focus-workspace-on:not(.classic-interface) .bottom-dock{
     flex:0 0 auto;min-height:48px;gap:12px;padding:5px 9px;border-radius:8px;
   }
   body.focus-workspace-on:not(.classic-interface) .bottom-dock .dock-stat:not(.dock-time){display:none}
   body.focus-workspace-on:not(.classic-interface) .dock-stat{min-width:100px;gap:2px}
-  body.focus-workspace-on:not(.classic-interface) .dock-stat span{font-size:7px}
-  body.focus-workspace-on:not(.classic-interface) .dock-stat b{font-size:11px}
-  body.focus-workspace-on:not(.classic-interface) .dock-status{font-size:8px}
+  body.focus-workspace-on:not(.classic-interface) .dock-stat span{font-size:11px}
+  body.focus-workspace-on:not(.classic-interface) .dock-stat b{font-size:12px}
+  body.focus-workspace-on:not(.classic-interface) .dock-status{font-size:11px}
   body.focus-workspace-on:not(.classic-interface) .dock-actions{gap:5px}
   body.focus-workspace-on:not(.classic-interface) .dock-actions .btn{
-    min-height:32px;padding:6px 10px;font-size:9px
+    min-height:32px;padding:6px 10px;font-size:11.5px
   }
   body.focus-workspace-on:not(.classic-interface) .dock-actions .filename{
-    max-width:150px;font-size:8px
+    max-width:150px;font-size:11px
   }
   .focus-settings-toggle{
     display:inline-flex;align-items:center;gap:5px;margin-left:10px;
     min-height:26px;padding:4px 8px;border:1px solid #2e465d;border-radius:5px;
-    background:#132438;color:#a9c1d1;font-size:8px;font-weight:700;cursor:pointer;
+    background:#132438;color:#a9c1d1;font-size:11px;font-weight:700;cursor:pointer;
   }
   .focus-settings-toggle:hover{border-color:var(--cyan);color:#e8ffff}
   .focus-settings-hidden .work-layout,
@@ -143,7 +143,7 @@ body.focus-workspace-on:not(.classic-interface) .aether-bottom-nav{display:none!
   }
   .focus-advanced-details>summary{
     min-height:36px;display:flex;align-items:center;padding:0 11px;cursor:pointer;
-    color:#9cb7c9;font-size:9px;font-weight:800;list-style:none;
+    color:#9cb7c9;font-size:11.5px;font-weight:800;list-style:none;
   }
   .focus-advanced-details>summary::-webkit-details-marker{display:none}
   .focus-advanced-details>summary:after{content:"＋";margin-left:auto;color:#58cfc7;font-size:13px}
@@ -161,8 +161,8 @@ body.focus-workspace-on:not(.classic-interface) .aether-bottom-nav{display:none!
   body.focus-workspace-on:not(.classic-interface) .top-header{
     grid-template-columns:150px minmax(0,1fr) auto;padding:0 8px;gap:5px
   }
-  .focus-mode-tab.nav-item{min-width:70px;padding:0 7px;font-size:8px}
-  body.focus-workspace-on:not(.classic-interface) .header-right .btn{padding:5px 6px;font-size:8px}
+  .focus-mode-tab.nav-item{min-width:70px;padding:0 7px;font-size:11px}
+  body.focus-workspace-on:not(.classic-interface) .header-right .btn{padding:5px 6px;font-size:11px}
   body.focus-workspace-on:not(.classic-interface) .work-layout,
   body.focus-workspace-on:not(.classic-interface) .z-layout{
     grid-template-columns:minmax(0,1fr) 260px
@@ -224,8 +224,8 @@ body.classic-interface .focus-tool-launcher{display:none!important}
   .focus-tool-icon{display:grid;place-items:center;flex:0 0 25px;width:25px;height:25px;
     border-radius:6px;background:rgba(42,192,185,.13);color:#50d3ca;font-size:15px}
   .focus-tool-copy{display:grid;gap:2px;min-width:0}
-  .focus-tool-current{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:145px;font-size:9px;font-weight:800}
-  .focus-tool-spec{color:#7d9aae;font-size:8px;white-space:nowrap}
+  .focus-tool-current{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:145px;font-size:11.5px;font-weight:800}
+  .focus-tool-spec{color:#7d9aae;font-size:11px;white-space:nowrap}
   .focus-tool-chevron{color:#6e91a4;font-size:13px;margin-left:2px}
   body.focus-workspace-on:not(.classic-interface) #vOpenToolLibrary,
   body.focus-workspace-on:not(.classic-interface) #zOpenToolLibrary,
@@ -240,7 +240,7 @@ body.classic-interface .focus-tool-launcher{display:none!important}
   }
   .focus-tool-fold>summary{
     display:flex;align-items:center;min-height:36px;padding:7px 10px;
-    color:#9cb7c9;font-size:9px;font-weight:800;cursor:pointer;list-style:none;
+    color:#9cb7c9;font-size:11.5px;font-weight:800;cursor:pointer;list-style:none;
   }
   .focus-tool-fold>summary::-webkit-details-marker{display:none}
   .focus-tool-fold>summary:after{content:"＋";margin-left:auto;color:#58cfc7;font-size:13px}
